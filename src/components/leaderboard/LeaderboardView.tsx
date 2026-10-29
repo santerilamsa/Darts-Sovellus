@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { MatchState, Player, PlayerStats } from '../../types/darts';
 import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
-import { Trophy, Medal, Award, Flame, Target } from 'lucide-react';
+import { Trophy } from 'lucide-react';
 
 interface LeaderboardViewProps {
   matches: MatchState[];
@@ -35,7 +35,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 pb-16">
-      <div className="bg-zinc-900/80 border border-zinc-800 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <Trophy className="w-4 h-4 text-amber-400" />
@@ -54,13 +54,13 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         </div>
 
         {/* Category Tabs */}
-        <div className="flex items-center gap-1.5 bg-zinc-800/80 p-1 rounded-2xl border border-zinc-700">
+        <div className="flex items-center gap-1.5 bg-[#182030] p-1.5 rounded-2xl border border-[#222E44] flex-wrap">
           <button
             type="button"
             onClick={() => setActiveTab('average')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all min-h-[40px] ${
               activeTab === 'average'
-                ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                ? 'bg-[#00C896] text-[#090B0F] shadow-sm'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
@@ -69,9 +69,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('wins')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all min-h-[40px] ${
               activeTab === 'wins'
-                ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                ? 'bg-[#00C896] text-[#090B0F] shadow-sm'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
@@ -80,9 +80,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('checkout')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all min-h-[40px] ${
               activeTab === 'checkout'
-                ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                ? 'bg-[#00C896] text-[#090B0F] shadow-sm'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
@@ -91,9 +91,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           <button
             type="button"
             onClick={() => setActiveTab('max180')}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition-all ${
+            className={`px-3.5 py-2 rounded-xl text-xs font-black transition-all min-h-[40px] ${
               activeTab === 'max180'
-                ? 'bg-emerald-500 text-zinc-950 shadow-sm'
+                ? 'bg-[#00C896] text-[#090B0F] shadow-sm'
                 : 'text-zinc-400 hover:text-white'
             }`}
           >
@@ -103,7 +103,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       </div>
 
       {/* Leaderboard Table / Cards */}
-      <div className="bg-zinc-900/80 border border-zinc-800 rounded-3xl p-6 shadow-xl">
+      <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl">
         <div className="space-y-3">
           {sortedStats.map((item, idx) => {
             const skill = getSkillLevel(item.threeDartAvg);
@@ -112,26 +112,26 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
             const isThird = idx === 2;
 
             let rankBadge = (
-              <span className="w-7 h-7 rounded-full bg-zinc-800 text-zinc-400 font-mono font-bold text-xs flex items-center justify-center">
+              <span className="w-8 h-8 rounded-xl bg-[#182030] text-zinc-400 font-mono font-black text-xs flex items-center justify-center border border-[#222E44]">
                 #{idx + 1}
               </span>
             );
 
             if (isFirst) {
               rankBadge = (
-                <div className="w-7 h-7 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40 flex items-center justify-center font-bold text-xs">
+                <div className="w-8 h-8 rounded-xl bg-amber-400/20 text-amber-300 border border-amber-400/40 flex items-center justify-center font-bold text-sm">
                   🥇
                 </div>
               );
             } else if (isSecond) {
               rankBadge = (
-                <div className="w-7 h-7 rounded-full bg-slate-400/20 text-slate-300 border border-slate-400/40 flex items-center justify-center font-bold text-xs">
+                <div className="w-8 h-8 rounded-xl bg-slate-400/20 text-slate-300 border border-slate-400/40 flex items-center justify-center font-bold text-sm">
                   🥈
                 </div>
               );
             } else if (isThird) {
               rankBadge = (
-                <div className="w-7 h-7 rounded-full bg-amber-700/20 text-amber-500 border border-amber-700/40 flex items-center justify-center font-bold text-xs">
+                <div className="w-8 h-8 rounded-xl bg-amber-700/20 text-amber-500 border border-amber-700/40 flex items-center justify-center font-bold text-sm">
                   🥉
                 </div>
               );
@@ -142,14 +142,14 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 key={item.playerId}
                 className={`p-4 rounded-2xl border flex items-center justify-between transition-all ${
                   isFirst
-                    ? 'bg-gradient-to-r from-amber-500/10 via-zinc-900 to-zinc-900 border-amber-500/30'
-                    : 'bg-zinc-950/60 border-zinc-800/80'
+                    ? 'bg-gradient-to-r from-amber-500/10 via-[#131A28] to-[#111622] border-amber-500/30'
+                    : 'bg-[#0D121B] border-[#1A2335]'
                 }`}
               >
                 <div className="flex items-center gap-3">
                   {rankBadge}
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <span className="text-base font-black text-white">
                         {item.playerName}
                       </span>
@@ -157,7 +157,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                         {isFi ? skill.titleFi : skill.titleEn}
                       </span>
                     </div>
-                    <div className="text-xs text-zinc-500 flex items-center gap-3 mt-0.5">
+                    <div className="text-xs text-zinc-400 flex items-center gap-3 mt-0.5">
                       <span>{item.matchesPlayed} {isFi ? 'ottelua' : 'matches'}</span>
                       <span>•</span>
                       <span>{item.matchesWon} {isFi ? 'voittoa' : 'won'}</span>
@@ -168,10 +168,10 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                 <div className="text-right">
                   {activeTab === 'average' && (
                     <div>
-                      <div className="text-2xl font-black font-mono text-emerald-400">
+                      <div className="text-2xl font-black font-mono text-[#00C896]">
                         {item.threeDartAvg}
                       </div>
-                      <div className="text-[10px] text-zinc-400">3 tikan ka</div>
+                      <div className="text-[10px] text-zinc-400 font-bold">3 tikan ka</div>
                     </div>
                   )}
                   {activeTab === 'wins' && (
@@ -179,15 +179,15 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <div className="text-2xl font-black font-mono text-amber-400">
                         {item.matchesWon}
                       </div>
-                      <div className="text-[10px] text-zinc-400">{isFi ? 'Voittoa' : 'Wins'}</div>
+                      <div className="text-[10px] text-zinc-400 font-bold">{isFi ? 'Voittoa' : 'Wins'}</div>
                     </div>
                   )}
                   {activeTab === 'checkout' && (
                     <div>
-                      <div className="text-2xl font-black font-mono text-blue-400">
+                      <div className="text-2xl font-black font-mono text-[#00C896]">
                         {item.checkoutPercentage}%
                       </div>
-                      <div className="text-[10px] text-zinc-400">{item.checkoutSuccesses}/{item.checkoutAttempts}</div>
+                      <div className="text-[10px] text-zinc-400 font-bold">{item.checkoutSuccesses}/{item.checkoutAttempts}</div>
                     </div>
                   )}
                   {activeTab === 'max180' && (
@@ -195,7 +195,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                       <div className="text-2xl font-black font-mono text-red-400">
                         {item.count180}
                       </div>
-                      <div className="text-[10px] text-zinc-400">180s</div>
+                      <div className="text-[10px] text-zinc-400 font-bold">180s</div>
                     </div>
                   )}
                 </div>

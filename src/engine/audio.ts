@@ -152,33 +152,52 @@ class SoundController {
     }
   }
 
-  // 180 Call celebration
+  // 180 Call celebration fanfare
   play180Call() {
     if (!this.enabled) return;
     try {
       this.initCtx();
       if (!this.ctx) return;
 
-      const notes = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
       const now = this.ctx.currentTime;
-
-      notes.forEach((freq, idx) => {
+      // Staccato arpeggio followed by sustained triumph chord
+      const arpeggio = [523.25, 659.25, 783.99, 1046.50]; // C5, E5, G5, C6
+      arpeggio.forEach((freq, idx) => {
         if (!this.ctx) return;
         const osc = this.ctx.createOscillator();
         const gain = this.ctx.createGain();
-        const startTime = now + idx * 0.08;
+        const startTime = now + idx * 0.07;
 
-        osc.type = 'sine';
+        osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, startTime);
 
-        gain.gain.setValueAtTime(0.35, startTime);
-        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.4);
+        gain.gain.setValueAtTime(0.28, startTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, startTime + 0.35);
 
         osc.connect(gain);
         gain.connect(this.ctx.destination);
-
         osc.start(startTime);
-        osc.stop(startTime + 0.4);
+        osc.stop(startTime + 0.35);
+      });
+
+      // Sustained power chord at the climax
+      const chordTime = now + 0.28;
+      const chordFreqs = [523.25, 659.25, 1046.50, 1318.51];
+      chordFreqs.forEach((freq) => {
+        if (!this.ctx) return;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(freq, chordTime);
+
+        gain.gain.setValueAtTime(0.18, chordTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, chordTime + 0.7);
+
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(chordTime);
+        osc.stop(chordTime + 0.7);
       });
     } catch {
       // fallback

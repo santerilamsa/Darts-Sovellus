@@ -25,64 +25,69 @@ export const MobileNav: React.FC<MobileNavProps> = ({
   const isFi = language === 'fi';
 
   return (
-    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-zinc-950/95 backdrop-blur-lg border-t border-zinc-800 px-3 py-2 flex items-center justify-around">
+    <nav className="md:hidden fixed bottom-0 left-0 right-0 z-40 bg-[#090B0F]/95 backdrop-blur-xl border-t border-[#182030] px-2 py-1 flex items-center justify-around safe-area-bottom">
+      {/* Etusivu */}
       <button
         type="button"
         onClick={() => onNavigate('dashboard')}
-        className={`flex flex-col items-center gap-1 p-1.5 transition-colors ${
-          currentPage === 'dashboard' ? 'text-emerald-400 font-bold' : 'text-zinc-400'
+        className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] p-1.5 transition-colors ${
+          currentPage === 'dashboard' ? 'text-[#00C896] font-extrabold' : 'text-zinc-400 hover:text-zinc-200'
         }`}
       >
         <LayoutDashboard className="w-5 h-5" />
-        <span className="text-[10px]">{isFi ? 'Etusivu' : 'Home'}</span>
+        <span className="text-[10px] mt-0.5">{isFi ? 'Etusivu' : 'Home'}</span>
       </button>
 
+      {/* Uusi peli */}
       <button
         type="button"
         onClick={() => onNavigate('new_game')}
-        className={`flex flex-col items-center gap-1 p-1.5 transition-colors ${
-          currentPage === 'new_game' ? 'text-emerald-400 font-bold' : 'text-zinc-400'
+        className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] p-1.5 transition-colors ${
+          currentPage === 'new_game' ? 'text-[#00C896] font-extrabold' : 'text-zinc-400 hover:text-zinc-200'
         }`}
       >
         <PlayCircle className="w-5 h-5" />
-        <span className="text-[10px]">{isFi ? 'Uusi' : 'New'}</span>
+        <span className="text-[10px] mt-0.5">{isFi ? 'Uusi' : 'New'}</span>
       </button>
 
       {/* Main active game action button in center */}
       <button
         type="button"
         onClick={() => onNavigate('active_game')}
-        className="relative -top-4 flex flex-col items-center"
+        className="relative -top-3.5 flex flex-col items-center justify-center min-w-[54px] min-h-[54px]"
+        aria-label={isFi ? 'Aktiivinen peli' : 'Active Game'}
       >
-        <div className="w-13 h-13 rounded-2xl bg-gradient-to-tr from-emerald-500 to-emerald-400 text-zinc-950 flex items-center justify-center shadow-lg shadow-emerald-500/30 active:scale-95 transition-transform">
-          <Target className="w-7 h-7 stroke-[2.5]" />
+        <div className="w-12 h-12 rounded-2xl bg-gradient-to-tr from-[#00A87D] via-[#00C896] to-[#4EEDB8] text-[#090B0F] flex items-center justify-center shadow-lg shadow-[#00C896]/30 active:scale-95 transition-transform">
+          <Target className="w-6 h-6 stroke-[2.5]" />
         </div>
-        <span className="text-[10px] font-bold text-emerald-400 mt-1">
+        <span className="text-[10px] font-black text-[#00C896] mt-0.5">
           {isFi ? 'Peli' : 'Game'}
         </span>
         {hasActiveGame && (
-          <span className="absolute -top-1 -right-1 w-3 h-3 bg-red-500 rounded-full ring-2 ring-zinc-950 animate-ping" />
+          <span className="absolute top-0 right-1 w-3 h-3 bg-red-500 rounded-full ring-2 ring-[#090B0F] animate-ping" />
         )}
       </button>
 
+      {/* Tilastot */}
       <button
         type="button"
         onClick={() => onNavigate('stats')}
-        className={`flex flex-col items-center gap-1 p-1.5 transition-colors ${
-          currentPage === 'stats' ? 'text-emerald-400 font-bold' : 'text-zinc-400'
+        className={`flex flex-col items-center justify-center min-w-[48px] min-h-[48px] p-1.5 transition-colors ${
+          currentPage === 'stats' ? 'text-[#00C896] font-extrabold' : 'text-zinc-400 hover:text-zinc-200'
         }`}
       >
         <BarChart2 className="w-5 h-5" />
-        <span className="text-[10px]">{isFi ? 'Tilastot' : 'Stats'}</span>
+        <span className="text-[10px] mt-0.5">{isFi ? 'Tilastot' : 'Stats'}</span>
       </button>
 
+      {/* Valikko */}
       <button
         type="button"
         onClick={onOpenMenu}
-        className="flex flex-col items-center gap-1 p-1.5 text-zinc-400 hover:text-white transition-colors"
+        className="flex flex-col items-center justify-center min-w-[48px] min-h-[48px] p-1.5 text-zinc-400 hover:text-white transition-colors"
       >
         <Menu className="w-5 h-5" />
-        <span className="text-[10px]">{isFi ? 'Valikko' : 'Menu'}</span>
+        <span className="text-[10px] mt-0.5">{isFi ? 'Valikko' : 'Menu'}</span>
       </button>
     </nav>
   );

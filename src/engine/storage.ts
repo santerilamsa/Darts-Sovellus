@@ -56,7 +56,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultFinishRule: 'double_out',
   defaultSetsToWin: 1,
   defaultLegsToWin: 2,
-  hapticsEnabled: true
+  hapticsEnabled: true,
+  celebrationsEnabled: true
 };
 
 export const DEFAULT_PROFILE: UserProfile = {

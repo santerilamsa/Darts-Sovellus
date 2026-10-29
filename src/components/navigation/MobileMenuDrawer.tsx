@@ -7,7 +7,9 @@ import {
   History,
   User,
   Settings,
-  Target
+  Target,
+  PlayCircle,
+  BarChart2
 } from 'lucide-react';
 
 interface MobileMenuDrawerProps {
@@ -26,56 +28,90 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   if (!isOpen) return null;
   const isFi = language === 'fi';
 
-  const menuItems = [
-    { id: 'multiplayer', label: isFi ? 'Verkkomoninpeli' : 'Multiplayer', icon: Globe },
-    { id: 'heatmap', label: isFi ? 'Lämpökartta' : 'Heatmap', icon: Flame },
-    { id: 'leaderboard', label: isFi ? 'Tulostaulu & Parhaat' : 'Leaderboard', icon: Trophy },
-    { id: 'history', label: isFi ? 'Pelihistoria' : 'Match History', icon: History },
-    { id: 'profile', label: isFi ? 'Profiili & Saavutukset' : 'Profile & Awards', icon: User },
-    { id: 'settings', label: isFi ? 'Asetukset' : 'Settings', icon: Settings }
+  const sections = [
+    {
+      title: isFi ? 'Pelaaminen' : 'Game Modes',
+      items: [
+        { id: 'new_game', label: isFi ? 'Uusi ottelu' : 'New Match', icon: PlayCircle },
+        { id: 'multiplayer', label: isFi ? 'Verkkomoninpeli' : 'Multiplayer', icon: Globe }
+      ]
+    },
+    {
+      title: isFi ? 'Tilastot' : 'Analytics',
+      items: [
+        { id: 'stats', label: isFi ? 'Yleiskatsaus' : 'Overview', icon: BarChart2 },
+        { id: 'heatmap', label: isFi ? 'Lämpökartta' : 'Heatmap', icon: Flame },
+        { id: 'leaderboard', label: isFi ? 'Tulostaulu' : 'Leaderboard', icon: Trophy },
+        { id: 'history', label: isFi ? 'Pelihistoria' : 'Match History', icon: History }
+      ]
+    },
+    {
+      title: isFi ? 'Käyttäjä' : 'Account',
+      items: [
+        { id: 'profile', label: isFi ? 'Profiili & Saavutukset' : 'Profile & Awards', icon: User },
+        { id: 'settings', label: isFi ? 'Asetukset' : 'Settings', icon: Settings }
+      ]
+    }
   ];
 
   return (
     <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex justify-end">
-      <div className="w-72 bg-zinc-950 h-full p-6 flex flex-col justify-between border-l border-zinc-800 shadow-2xl animate-in slide-in-from-right duration-200">
+      <div className="w-80 max-w-[85vw] bg-[#0B0F17] h-full p-6 flex flex-col justify-between border-l border-[#192233] shadow-2xl overflow-y-auto">
         <div>
-          <div className="flex items-center justify-between pb-6 border-b border-zinc-800">
-            <div className="flex items-center gap-2">
-              <Target className="w-5 h-5 text-emerald-400" />
-              <span className="font-black text-white text-base">Darts Pro</span>
+          {/* Header */}
+          <div className="flex items-center justify-between pb-5 border-b border-[#182030]">
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#00A87D] to-[#00C896] text-[#090B0F] flex items-center justify-center font-black">
+                <Target className="w-5 h-5 stroke-[2.5]" />
+              </div>
+              <span className="font-black text-white text-base tracking-tight">
+                DARTS <span className="text-[#00C896]">PRO</span>
+              </span>
             </div>
             <button
               type="button"
               onClick={onClose}
-              className="p-1.5 rounded-lg text-zinc-400 hover:text-white"
+              className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-[#141B28] min-w-[44px] min-h-[44px] flex items-center justify-center transition-colors"
+              aria-label={isFi ? 'Sulje valikko' : 'Close menu'}
             >
               <X className="w-5 h-5" />
             </button>
           </div>
 
-          <div className="py-4 space-y-1.5">
-            {menuItems.map((item) => {
-              const Icon = item.icon;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    onNavigate(item.id);
-                    onClose();
-                  }}
-                  className="w-full flex items-center gap-3 px-3 py-3 rounded-xl text-sm font-bold text-zinc-300 hover:text-white hover:bg-zinc-900 transition-colors"
-                >
-                  <Icon className="w-4 h-4 text-emerald-400" />
-                  <span>{item.label}</span>
-                </button>
-              );
-            })}
+          {/* Grouped Menu Sections */}
+          <div className="py-4 space-y-5">
+            {sections.map((section) => (
+              <div key={section.title} className="space-y-1">
+                <div className="px-2 text-[10px] font-extrabold uppercase tracking-widest text-zinc-400 mb-1">
+                  {section.title}
+                </div>
+                <div className="space-y-1">
+                  {section.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => {
+                          onNavigate(item.id);
+                          onClose();
+                        }}
+                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-zinc-300 hover:text-white hover:bg-[#141B28] min-h-[44px] transition-colors"
+                      >
+                        <Icon className="w-4 h-4 text-[#00C896] shrink-0" />
+                        <span>{item.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
           </div>
         </div>
 
-        <div className="text-center text-xs text-zinc-600 pb-2">
-          Darts Pro v1.0 • Tournament System
+        {/* Footer */}
+        <div className="pt-4 border-t border-[#182030] text-center text-xs text-zinc-400">
+          Darts Pro v1.2 • Tournament Edition
         </div>
       </div>
     </div>

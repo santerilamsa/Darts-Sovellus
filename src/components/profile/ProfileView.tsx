@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { UserProfile, PlayerStats } from '../../types/darts';
 import { getSkillLevel } from '../../engine/scoring';
-import { User, Mail, Calendar, Sparkles, Check, Edit3, Shield } from 'lucide-react';
+import { Calendar, Edit3, Shield } from 'lucide-react';
 
 interface ProfileViewProps {
   profile: UserProfile;
@@ -13,7 +13,7 @@ interface ProfileViewProps {
   language?: 'fi' | 'en';
 }
 
-const COLOR_OPTIONS = ['#10b981', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4'];
+const COLOR_OPTIONS = ['#00C896', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4'];
 
 export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
@@ -28,7 +28,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   const [nickname, setNickname] = useState(profile.nickname || profile.firstName);
   const [firstName, setFirstName] = useState(profile.firstName);
   const [lastName, setLastName] = useState(profile.lastName);
-  const [avatarColor, setAvatarColor] = useState(profile.avatarColor || '#10b981');
+  const [avatarColor, setAvatarColor] = useState(profile.avatarColor || '#00C896');
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const isFi = language === 'fi';
@@ -57,14 +57,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto space-y-6 pb-16">
       {/* Profile Header Card */}
-      <div className="relative overflow-hidden rounded-3xl bg-zinc-900/90 border border-zinc-800 p-6 md:p-8 shadow-2xl">
-        <div className="absolute top-0 right-0 w-64 h-64 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none" />
+      <div className="relative overflow-hidden rounded-3xl bg-[#111622] border border-[#1C263A] p-6 sm:p-8 md:p-9 shadow-2xl">
+        <div className="absolute top-0 right-0 w-64 h-64 bg-[#00C896]/10 rounded-full blur-3xl pointer-events-none" />
 
         <div className="flex flex-col sm:flex-row items-center sm:items-start gap-6 relative z-10">
           {/* Avatar circle */}
           <div
-            className="w-24 h-24 rounded-3xl flex items-center justify-center text-3xl font-black text-white shadow-xl ring-4 ring-zinc-800"
-            style={{ backgroundColor: profile.avatarColor }}
+            className="w-24 h-24 rounded-3xl flex items-center justify-center text-3xl font-black text-[#090B0F] shadow-xl ring-4 ring-[#1C263A]"
+            style={{ backgroundColor: profile.avatarColor || '#00C896' }}
           >
             {profile.nickname ? profile.nickname.charAt(0).toUpperCase() : 'A'}
           </div>
@@ -77,8 +77,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className={`text-xs px-2.5 py-0.5 rounded-full border font-bold ${skill.color}`}>
                 {isFi ? skill.titleFi : skill.titleEn}
               </span>
-              <span className="text-[10px] px-2 py-0.5 rounded-full bg-zinc-800 text-zinc-400 font-bold flex items-center gap-1">
-                <Shield className="w-3 h-3 text-emerald-400" />
+              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#182030] text-zinc-300 font-bold flex items-center gap-1 border border-[#222E44]">
+                <Shield className="w-3 h-3 text-[#00C896]" />
                 {isFi ? 'Pääkäyttäjä' : 'Main Admin'}
               </span>
             </div>
@@ -97,7 +97,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={() => setIsEditing(!isEditing)}
-              className="flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-bold bg-zinc-800 hover:bg-zinc-700 text-zinc-200 transition-colors border border-zinc-700"
+              className="flex items-center gap-1.5 px-4 py-2.5 rounded-xl text-xs font-black bg-[#182030] hover:bg-[#202B40] text-zinc-200 transition-colors border border-[#222E44] min-h-[44px]"
             >
               <Edit3 className="w-3.5 h-3.5" />
               {isEditing ? (isFi ? 'Sulje' : 'Close') : (isFi ? 'Muokkaa profiilia' : 'Edit Profile')}
@@ -107,7 +107,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={onLogout}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-red-950/40 hover:bg-red-900/60 text-red-300 border border-red-500/30 transition-colors"
+                className="px-4 py-2.5 rounded-xl text-xs font-black bg-red-950/40 hover:bg-red-900/60 text-red-300 border border-red-500/30 transition-colors min-h-[44px]"
               >
                 {isFi ? 'Kirjaudu ulos' : 'Sign Out'}
               </button>
@@ -115,7 +115,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <button
                 type="button"
                 onClick={onLogin}
-                className="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-colors shadow-md"
+                className="px-5 py-2.5 rounded-xl text-xs font-black bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-colors shadow-md min-h-[44px]"
               >
                 {isFi ? 'Kirjaudu Googlella' : 'Sign In'}
               </button>
@@ -125,14 +125,14 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       </div>
 
       {savedSuccess && (
-        <div className="bg-emerald-500/20 border border-emerald-500/50 text-emerald-200 px-4 py-2.5 rounded-xl text-xs font-bold text-center">
+        <div className="bg-[#00C896]/20 border border-[#00C896]/50 text-[#00C896] px-4 py-2.5 rounded-xl text-xs font-bold text-center">
           {isFi ? 'Profiili päivitetty onnistuneesti!' : 'Profile updated successfully!'}
         </div>
       )}
 
       {/* Edit Form */}
       {isEditing && (
-        <form onSubmit={handleSave} className="bg-zinc-900/90 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
+        <form onSubmit={handleSave} className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 sm:p-7 shadow-xl space-y-4">
           <h3 className="text-sm font-black text-white uppercase tracking-wider mb-2">
             {isFi ? 'Muokkaa tietoja' : 'Edit Details'}
           </h3>
@@ -147,7 +147,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 value={nickname}
                 onChange={(e) => setNickname(e.target.value)}
                 required
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[#182030] border border-[#222E44] rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#00C896] min-h-[44px]"
               />
             </div>
 
@@ -160,7 +160,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 required
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[#182030] border border-[#222E44] rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#00C896] min-h-[44px]"
               />
             </div>
 
@@ -172,7 +172,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 type="text"
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
-                className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-emerald-500"
+                className="w-full bg-[#182030] border border-[#222E44] rounded-xl px-3.5 py-2.5 text-sm text-white focus:outline-none focus:border-[#00C896] min-h-[44px]"
               />
             </div>
 
@@ -186,7 +186,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                     key={c}
                     type="button"
                     onClick={() => setAvatarColor(c)}
-                    className={`w-7 h-7 rounded-full transition-transform ${
+                    className={`w-8 h-8 rounded-full transition-transform ${
                       avatarColor === c ? 'scale-125 ring-2 ring-white shadow-md' : 'opacity-70 hover:opacity-100'
                     }`}
                     style={{ backgroundColor: c }}
@@ -200,13 +200,13 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
             <button
               type="button"
               onClick={() => setIsEditing(false)}
-              className="px-4 py-2 rounded-xl text-xs font-bold text-zinc-400 hover:text-white"
+              className="px-4 py-2.5 rounded-xl text-xs font-bold text-zinc-400 hover:text-white min-h-[44px]"
             >
               {isFi ? 'Peruuta' : 'Cancel'}
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl text-xs font-bold bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-colors shadow-md"
+              className="px-6 py-2.5 rounded-xl text-xs font-black bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-colors shadow-md min-h-[44px]"
             >
               {isFi ? 'Tallenna muutokset' : 'Save Changes'}
             </button>
@@ -215,26 +215,26 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       )}
 
       {/* Career Milestones */}
-      <div className="bg-zinc-900/80 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
+      <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl space-y-4">
         <h3 className="text-sm font-black text-white uppercase tracking-wider">
           {isFi ? 'Uran saavutukset' : 'Career Milestones'}
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div className="p-3 bg-zinc-950/60 rounded-xl border border-zinc-800 text-center">
-            <div className="text-2xl font-black font-mono text-emerald-400">{stats.threeDartAvg}</div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">{isFi ? 'Uran 3 tikan ka' : 'Career Avg'}</div>
+          <div className="p-4 bg-[#0D121B] rounded-2xl border border-[#1A2335] text-center">
+            <div className="text-2xl font-black font-mono text-[#00C896]">{stats.threeDartAvg}</div>
+            <div className="text-[10px] text-zinc-400 font-bold mt-1">{isFi ? 'Uran 3 tikan ka' : 'Career Avg'}</div>
           </div>
-          <div className="p-3 bg-zinc-950/60 rounded-xl border border-zinc-800 text-center">
+          <div className="p-4 bg-[#0D121B] rounded-2xl border border-[#1A2335] text-center">
             <div className="text-2xl font-black font-mono text-white">{stats.bestCheckout || '-'}</div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">{isFi ? 'Paras lopetus' : 'Best Finish'}</div>
+            <div className="text-[10px] text-zinc-400 font-bold mt-1">{isFi ? 'Paras lopetus' : 'Best Finish'}</div>
           </div>
-          <div className="p-3 bg-zinc-950/60 rounded-xl border border-zinc-800 text-center">
+          <div className="p-4 bg-[#0D121B] rounded-2xl border border-[#1A2335] text-center">
             <div className="text-2xl font-black font-mono text-red-400">{stats.count180}</div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">{isFi ? '180 heitot' : 'Total 180s'}</div>
+            <div className="text-[10px] text-zinc-400 font-bold mt-1">{isFi ? '180 heitot' : 'Total 180s'}</div>
           </div>
-          <div className="p-3 bg-zinc-950/60 rounded-xl border border-zinc-800 text-center">
+          <div className="p-4 bg-[#0D121B] rounded-2xl border border-[#1A2335] text-center">
             <div className="text-2xl font-black font-mono text-blue-400">{stats.totalDarts}</div>
-            <div className="text-[10px] text-zinc-400 mt-0.5">{isFi ? 'Tikkoja heitetty' : 'Darts Thrown'}</div>
+            <div className="text-[10px] text-zinc-400 font-bold mt-1">{isFi ? 'Tikkoja heitetty' : 'Darts Thrown'}</div>
           </div>
         </div>
       </div>

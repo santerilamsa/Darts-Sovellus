@@ -7,7 +7,6 @@ import { initializeMatch } from '../../engine/scoring';
 import { ActiveGameView } from '../game/ActiveGameView';
 import {
   Globe,
-  Users,
   Copy,
   Check,
   Play,
@@ -15,8 +14,7 @@ import {
   Plus,
   ArrowRight,
   ShieldAlert,
-  Loader2,
-  Share2
+  Loader2
 } from 'lucide-react';
 
 interface MultiplayerViewProps {
@@ -42,8 +40,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   // Match configuration for new room
   const [mode, setMode] = useState<GameMode>(501);
   const [finishRule, setFinishRule] = useState<FinishRule>('double_out');
-  const [setsToWin, setSetsToWin] = useState(1);
-  const [legsToWin, setLegsToWin] = useState(2);
+  const [setsToWin] = useState(1);
+  const [legsToWin] = useState(2);
 
   const isFi = language === 'fi';
 
@@ -68,13 +66,17 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
 
     try {
       const code = `DART-${Math.floor(1000 + Math.random() * 9000)}`;
+      const hostUser: UserProfile = {
+        ...profile,
+        id: currentUser.uid
+      };
       const initialMatch = initializeMatch(
         [
           {
             id: currentUser.uid,
             name: profile.nickname || profile.firstName,
             isGuest: false,
-            avatarColor: profile.avatarColor
+            avatarColor: profile.avatarColor || '#00C896'
           }
         ],
         mode,
@@ -84,7 +86,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         'online'
       );
 
-      await FirestoreService.createRoom(code, profile, initialMatch);
+      await FirestoreService.createRoom(code, hostUser, initialMatch);
 
       setCurrentRoom({
         roomCode: code,
@@ -92,11 +94,12 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         hostName: profile.nickname || profile.firstName,
         matchState: initialMatch,
         status: 'waiting',
+        version: 1,
         connectedPlayers: [
           {
             userId: currentUser.uid,
             name: profile.nickname || profile.firstName,
-            avatarColor: profile.avatarColor,
+            avatarColor: profile.avatarColor || '#00C896',
             isHost: true
           }
         ],
@@ -104,60 +107,72 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         updatedAt: Date.now()
       });
     } catch (err) {
-      setErrorMsg(isFi ? 'Huoneen luonti epäonnistui' : 'Failed to create room');
       console.error(err);
+      setErrorMsg(
+        isFi
+          ? 'Virhe huoneen luonnissa. Tarkista verkkoyhteys.'
+          : 'Failed to create room. Please check connection.'
+      );
     } finally {
       setIsCreating(false);
     }
   };
 
   const handleJoinRoom = async () => {
-    const code = roomCodeInput.trim().toUpperCase();
-    if (!code || !currentUser) return;
+    if (!currentUser) return;
+    const cleanCode = roomCodeInput.trim().toUpperCase();
+    if (!cleanCode) return;
+
     setErrorMsg(null);
     setIsJoining(true);
 
     try {
-      const room = await FirestoreService.joinRoom(code, profile);
-      if (!room) {
-        setErrorMsg(isFi ? 'Huonetta ei löytynyt koodilla' : 'Room not found with this code');
-        setIsJoining(false);
-        return;
+      const userToJoin: UserProfile = {
+        ...profile,
+        id: currentUser.uid
+      };
+      const room = await FirestoreService.joinRoom(cleanCode, userToJoin);
+      if (room) {
+        setCurrentRoom(room);
+      } else {
+        setErrorMsg(isFi ? 'Huonetta ei löytynyt.' : 'Room not found.');
       }
-      setCurrentRoom(room);
-    } catch (err) {
-      setErrorMsg(isFi ? 'Huoneeseen liittyminen epäonnistui' : 'Failed to join room');
+    } catch (err: unknown) {
       console.error(err);
+      setErrorMsg(
+        err instanceof Error
+          ? err.message
+          : isFi
+          ? 'Huonetta ei löytynyt tai liittyminen epäonnistui.'
+          : 'Room not found or join failed.'
+      );
     } finally {
       setIsJoining(false);
     }
   };
 
   const handleStartRoomMatch = async () => {
-    if (!currentRoom) return;
+    if (!currentRoom || !currentUser) return;
+    if (currentRoom.hostUserId !== currentUser.uid) return;
+
     try {
-      const updatedMatch: MatchState = {
+      await FirestoreService.updateRoomMatch(currentRoom.roomCode, {
         ...currentRoom.matchState,
-        playerScores: currentRoom.connectedPlayers.reduce(
-          (acc, p) => ({ ...acc, [p.userId]: currentRoom.matchState.mode }),
-          {}
-        ),
-        turnStartScore: currentRoom.connectedPlayers.reduce(
-          (acc, p) => ({ ...acc, [p.userId]: currentRoom.matchState.mode }),
-          {}
-        ),
-        legsWon: currentRoom.connectedPlayers.reduce((acc, p) => ({ ...acc, [p.userId]: 0 }), {}),
-        setsWon: currentRoom.connectedPlayers.reduce((acc, p) => ({ ...acc, [p.userId]: 0 }), {})
-      };
-      await FirestoreService.updateRoomMatch(currentRoom.roomCode, updatedMatch);
+        updatedAt: Date.now()
+      });
     } catch (err) {
       console.error(err);
+      setErrorMsg(isFi ? 'Pelin käynnistys epäonnistui.' : 'Failed to start game.');
     }
   };
 
   const handleUpdateOnlineMatch = async (updated: MatchState) => {
     if (!currentRoom) return;
-    await FirestoreService.updateRoomMatch(currentRoom.roomCode, updated);
+    try {
+      await FirestoreService.updateRoomMatch(currentRoom.roomCode, updated);
+    } catch (err) {
+      console.warn('Sync throw warning:', err);
+    }
   };
 
   const copyRoomCode = () => {
@@ -167,19 +182,20 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
-  // If in active playing game
-  if (currentRoom && currentRoom.status === 'playing') {
+  // If in active online match
+  if (currentRoom && currentRoom.status === 'playing' && currentRoom.matchState) {
     return (
-      <div className="space-y-4">
-        <div className="bg-emerald-950/40 border border-emerald-500/30 rounded-2xl p-3 flex items-center justify-between text-xs font-bold text-emerald-300">
+      <div className="w-full">
+        {/* Banner with Room info */}
+        <div className="max-w-4xl mx-auto mb-3 flex items-center justify-between px-3 py-1.5 rounded-xl bg-[#111622] border border-[#1C263A] text-xs">
           <div className="flex items-center gap-2">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-ping" />
-            <span>{isFi ? 'Live-ottelu:' : 'Live Match:'} {currentRoom.roomCode}</span>
+            <span className="w-2 h-2 rounded-full bg-[#00C896] animate-ping" />
+            <span className="font-bold text-white">Online: {currentRoom.roomCode}</span>
           </div>
           <button
             type="button"
             onClick={() => setCurrentRoom(null)}
-            className="px-3 py-1 rounded-lg bg-zinc-800 text-zinc-300 hover:text-white"
+            className="text-zinc-400 hover:text-white font-bold"
           >
             {isFi ? 'Poistu huoneesta' : 'Leave Room'}
           </button>
@@ -215,11 +231,11 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto space-y-6 pb-16">
       {/* Header */}
-      <div className="bg-zinc-900/80 border border-zinc-800 rounded-3xl p-6 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Globe className="w-4 h-4 text-emerald-400" />
-            <span className="text-xs font-black uppercase tracking-wider text-emerald-400">
+            <Globe className="w-4 h-4 text-[#00C896]" />
+            <span className="text-xs font-black uppercase tracking-wider text-[#00C896]">
               {isFi ? 'Verkkomoninpeli' : 'Online Multiplayer'}
             </span>
           </div>
@@ -237,29 +253,29 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           <button
             type="button"
             onClick={loginWithGoogle}
-            className="flex items-center gap-2 px-5 py-2.5 rounded-2xl font-bold text-xs bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-all shadow-lg"
+            className="flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-xs bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-all shadow-lg min-h-[44px]"
           >
             <LogIn className="w-4 h-4" />
             {isFi ? 'Kirjaudu Googlella' : 'Sign in with Google'}
           </button>
         ) : (
-          <div className="flex items-center gap-2 bg-zinc-800/80 px-3.5 py-1.5 rounded-xl border border-zinc-700">
-            <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
+          <div className="flex items-center gap-2 bg-[#182030] px-4 py-2.5 rounded-xl border border-[#222E44]">
+            <span className="w-2.5 h-2.5 rounded-full bg-[#00C896]" />
             <span className="text-xs font-bold text-white">{currentUser.displayName || currentUser.email}</span>
           </div>
         )}
       </div>
 
       {errorMsg && (
-        <div className="bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-2.5 rounded-xl text-xs font-bold flex items-center gap-2">
-          <ShieldAlert className="w-4 h-4 text-red-400" />
-          {errorMsg}
+        <div className="bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2">
+          <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+          <span>{errorMsg}</span>
         </div>
       )}
 
       {!currentUser ? (
-        <div className="bg-zinc-900/80 border border-zinc-800 rounded-3xl p-10 text-center shadow-xl space-y-4">
-          <Globe className="w-12 h-12 mx-auto text-emerald-400/60" />
+        <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-10 text-center shadow-xl space-y-4">
+          <Globe className="w-12 h-12 mx-auto text-[#00C896]/70" />
           <h3 className="text-lg font-black text-white">
             {isFi ? 'Kirjaudu sisään pelataksesi verkossa' : 'Sign in to play online'}
           </h3>
@@ -271,7 +287,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           <button
             type="button"
             onClick={loginWithGoogle}
-            className="px-6 py-3 rounded-xl font-bold text-sm bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-all shadow-md inline-flex items-center gap-2"
+            className="px-6 py-3.5 rounded-2xl font-black text-sm bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-all shadow-md inline-flex items-center gap-2 min-h-[48px]"
           >
             <LogIn className="w-4 h-4" />
             {isFi ? 'Kirjaudu Google-tilillä' : 'Sign in with Google'}
@@ -279,23 +295,23 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         </div>
       ) : currentRoom ? (
         /* Room Lobby */
-        <div className="bg-zinc-900/80 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-zinc-800">
+        <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl space-y-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#1C263A]">
             <div>
               <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider block">
                 {isFi ? 'Pelihuone' : 'Match Lobby'}
               </span>
               <div className="flex items-center gap-3 mt-1">
-                <span className="text-3xl font-black font-mono tracking-wider text-emerald-400">
+                <span className="text-3xl font-black font-mono tracking-wider text-[#00C896]">
                   {currentRoom.roomCode}
                 </span>
                 <button
                   type="button"
                   onClick={copyRoomCode}
-                  className="p-2 rounded-xl bg-zinc-800 hover:bg-zinc-700 text-zinc-300 transition-colors"
+                  className="p-2.5 rounded-xl bg-[#182030] hover:bg-[#202B40] text-zinc-300 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
                   title={isFi ? 'Kopioi koodi' : 'Copy code'}
                 >
-                  {copiedCode ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
+                  {copiedCode ? <Check className="w-4 h-4 text-[#00C896]" /> : <Copy className="w-4 h-4" />}
                 </button>
               </div>
             </div>
@@ -303,7 +319,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
             <button
               type="button"
               onClick={() => setCurrentRoom(null)}
-              className="px-3.5 py-2 rounded-xl text-xs font-bold bg-zinc-800 text-zinc-400 hover:text-white"
+              className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#182030] text-zinc-400 hover:text-white min-h-[44px]"
             >
               {isFi ? 'Poistu' : 'Exit'}
             </button>
@@ -311,14 +327,14 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
 
           {/* Connected Players */}
           <div>
-            <h4 className="text-xs font-bold text-zinc-400 uppercase tracking-wider mb-3">
+            <h4 className="text-xs font-black text-zinc-400 uppercase tracking-wider mb-3">
               {isFi ? 'Liittyneet pelaajat' : 'Connected Players'} ({currentRoom.connectedPlayers.length})
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
               {currentRoom.connectedPlayers.map((p) => (
                 <div
                   key={p.userId}
-                  className="bg-zinc-950/60 border border-zinc-800 p-3.5 rounded-2xl flex items-center justify-between"
+                  className="bg-[#0D121B] border border-[#1A2335] p-3.5 rounded-2xl flex items-center justify-between"
                 >
                   <div className="flex items-center gap-2.5">
                     <div
@@ -328,7 +344,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                     <span className="text-sm font-bold text-white">{p.name}</span>
                   </div>
                   {p.isHost && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-emerald-500/20 text-emerald-400 border border-emerald-500/30">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-[#00C896]/20 text-[#00C896] border border-[#00C896]/30">
                       Host
                     </span>
                   )}
@@ -339,13 +355,13 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
 
           {/* Host Start Button */}
           {currentRoom.hostUserId === currentUser.uid ? (
-            <div className="pt-4 border-t border-zinc-800 flex justify-end">
+            <div className="pt-4 border-t border-[#1C263A] flex justify-end">
               <button
                 type="button"
                 onClick={handleStartRoomMatch}
-                className="flex items-center gap-2 px-6 py-3 rounded-2xl font-black bg-emerald-500 hover:bg-emerald-400 text-zinc-950 transition-all shadow-lg shadow-emerald-500/20"
+                className="flex items-center gap-2 px-7 py-3.5 rounded-2xl font-black bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-all shadow-lg shadow-[#00C896]/20 min-h-[48px]"
               >
-                <Play className="w-4 h-4 fill-zinc-950" />
+                <Play className="w-4 h-4 fill-[#090B0F]" />
                 {isFi ? 'Aloita peli' : 'Start Match'}
               </button>
             </div>
@@ -359,9 +375,9 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         /* Create / Join Cards */
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Create Room */}
-          <div className="bg-zinc-900/80 border border-zinc-800 rounded-3xl p-6 shadow-xl space-y-4">
+          <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl space-y-4">
             <div className="flex items-center gap-2 mb-2">
-              <Plus className="w-4 h-4 text-emerald-400" />
+              <Plus className="w-4 h-4 text-[#00C896]" />
               <h3 className="text-sm font-black text-white uppercase tracking-wider">
                 {isFi ? 'Luo uusi huone' : 'Create New Room'}
               </h3>
@@ -378,10 +394,10 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                       key={m}
                       type="button"
                       onClick={() => setMode(m)}
-                      className={`py-2 rounded-xl text-xs font-bold transition-all ${
+                      className={`py-2.5 rounded-xl text-xs font-black transition-all min-h-[44px] ${
                         mode === m
-                          ? 'bg-emerald-500 text-zinc-950 shadow-md'
-                          : 'bg-zinc-800 text-zinc-400 hover:text-white'
+                          ? 'bg-[#00C896] text-[#090B0F] shadow-md ring-2 ring-[#00C896]'
+                          : 'bg-[#182030] text-zinc-400 hover:text-white'
                       }`}
                     >
                       {m}
@@ -397,7 +413,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                 <select
                   value={finishRule}
                   onChange={(e) => setFinishRule(e.target.value as FinishRule)}
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-3 py-2 text-xs font-bold text-white focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-[#182030] border border-[#222E44] rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-[#00C896] min-h-[44px]"
                 >
                   <option value="double_out">Double Out (Virallinen)</option>
                   <option value="straight_out">Straight Out</option>
@@ -409,25 +425,25 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               type="button"
               disabled={isCreating}
               onClick={handleCreateRoom}
-              className="w-full py-3 rounded-2xl font-black bg-emerald-500 hover:bg-emerald-400 disabled:opacity-50 text-zinc-950 transition-all shadow-md flex items-center justify-center gap-2 text-xs mt-2"
+              className="w-full py-3.5 rounded-2xl font-black bg-[#00C896] hover:bg-[#00DFAB] disabled:opacity-50 text-[#090B0F] transition-all shadow-md flex items-center justify-center gap-2 text-xs mt-2 min-h-[48px]"
             >
-              {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-zinc-950" />}
+              {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-[#090B0F]" />}
               {isFi ? 'Luo pelihuone' : 'Generate Room'}
             </button>
           </div>
 
           {/* Join Room */}
-          <div className="bg-zinc-900/80 border border-zinc-800 rounded-3xl p-6 shadow-xl flex flex-col justify-between">
+          <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-2">
-                <LogIn className="w-4 h-4 text-emerald-400" />
+                <LogIn className="w-4 h-4 text-[#00C896]" />
                 <h3 className="text-sm font-black text-white uppercase tracking-wider">
                   {isFi ? 'Liity koodilla' : 'Join with Code'}
                 </h3>
               </div>
               <p className="text-xs text-zinc-400 mb-4">
                 {isFi
-                  ? 'Syötä ystävältäsi saatu 8-merkkinen koodi liittyäksesi otteluun.'
+                  ? 'Syötä ystävältäsi saatu koodi liittyäksesi otteluun.'
                   : 'Enter the invite code from your friend to join the match lobby.'}
               </p>
 
@@ -440,7 +456,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   value={roomCodeInput}
                   onChange={(e) => setRoomCodeInput(e.target.value)}
                   placeholder="esim. DART-4821"
-                  className="w-full bg-zinc-800 border border-zinc-700 rounded-xl px-4 py-3 text-sm font-mono font-bold text-white uppercase placeholder-zinc-500 focus:outline-none focus:border-emerald-500"
+                  className="w-full bg-[#182030] border border-[#222E44] rounded-xl px-4 py-3 text-sm font-mono font-bold text-white uppercase placeholder-zinc-500 focus:outline-none focus:border-[#00C896] min-h-[44px]"
                 />
               </div>
             </div>
@@ -449,7 +465,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               type="button"
               disabled={!roomCodeInput.trim() || isJoining}
               onClick={handleJoinRoom}
-              className="w-full py-3 rounded-2xl font-black bg-zinc-800 hover:bg-zinc-700 disabled:opacity-50 text-white transition-all shadow-md flex items-center justify-center gap-2 text-xs mt-4"
+              className="w-full py-3.5 rounded-2xl font-black bg-[#182030] hover:bg-[#202B40] disabled:opacity-50 text-white transition-all shadow-md flex items-center justify-center gap-2 text-xs mt-4 min-h-[48px]"
             >
               {isJoining ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
               {isFi ? 'Liity otteluun' : 'Join Match'}

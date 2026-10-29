@@ -171,7 +171,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-zinc-950 text-zinc-100 flex flex-col md:flex-row antialiased font-sans">
+    <div className="min-h-screen bg-[#090B0F] text-zinc-100 flex flex-col md:flex-row antialiased font-sans">
       {/* Desktop Sidebar */}
       <Sidebar
         currentPage={currentPage}
@@ -202,6 +202,7 @@ export default function App() {
             onFinishMatch={handleFinishMatch}
             onExit={() => setCurrentPage('dashboard')}
             language={settings.language}
+            celebrationsEnabled={settings.celebrationsEnabled !== false}
           />
         )}
 

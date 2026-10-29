@@ -137,6 +137,7 @@ export interface AppSettings {
   defaultSetsToWin: number;
   defaultLegsToWin: number;
   hapticsEnabled: boolean;
+  celebrationsEnabled?: boolean;
 }
 
 export interface UserProfile {
