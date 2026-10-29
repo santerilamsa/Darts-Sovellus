@@ -130,7 +130,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
             DARTS <span className="text-[#00C896]">PRO</span>
           </span>
           <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider block -mt-1">
-            {isFi ? 'Kilpailujärjestelmä' : 'Tournament System'}
+            {isFi ? 'Pistelaskuri Dartsiin' : 'Tournament System'}
           </span>
         </div>
       </div>

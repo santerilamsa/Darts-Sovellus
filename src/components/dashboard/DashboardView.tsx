@@ -75,7 +75,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               </h1>
               <p className="text-xs sm:text-sm text-zinc-400 mt-1 max-w-lg leading-relaxed">
                 {isFi
-                  ? 'Ammattilaistason tulostaulu ja reaaliaikainen tilastoanalytiikka. Seuraa heittojasi ja hio tuplasi huippuiskuun.'
+                  ? 'Seuraa heittojasi, tilastojasi ja kehitystäsi'
                   : 'Professional scoring system and real-time statistics. Master your checkouts and elevate your game.'}
               </p>
             </div>
@@ -227,7 +227,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             {stats.totalDarts > 0 ? (
               <span>
                 <strong className="text-white font-mono">{stats.totalDarts}</strong>{' '}
-                {isFi ? 'rekisteröityä tikkaa' : 'registered darts'}
+                {isFi ? 'rekisteröityä heittoa' : 'registered darts'}
               </span>
             ) : (
               <span>{isFi ? 'Ei heittoja vielä tallennettuna' : 'No throws recorded yet'}</span>
