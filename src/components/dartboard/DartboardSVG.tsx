@@ -1,0 +1,279 @@
+import React, { useMemo } from 'react';
+import { Multiplier } from '../../types/darts';
+
+export const SECTOR_ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
+
+interface DartboardSVGProps {
+  onThrow?: (sector: number, multiplier: Multiplier) => void;
+  heatmapHits?: Record<string, number>;
+  selectedSector?: { sector: number; multiplier: Multiplier } | null;
+  interactive?: boolean;
+  size?: number | string;
+  className?: string;
+  showHitLabels?: boolean;
+}
+
+export const DartboardSVG: React.FC<DartboardSVGProps> = ({
+  onThrow,
+  heatmapHits,
+  selectedSector,
+  interactive = true,
+  size = '100%',
+  className = '',
+  showHitLabels = false
+}) => {
+  const cx = 225;
+  const cy = 225;
+
+  // Radii
+  const rBullInner = 10;
+  const rBullOuter = 21;
+  const rTripleInner = 105;
+  const rTripleOuter = 117;
+  const rDoubleInner = 168;
+  const rDoubleOuter = 180;
+  const rBoardEdge = 220;
+
+  // Find max hits for heatmap normalization
+  const { maxHits, totalHits } = useMemo(() => {
+    if (!heatmapHits) return { maxHits: 1, totalHits: 0 };
+    let max = 0;
+    let sum = 0;
+    Object.values(heatmapHits).forEach((v) => {
+      if (v > max) max = v;
+      sum += v;
+    });
+    return { maxHits: max || 1, totalHits: sum };
+  }, [heatmapHits]);
+
+  const getHeatmapColor = (key: string, baseColor: string) => {
+    if (!heatmapHits || !heatmapHits[key]) return baseColor;
+    const hits = heatmapHits[key];
+    const ratio = Math.min(hits / maxHits, 1);
+
+    if (ratio < 0.2) return '#059669'; // light emerald
+    if (ratio < 0.5) return '#10b981'; // emerald
+    if (ratio < 0.75) return '#f59e0b'; // amber
+    return '#ef4444'; // intense red
+  };
+
+  const getSectorCode = (sector: number, mult: Multiplier) => {
+    if (sector === 25) return mult === 2 ? 'BULL' : '25';
+    if (mult === 3) return `T${sector}`;
+    if (mult === 2) return `D${sector}`;
+    if (mult === 1) return `S${sector}`;
+    return 'Huti';
+  };
+
+  // Helper to construct SVG arc path
+  const describeArc = (
+    rInner: number,
+    rOuter: number,
+    startAngleDeg: number,
+    endAngleDeg: number
+  ) => {
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const a1 = toRad(startAngleDeg);
+    const a2 = toRad(endAngleDeg);
+
+    const x1 = cx + rOuter * Math.cos(a1);
+    const y1 = cy + rOuter * Math.sin(a1);
+    const x2 = cx + rOuter * Math.cos(a2);
+    const y2 = cy + rOuter * Math.sin(a2);
+
+    const x3 = cx + rInner * Math.cos(a2);
+    const y3 = cy + rInner * Math.sin(a2);
+    const x4 = cx + rInner * Math.cos(a1);
+    const y4 = cy + rInner * Math.sin(a1);
+
+    return `M ${x1} ${y1} A ${rOuter} ${rOuter} 0 0 1 ${x2} ${y2} L ${x3} ${y3} A ${rInner} ${rInner} 0 0 0 ${x4} ${y4} Z`;
+  };
+
+  const handleSegmentClick = (sector: number, multiplier: Multiplier) => {
+    if (interactive && onThrow) {
+      onThrow(sector, multiplier);
+    }
+  };
+
+  const isSelected = (sector: number, mult: Multiplier) => {
+    return selectedSector?.sector === sector && selectedSector?.multiplier === mult;
+  };
+
+  return (
+    <div className={`relative flex items-center justify-center select-none ${className}`}>
+      <svg
+        viewBox="0 0 450 450"
+        style={{ width: size, height: size, maxWidth: '100%', maxHeight: '100%' }}
+        className="drop-shadow-2xl overflow-visible"
+      >
+        <defs>
+          <radialGradient id="dartboardShadow" cx="50%" cy="50%" r="50%">
+            <stop offset="90%" stopColor="#09090b" stopOpacity="1" />
+            <stop offset="100%" stopColor="#000000" stopOpacity="0.85" />
+          </radialGradient>
+          <filter id="wireGlow" x="-20%" y="-20%" width="140%" height="140%">
+            <feDropShadow dx="0" dy="0" stdDeviation="0.8" floodColor="#ffffff" floodOpacity="0.3" />
+          </filter>
+        </defs>
+
+        {/* Outer Catch Ring */}
+        <circle cx={cx} cy={cy} r={rBoardEdge} fill="#121214" stroke="#27272a" strokeWidth="3" />
+
+        {/* Outer Miss Catch Zone (Clickable if interactive) */}
+        {interactive && (
+          <circle
+            cx={cx}
+            cy={cy}
+            r={rBoardEdge}
+            fill="transparent"
+            className="cursor-pointer"
+            onClick={() => handleSegmentClick(0, 0)}
+          >
+            <title>Ulkoreuna / Huti (0 pts)</title>
+          </circle>
+        )}
+
+        {/* 20 Radial Segments */}
+        {SECTOR_ORDER.map((sector, index) => {
+          // Angle for each sector. Sector 20 is index 0 at top (-90 degrees)
+          const angleStep = 360 / 20; // 18 deg
+          const startAngle = -90 - angleStep / 2 + index * angleStep;
+          const endAngle = startAngle + angleStep;
+          const midAngle = startAngle + angleStep / 2;
+
+          const isEven = index % 2 === 0;
+          const singleColor = isEven ? '#18181b' : '#f4f4f5'; // Black / Off-White
+          const ringColor = isEven ? '#dc2626' : '#16a34a'; // Red / Green
+
+          const dDouble = describeArc(rDoubleInner, rDoubleOuter, startAngle, endAngle);
+          const dSingleOuter = describeArc(rTripleOuter, rDoubleInner, startAngle, endAngle);
+          const dTriple = describeArc(rTripleInner, rTripleOuter, startAngle, endAngle);
+          const dSingleInner = describeArc(rBullOuter, rTripleInner, startAngle, endAngle);
+
+          // Hits count for labels
+          const sKey = `S${sector}`;
+          const dKey = `D${sector}`;
+          const tKey = `T${sector}`;
+          const sHits = heatmapHits ? (heatmapHits[sKey] || 0) : 0;
+          const dHits = heatmapHits ? (heatmapHits[dKey] || 0) : 0;
+          const tHits = heatmapHits ? (heatmapHits[tKey] || 0) : 0;
+
+          // Number coordinates
+          const toRad = (deg: number) => (deg * Math.PI) / 180;
+          const textR = 200;
+          const textX = cx + textR * Math.cos(toRad(midAngle));
+          const textY = cy + textR * Math.sin(toRad(midAngle)) + 5;
+
+          return (
+            <g key={sector}>
+              {/* Outer Single Bed */}
+              <path
+                d={dSingleOuter}
+                fill={getHeatmapColor(sKey, singleColor)}
+                stroke="#64748b"
+                strokeWidth="0.8"
+                className={`transition-colors duration-150 ${
+                  interactive ? 'cursor-pointer hover:opacity-85' : ''
+                } ${isSelected(sector, 1) ? 'fill-emerald-400 ring-2 ring-emerald-300' : ''}`}
+                onClick={() => handleSegmentClick(sector, 1)}
+              >
+                <title>{`S${sector} (${sector} p)`}{sHits ? ` - ${sHits} osumaa` : ''}</title>
+              </path>
+
+              {/* Double Ring */}
+              <path
+                d={dDouble}
+                fill={getHeatmapColor(dKey, ringColor)}
+                stroke="#94a3b8"
+                strokeWidth="0.9"
+                className={`transition-colors duration-150 ${
+                  interactive ? 'cursor-pointer hover:opacity-85' : ''
+                } ${isSelected(sector, 2) ? 'fill-emerald-400' : ''}`}
+                onClick={() => handleSegmentClick(sector, 2)}
+              >
+                <title>{`D${sector} (${sector * 2} p)`}{dHits ? ` - ${dHits} osumaa` : ''}</title>
+              </path>
+
+              {/* Triple Ring */}
+              <path
+                d={dTriple}
+                fill={getHeatmapColor(tKey, ringColor)}
+                stroke="#94a3b8"
+                strokeWidth="0.9"
+                className={`transition-colors duration-150 ${
+                  interactive ? 'cursor-pointer hover:opacity-85' : ''
+                } ${isSelected(sector, 3) ? 'fill-emerald-400' : ''}`}
+                onClick={() => handleSegmentClick(sector, 3)}
+              >
+                <title>{`T${sector} (${sector * 3} p)`}{tHits ? ` - ${tHits} osumaa` : ''}</title>
+              </path>
+
+              {/* Inner Single Bed */}
+              <path
+                d={dSingleInner}
+                fill={getHeatmapColor(sKey, singleColor)}
+                stroke="#64748b"
+                strokeWidth="0.8"
+                className={`transition-colors duration-150 ${
+                  interactive ? 'cursor-pointer hover:opacity-85' : ''
+                } ${isSelected(sector, 1) ? 'fill-emerald-400 ring-2 ring-emerald-300' : ''}`}
+                onClick={() => handleSegmentClick(sector, 1)}
+              >
+                <title>{`S${sector} (${sector} p)`}</title>
+              </path>
+
+              {/* Number Label on Outer Ring */}
+              <text
+                x={textX}
+                y={textY}
+                textAnchor="middle"
+                fill="#f8fafc"
+                fontSize="15"
+                fontWeight="700"
+                fontFamily="system-ui, -apple-system, sans-serif"
+                className="pointer-events-none select-none drop-shadow"
+              >
+                {sector}
+              </text>
+            </g>
+          );
+        })}
+
+        {/* Outer Bull (25 pts) */}
+        <circle
+          cx={cx}
+          cy={cy}
+          r={rBullOuter}
+          fill={getHeatmapColor('25', '#16a34a')}
+          stroke="#94a3b8"
+          strokeWidth="1.2"
+          className={`transition-colors duration-150 ${
+            interactive ? 'cursor-pointer hover:opacity-85' : ''
+          } ${isSelected(25, 1) ? 'fill-emerald-400' : ''}`}
+          onClick={() => handleSegmentClick(25, 1)}
+        >
+          <title>Ulompi häränsilmä (25 p)</title>
+        </circle>
+
+        {/* Inner Bullseye (50 pts / Double Bull) */}
+        <circle
+          cx={cx}
+          cy={cy}
+          r={rBullInner}
+          fill={getHeatmapColor('BULL', '#dc2626')}
+          stroke="#e2e8f0"
+          strokeWidth="1.4"
+          className={`transition-colors duration-150 ${
+            interactive ? 'cursor-pointer hover:opacity-85' : ''
+          } ${isSelected(25, 2) ? 'fill-amber-400 ring-2 ring-white' : ''}`}
+          onClick={() => handleSegmentClick(25, 2)}
+        >
+          <title>Häränsilmä BULL (50 p - Tupla)</title>
+        </circle>
+
+        {/* Center dot */}
+        <circle cx={cx} cy={cy} r="1.5" fill="#f8fafc" pointerEvents="none" />
+      </svg>
+    </div>
+  );
+};

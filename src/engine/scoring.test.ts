@@ -1,0 +1,104 @@
+import {
+  createDartThrow,
+  evaluateThrow,
+  initializeMatch,
+  processThrow,
+  formatDartThrow
+} from './scoring';
+import { getCheckoutRoute, CHECKOUT_MAP } from './checkouts';
+import { DartThrow, Player } from '../types/darts';
+
+export interface TestResult {
+  name: string;
+  passed: boolean;
+  message?: string;
+}
+
+export function runScoringTests(): { allPassed: boolean; results: TestResult[] } {
+  const results: TestResult[] = [];
+
+  const assert = (name: string, condition: boolean, message?: string) => {
+    results.push({ name, passed: condition, message: condition ? undefined : message });
+  };
+
+  // 1. Normal scoring: Single 20, Double 20, Triple 20
+  const s20 = createDartThrow(20, 1);
+  assert('Single 20 creates 20 points', s20.score === 20 && !s20.isDouble && !s20.isTriple);
+
+  const d20 = createDartThrow(20, 2);
+  assert('Double 20 creates 40 points and isDouble is true', d20.score === 40 && d20.isDouble);
+
+  const t20 = createDartThrow(20, 3);
+  assert('Triple 20 creates 60 points and isTriple is true', t20.score === 60 && t20.isTriple);
+
+  // 2. Bullseye: Outer bull (25 pts) and Inner Bullseye (50 pts, counts as double)
+  const outerBull = createDartThrow(25, 1);
+  assert('Outer bull is 25 points and not double', outerBull.score === 25 && !outerBull.isDouble);
+
+  const innerBull = createDartThrow(25, 2);
+  assert('Inner bull is 50 points and counts as double', innerBull.score === 50 && innerBull.isDouble);
+
+  // 3. Miss: 0 points
+  const miss = createDartThrow(0, 0);
+  assert('Miss creates 0 points', miss.score === 0);
+
+  // 4. Double Out Bust: Score becomes < 0
+  const evalNeg = evaluateThrow(30, t20, 'double_out'); // 30 - 60 = -30
+  assert('Double Out: Negative score is BUST', evalNeg.isBust && evalNeg.newScore === 30);
+
+  // 5. Double Out Bust: Score becomes 1 (impossible to finish on double)
+  const evalOne = evaluateThrow(21, createDartThrow(20, 1), 'double_out'); // 21 - 20 = 1
+  assert('Double Out: Score of 1 is BUST', evalOne.isBust && evalOne.newScore === 21);
+
+  // 6. Double Out Bust: Score reaches 0 without a double
+  const evalZeroSingle = evaluateThrow(20, s20, 'double_out'); // 20 - 20 = 0 with Single 20
+  assert('Double Out: Reaching 0 with a single is BUST', evalZeroSingle.isBust && evalZeroSingle.newScore === 20);
+
+  // 7. Double Out Win: Score reaches 0 with a double
+  const evalZeroDouble = evaluateThrow(40, d20, 'double_out');
+  assert('Double Out: Reaching 0 with D20 is LEG WIN', !evalZeroDouble.isBust && evalZeroDouble.isLegWin && evalZeroDouble.newScore === 0);
+
+  // 8. Double Out Win: Score reaches 0 with Bullseye (50)
+  const evalZeroBull = evaluateThrow(50, innerBull, 'double_out');
+  assert('Double Out: Reaching 0 with Bullseye (50) is LEG WIN', !evalZeroBull.isBust && evalZeroBull.isLegWin && evalZeroBull.newScore === 0);
+
+  // 9. Straight Out Win: Reaching 0 with any valid dart
+  const evalStraightSingle = evaluateThrow(20, s20, 'straight_out');
+  assert('Straight Out: Reaching 0 with single is LEG WIN', !evalStraightSingle.isBust && evalStraightSingle.isLegWin);
+
+  // 10. Match Flow: Initializing 501 match with 2 players
+  const testPlayers: Player[] = [
+    { id: 'p1', name: 'Player 1', isGuest: false, avatarColor: '#10b981' },
+    { id: 'p2', name: 'Player 2', isGuest: false, avatarColor: '#3b82f6' }
+  ];
+  let match = initializeMatch(testPlayers, 501, 'double_out', 1, 1);
+  assert('Match starts with 501 for both players', match.playerScores['p1'] === 501 && match.playerScores['p2'] === 501);
+
+  // Process a throw: Player 1 throws T20
+  const throw1 = processThrow(match, t20);
+  match = throw1.nextState;
+  assert('Player 1 score is now 441 after T20', match.playerScores['p1'] === 441);
+  assert('Current turn has 1 dart', match.currentTurnDarts.length === 1);
+
+  // Player 1 throws 2 more T20s to complete 180 turn
+  const throw2 = processThrow(match, t20);
+  match = throw2.nextState;
+  const throw3 = processThrow(match, t20);
+  match = throw3.nextState;
+  assert('Player 1 score is 321 after 180 turn', match.playerScores['p1'] === 321);
+  assert('Turn completed and active player moved to Player 2', match.activePlayerIndex === 1);
+  assert('Current turn darts reset to empty', match.currentTurnDarts.length === 0);
+
+  // Test Checkout routes
+  const checkout170 = getCheckoutRoute(170, 3, 'double_out');
+  assert('Checkout for 170 recommends T20, T20, Bull', checkout170 !== null && checkout170.darts.join(',') === 'T20,T20,Bull');
+
+  const checkout40 = getCheckoutRoute(40, 1, 'double_out');
+  assert('Checkout for 40 with 1 dart recommends D20', checkout40 !== null && checkout40.darts.join(',') === 'D20');
+
+  const checkoutBogey = getCheckoutRoute(169, 3, 'double_out');
+  assert('Bogey number 169 indicates no direct checkout', checkoutBogey !== null && checkoutBogey.note !== undefined);
+
+  const allPassed = results.every((r) => r.passed);
+  return { allPassed, results };
+}

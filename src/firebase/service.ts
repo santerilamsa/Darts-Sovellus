@@ -1,0 +1,328 @@
+import {
+  collection,
+  doc,
+  setDoc,
+  getDoc,
+  getDocs,
+  query,
+  orderBy,
+  limit,
+  onSnapshot,
+  updateDoc,
+  runTransaction
+} from 'firebase/firestore';
+import { User } from 'firebase/auth';
+import { db, handleFirestoreError, OperationType } from './config';
+import { MatchState, UserProfile, DartThrow } from '../types/darts';
+import { processThrow } from '../engine/scoring';
+
+export interface OnlineRoomData {
+  roomCode: string;
+  hostUserId: string;
+  hostName: string;
+  matchState: MatchState;
+  status: 'waiting' | 'playing' | 'finished';
+  version?: number;
+  connectedPlayers: {
+    userId: string;
+    name: string;
+    avatarColor: string;
+    isHost: boolean;
+  }[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+export class FirestoreService {
+  /**
+   * Syncs user profile with Firestore users collection
+   */
+  static async syncUserProfile(user: User, currentProfile?: UserProfile): Promise<UserProfile> {
+    const userPath = `users/${user.uid}`;
+    try {
+      const userRef = doc(db, 'users', user.uid);
+      const snap = await getDoc(userRef);
+
+      if (snap.exists()) {
+        const data = snap.data();
+        return {
+          id: user.uid,
+          firstName: data.firstName || currentProfile?.firstName || user.displayName?.split(' ')[0] || 'Testaaja',
+          lastName: data.lastName || currentProfile?.lastName || user.displayName?.split(' ').slice(1).join(' ') || 'Testaaja',
+          nickname: data.nickname || currentProfile?.nickname || user.displayName || 'Testaaja',
+          email: user.email || '',
+          avatarColor: data.avatarColor || currentProfile?.avatarColor || '#10b981',
+          joinedAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now()
+        };
+      }
+
+      // Create new profile record
+      const newProfile: UserProfile = {
+        id: user.uid,
+        firstName: currentProfile?.firstName || user.displayName?.split(' ')[0] || 'Testaaja',
+        lastName: currentProfile?.lastName || user.displayName?.split(' ').slice(1).join(' ') || 'Testaaja',
+        nickname: currentProfile?.nickname || user.displayName || 'Testaaja',
+        email: user.email || 'admin@example.com',
+        avatarColor: currentProfile?.avatarColor || '#10b981',
+        joinedAt: Date.now()
+      };
+
+      await setDoc(userRef, {
+        id: newProfile.id,
+        firstName: newProfile.firstName,
+        lastName: newProfile.lastName,
+        nickname: newProfile.nickname,
+        email: newProfile.email,
+        avatarColor: newProfile.avatarColor,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString()
+      });
+
+      // Synchronize sanitized public profile (No email, no real names)
+      const publicRef = doc(db, 'publicProfiles', user.uid);
+      await setDoc(publicRef, {
+        id: newProfile.id,
+        nickname: newProfile.nickname,
+        avatarColor: newProfile.avatarColor,
+        joinedAt: newProfile.joinedAt
+      });
+
+      return newProfile;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, userPath);
+    }
+  }
+
+  /**
+   * Fetches public sanitized profile without exposing private PII
+   */
+  static async getPublicProfile(userId: string) {
+    try {
+      const snap = await getDoc(doc(db, 'publicProfiles', userId));
+      if (snap.exists()) return snap.data();
+    } catch {
+      // fallback
+    }
+    return null;
+  }
+
+  /**
+   * Saves completed match to Firestore
+   */
+  static async saveMatch(match: MatchState, userId: string): Promise<void> {
+    const matchPath = `matches/${match.id}`;
+    try {
+      const matchRef = doc(db, 'matches', match.id);
+      await setDoc(matchRef, {
+        ...match,
+        createdBy: userId,
+        updatedAt: Date.now()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, matchPath);
+    }
+  }
+
+  /**
+   * Loads matches from Firestore
+   */
+  static async getMatches(): Promise<MatchState[]> {
+    const matchesPath = 'matches';
+    try {
+      const q = query(collection(db, matchesPath), orderBy('createdAt', 'desc'), limit(50));
+      const querySnapshot = await getDocs(q);
+      const matches: MatchState[] = [];
+      querySnapshot.forEach((docSnap) => {
+        matches.push(docSnap.data() as MatchState);
+      });
+      return matches;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, matchesPath);
+    }
+  }
+
+  /**
+   * Creates an online multiplayer room
+   */
+  static async createRoom(
+    roomCode: string,
+    hostUser: UserProfile,
+    initialMatch: MatchState
+  ): Promise<void> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineRooms', roomCode);
+      const roomData: OnlineRoomData = {
+        roomCode,
+        hostUserId: hostUser.id,
+        hostName: hostUser.nickname || hostUser.firstName,
+        matchState: initialMatch,
+        status: 'waiting',
+        version: 1,
+        connectedPlayers: [
+          {
+            userId: hostUser.id,
+            name: hostUser.nickname || hostUser.firstName,
+            avatarColor: hostUser.avatarColor,
+            isHost: true
+          }
+        ],
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      await setDoc(roomRef, roomData);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, roomPath);
+    }
+  }
+
+  /**
+   * Joins an existing room
+   */
+  static async joinRoom(roomCode: string, user: UserProfile): Promise<OnlineRoomData | null> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineRooms', roomCode);
+      const snap = await getDoc(roomRef);
+      if (!snap.exists()) return null;
+
+      const data = snap.data() as OnlineRoomData;
+      const alreadyIn = data.connectedPlayers.some((p) => p.userId === user.id);
+
+      if (!alreadyIn) {
+        if (data.connectedPlayers.length >= 6) {
+          throw new Error('Room is full (maximum 6 players).');
+        }
+
+        const updatedPlayers = [
+          ...data.connectedPlayers,
+          {
+            userId: user.id,
+            name: user.nickname || user.firstName,
+            avatarColor: user.avatarColor,
+            isHost: false
+          }
+        ];
+
+        // Also add to match players list
+        const updatedMatchPlayers = [
+          ...data.matchState.players,
+          {
+            id: user.id,
+            name: user.nickname || user.firstName,
+            isGuest: false,
+            avatarColor: user.avatarColor
+          }
+        ];
+
+        await updateDoc(roomRef, {
+          connectedPlayers: updatedPlayers,
+          'matchState.players': updatedMatchPlayers,
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+
+        data.connectedPlayers = updatedPlayers;
+        data.matchState.players = updatedMatchPlayers;
+      }
+
+      return data;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, roomPath);
+    }
+  }
+
+  /**
+   * Real-time room listener
+   */
+  static subscribeToRoom(
+    roomCode: string,
+    onUpdate: (room: OnlineRoomData) => void
+  ): () => void {
+    const roomPath = `onlineRooms/${roomCode}`;
+    const roomRef = doc(db, 'onlineRooms', roomCode);
+
+    return onSnapshot(
+      roomRef,
+      (docSnap) => {
+        if (docSnap.exists()) {
+          onUpdate(docSnap.data() as OnlineRoomData);
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, roomPath);
+      }
+    );
+  }
+
+  /**
+   * Submits a dart throw inside an online room using a Firestore Transaction.
+   * Prevents unauthorized scoring updates, race conditions, and duplicate throws.
+   */
+  static async submitDartToRoom(
+    roomCode: string,
+    dart: DartThrow,
+    userId: string
+  ): Promise<{ matchState: MatchState; isFinished: boolean }> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineRooms', roomCode);
+
+      return await runTransaction(db, async (transaction) => {
+        const roomDoc = await transaction.get(roomRef);
+        if (!roomDoc.exists()) {
+          throw new Error('Huonetta ei löytynyt');
+        }
+
+        const roomData = roomDoc.data() as OnlineRoomData;
+        if (roomData.status !== 'playing') {
+          throw new Error('Peli ei ole käynnissä');
+        }
+
+        const currentMatch = roomData.matchState;
+        const activePlayer = currentMatch.players[currentMatch.activePlayerIndex];
+
+        // Authorization check: Only current active player or host can submit throws
+        if (activePlayer.id !== userId && roomData.hostUserId !== userId) {
+          throw new Error('Ei ole sinun vuorosi heittää!');
+        }
+
+        // Process throw in scoring engine
+        const result = processThrow(currentMatch, dart);
+        const nextMatch = result.nextState;
+
+        // Atomically write updated match state
+        transaction.update(roomRef, {
+          matchState: nextMatch,
+          status: nextMatch.isFinished ? 'finished' : 'playing',
+          version: (roomData.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+
+        return {
+          matchState: nextMatch,
+          isFinished: nextMatch.isFinished
+        };
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /**
+   * Updates match state inside an online room (e.g. host starts match)
+   */
+  static async updateRoomMatch(roomCode: string, matchState: MatchState): Promise<void> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineRooms', roomCode);
+      await updateDoc(roomRef, {
+        matchState,
+        status: matchState.isFinished ? 'finished' : 'playing',
+        updatedAt: Date.now()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+}

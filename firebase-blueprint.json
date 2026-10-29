@@ -1,0 +1,186 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user profile with email, personal name, and account details. Restricted to the user and admin.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique Firebase Auth user ID."
+        },
+        "firstName": {
+          "type": "string",
+          "description": "First name of the user.",
+          "maxLength": 64
+        },
+        "lastName": {
+          "type": "string",
+          "description": "Last name of the user.",
+          "maxLength": 64
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Display nickname shown during matches and on leaderboards.",
+          "maxLength": 32
+        },
+        "email": {
+          "type": "string",
+          "description": "User email address.",
+          "maxLength": 128
+        },
+        "avatarColor": {
+          "type": "string",
+          "description": "Hex color code for the user avatar.",
+          "maxLength": 16
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the user account was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp of the last profile update."
+        }
+      },
+      "required": ["id", "nickname", "email"]
+    },
+    "PublicProfile": {
+      "title": "PublicProfile",
+      "description": "Sanitized public profile containing only non-sensitive game display data (no email or real name).",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Firebase Auth user ID."
+        },
+        "nickname": {
+          "type": "string",
+          "description": "Public player nickname.",
+          "maxLength": 32
+        },
+        "avatarColor": {
+          "type": "string",
+          "description": "Hex color code.",
+          "maxLength": 16
+        },
+        "joinedAt": {
+          "type": "number",
+          "description": "Unix timestamp in ms."
+        }
+      },
+      "required": ["id", "nickname", "avatarColor"]
+    },
+    "MatchRecord": {
+      "title": "MatchRecord",
+      "description": "Complete darts match record including scores, players, and full turn history.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Unique identifier of the match."
+        },
+        "createdBy": {
+          "type": "string",
+          "description": "Firebase user ID who initiated the match."
+        },
+        "mode": {
+          "type": "number",
+          "description": "Starting score mode (501, 301, 101)."
+        },
+        "finishRule": {
+          "type": "string",
+          "description": "Double out or straight out finish rule.",
+          "enum": ["double_out", "straight_out"]
+        },
+        "type": {
+          "type": "string",
+          "description": "Match type.",
+          "enum": ["solo", "local", "online"]
+        },
+        "setsToWin": {
+          "type": "number",
+          "description": "Number of sets required to win the match."
+        },
+        "legsToWin": {
+          "type": "number",
+          "description": "Number of legs required to win a set."
+        },
+        "winnerPlayerId": {
+          "type": "string",
+          "description": "ID of the winning player if finished."
+        },
+        "isFinished": {
+          "type": "boolean",
+          "description": "Whether the match has reached a conclusion."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the match started."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the match was last updated."
+        }
+      },
+      "required": ["id", "createdBy", "mode", "finishRule", "isFinished"]
+    },
+    "OnlineRoom": {
+      "title": "OnlineRoom",
+      "description": "Online multiplayer match room lobby and state.",
+      "type": "object",
+      "properties": {
+        "roomCode": {
+          "type": "string",
+          "description": "6-digit invitation room code.",
+          "maxLength": 10
+        },
+        "hostUserId": {
+          "type": "string",
+          "description": "User ID of the room creator."
+        },
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "playing", "finished"],
+          "description": "Status of the multiplayer lobby."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Timestamp when the room was created."
+        }
+      },
+      "required": ["roomCode", "hostUserId", "status"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserProfile"
+      },
+      "description": "Private user profile collection storing personal account info (email, full name). Owner and admin only."
+    },
+    "/publicProfiles/{userId}": {
+      "schema": {
+        "$ref": "#/entities/PublicProfile"
+      },
+      "description": "Public sanitized player profile collection (no email/PII) for leaderboards and opponents."
+    },
+    "/matches/{matchId}": {
+      "schema": {
+        "$ref": "#/entities/MatchRecord"
+      },
+      "description": "Persisted darts matches, statistics, and throw histories."
+    },
+    "/onlineRooms/{roomCode}": {
+      "schema": {
+        "$ref": "#/entities/OnlineRoom"
+      },
+      "description": "Multiplayer rooms synchronized in real-time."
+    }
+  }
+}

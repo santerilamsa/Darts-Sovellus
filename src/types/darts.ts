@@ -1,0 +1,150 @@
+export type GameMode = 101 | 301 | 501;
+
+export type FinishRule = 'double_out' | 'straight_out';
+
+export type GameType = 'solo' | 'local' | 'online';
+
+export type Multiplier = 0 | 1 | 2 | 3;
+
+export interface DartThrow {
+  id: string;
+  sector: number; // 0 (miss), 1-20, 25 (bull)
+  multiplier: Multiplier; // 0 = miss, 1 = single, 2 = double (25x2=50 bullseye), 3 = triple
+  score: number; // computed points: sector * multiplier
+  isDouble: boolean;
+  isTriple: boolean;
+  isBullseye: boolean; // 50 pts
+  isOuterBull: boolean; // 25 pts
+  isBust: boolean;
+  timestamp: number;
+}
+
+export interface Player {
+  id: string;
+  name: string;
+  nickname?: string;
+  isGuest: boolean;
+  avatarColor: string;
+}
+
+export interface PlayerLegStats {
+  playerId: string;
+  startingScore: number;
+  currentScore: number;
+  dartsThrown: number;
+  totalScoreScored: number;
+  turns: TurnRecord[];
+  isWinner: boolean;
+  checkoutDart?: DartThrow;
+}
+
+export interface TurnRecord {
+  turnIndex: number;
+  playerId: string;
+  startScore: number;
+  endScore: number;
+  darts: DartThrow[];
+  turnScore: number;
+  isBust: boolean;
+  checkoutOpportunity: boolean;
+  checkoutHit: boolean;
+}
+
+export interface LegRecord {
+  legIndex: number;
+  setIndex: number;
+  startingScore: number;
+  winnerPlayerId?: string;
+  turns: TurnRecord[];
+  completedAt?: number;
+  dartsCount: Record<string, number>;
+}
+
+export interface SetRecord {
+  setIndex: number;
+  winnerPlayerId?: string;
+  legsWon: Record<string, number>;
+  completedAt?: number;
+}
+
+export interface MatchState {
+  id: string;
+  type: GameType;
+  mode: GameMode;
+  finishRule: FinishRule;
+  setsToWin: number;
+  legsToWin: number;
+  players: Player[];
+  activePlayerIndex: number;
+  
+  // Game scores
+  playerScores: Record<string, number>; // current leg remaining score
+  legsWon: Record<string, number>; // current set legs won
+  setsWon: Record<string, number>; // match sets won
+  
+  // Turn state
+  currentTurnDarts: DartThrow[];
+  turnStartScore: Record<string, number>; // score at start of current turn
+  
+  // History
+  allTurns: TurnRecord[];
+  completedLegs: LegRecord[];
+  completedSets: SetRecord[];
+  
+  isFinished: boolean;
+  winnerPlayerId?: string;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface CheckoutSuggestion {
+  score: number;
+  darts: string[];
+  descriptionFi: string;
+  descriptionEn: string;
+  isPossibleWithDartsCount: (dartsLeft: number) => boolean;
+}
+
+export interface PlayerStats {
+  playerId: string;
+  playerName: string;
+  matchesPlayed: number;
+  matchesWon: number;
+  legsWon: number;
+  totalDarts: number;
+  totalScored: number;
+  threeDartAvg: number;
+  first9Avg: number;
+  highestTurn: number;
+  count180: number;
+  count140Plus: number;
+  count100Plus: number;
+  checkoutAttempts: number;
+  checkoutSuccesses: number;
+  checkoutPercentage: number;
+  bestCheckout: number;
+  averageDartsPerLeg: number;
+  sectorHits: Record<string, number>; // key: e.g. "T20", "S20", "D16", "BULL", "MISS"
+}
+
+export type SkillLevel = 'Aloittelija' | 'Harrastaja' | 'Klubipelaaja' | 'Edistynyt' | 'Kilpapelaaja' | 'Mestari';
+
+export interface AppSettings {
+  language: 'fi' | 'en';
+  soundEnabled: boolean;
+  defaultMode: GameMode;
+  defaultFinishRule: FinishRule;
+  defaultSetsToWin: number;
+  defaultLegsToWin: number;
+  hapticsEnabled: boolean;
+}
+
+export interface UserProfile {
+  id: string;
+  firstName: string;
+  lastName: string;
+  nickname: string;
+  email: string;
+  avatarColor: string;
+  joinedAt: number;
+}

@@ -1,0 +1,190 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // -------------------------------------------------------------------------
+    // 0. Default-deny catch-all: Estää kaiken luvattoman pääsyn oletuksena
+    // -------------------------------------------------------------------------
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // -------------------------------------------------------------------------
+    // Apufunktiot ja autentikointiprimitiivit
+    // -------------------------------------------------------------------------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // Pääkäyttäjäoikeus (RBAC):
+    // 1. Tietokannan /admins/{userId} -roolidokumentti TAI
+    // 2. Nimetty pääkäyttäjä vahvistetulla sähköpostiosoitteella (email_verified)
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (request.auth.token.email == 'admin@example.com' && request.auth.token.email_verified == true)
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. Ylläpitäjät (admins)
+    // -------------------------------------------------------------------------
+    // Vain pääkäyttäjät voivat myöntää tai poistaa ylläpitorooleja.
+    // Tavalliset käyttäjät eivät voi korottaa omia oikeuksiaan.
+    match /admins/{adminId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 2. Yksityiset käyttäjäprofiilit (users/{userId})
+    // -------------------------------------------------------------------------
+    // Sisältää henkilötietoja (sähköposti, virallinen nimi).
+    // Ehdottomasti rajattu vain omistajalle ja pääkäyttäjälle (ei julkista listaa).
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
+      allow update: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 3. Julkiset pelaajaprofiilit (publicProfiles/{userId})
+    // -------------------------------------------------------------------------
+    // Sisältää vain pelinäkymissä ja tulostauluilla tarvittavat ei-kriittiset tiedot
+    // (nimimerkki, avatar-väri, liittymispäivä). Ei sisällä sähköpostia.
+    match /publicProfiles/{userId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isOwner(userId) &&
+        incoming().id == userId &&
+        !incoming().keys().hasAny(['email', 'phone', 'address', 'role', 'isAdmin']);
+      allow delete: if isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
+    // 4. Otteluhistoria ja tilastot (matches/{matchId})
+    // -------------------------------------------------------------------------
+    // Julkinen luku otteluyhteenvedoille ja tulostauluille.
+    // Päättyneitä otteluita ei voi muokata tai poistaa tavallinen käyttäjä (Terminal State Locking).
+    match /matches/{matchId} {
+      allow get, list: if true;
+      allow create: if isSignedIn() && isValidId(matchId) && incoming().createdBy == request.auth.uid;
+      allow update: if isSignedIn() &&
+        incoming().createdBy == existing().createdBy &&
+        incoming().id == existing().id &&
+        (existing().createdBy == request.auth.uid || isAdmin()) &&
+        // Estää päättyneen ottelun tulosten väärentämisen jälkikäteen
+        (existing().isFinished != true || isAdmin());
+      // Päättyneitä otteluita EI voi poistaa tavallinen käyttäjä häviöiden hävittämiseksi
+      allow delete: if isSignedIn() && (
+        isAdmin() ||
+        (existing().createdBy == request.auth.uid && existing().isFinished != true)
+      );
+    }
+
+    // -------------------------------------------------------------------------
+    // 5. Reaaliaikaiset verkkopelihuoneet (onlineRooms/{roomCode})
+    // -------------------------------------------------------------------------
+    match /onlineRooms/{roomCode} {
+      allow get, list: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(roomCode) && incoming().hostUserId == request.auth.uid;
+
+      // Päivitykset jaettu tarkasti kolmeen todennettuun toimenpiteeseen:
+      allow update: if isSignedIn() && (
+        isAdmin() ||
+        // Toimenpide A: Uusi pelaaja liittyy odottavaan huoneeseen
+        isJoiningRoom() ||
+        // Toimenpide B: Huoneen luonut isäntä käynnistää ottelun
+        isHostStartingMatch() ||
+        // Toimenpide C: Vuorossa oleva heittäjä lähettää heiton
+        isThrowingDart()
+      );
+
+      allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin());
+
+      // Helper: Liittymisen validointi
+      // Varmistaa, että kaikkien olemassa olevien pelaajien tiedot säilyvät koskemattomina ja liittyjä lisää vain itsensä
+      function isJoiningRoom() {
+        return incoming().diff(existing()).affectedKeys().hasOnly(['connectedPlayers', 'matchState', 'version', 'updatedAt']) &&
+          existing().status == 'waiting' &&
+          incoming().status == 'waiting' &&
+          incoming().hostUserId == existing().hostUserId &&
+          incoming().roomCode == existing().roomCode &&
+          existing().connectedPlayers.size() < 6 &&
+          incoming().connectedPlayers.size() == existing().connectedPlayers.size() + 1 &&
+          // Varmistaa, että KAIKKI olemassa olevat pelaajat säilyvät muuttumattomina listassa
+          incoming().connectedPlayers.hasAll(existing().connectedPlayers) &&
+          // Uusi pelaaja lisätään vain omalla autentikoidulla UID:llaan
+          incoming().connectedPlayers[existing().connectedPlayers.size()].userId == request.auth.uid &&
+          // Ottelun säännöt, pisteet ja erät eivät saa muuttua liittymisen yhteydessä
+          incoming().matchState.mode == existing().matchState.mode &&
+          incoming().matchState.finishRule == existing().matchState.finishRule &&
+          incoming().matchState.setsToWin == existing().matchState.setsToWin &&
+          incoming().matchState.legsToWin == existing().matchState.legsToWin &&
+          incoming().matchState.activePlayerIndex == existing().matchState.activePlayerIndex &&
+          incoming().matchState.isFinished == existing().matchState.isFinished &&
+          incoming().matchState.players.size() == existing().matchState.players.size() + 1 &&
+          incoming().matchState.players.hasAll(existing().matchState.players) &&
+          incoming().matchState.players[existing().matchState.players.size()].id == request.auth.uid;
+      }
+
+      // Helper: Isäntä käynnistää pelin
+      function isHostStartingMatch() {
+        return existing().hostUserId == request.auth.uid &&
+          existing().status == 'waiting' &&
+          incoming().status == 'playing' &&
+          incoming().hostUserId == existing().hostUserId &&
+          incoming().roomCode == existing().roomCode &&
+          incoming().connectedPlayers == existing().connectedPlayers &&
+          incoming().matchState.players == existing().matchState.players;
+      }
+
+      // Helper: Heiton suoritus vuorossa olevalta heittäjältä
+      function isThrowingDart() {
+        return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'status', 'version', 'updatedAt']) &&
+          existing().status == 'playing' &&
+          // Estää päivitykset, jos ottelu on jo saavuttanut päätepisteensä
+          existing().matchState.isFinished != true &&
+          incoming().hostUserId == existing().hostUserId &&
+          incoming().roomCode == existing().roomCode &&
+          incoming().connectedPlayers == existing().connectedPlayers &&
+          // Kriittinen vuorotarkistus: Vain aktiivinen heittäjä voi päivittää ottelua
+          existing().matchState.players[existing().matchState.activePlayerIndex].id == request.auth.uid &&
+          // Pelaajakokoonpano (nimet, ID:t) ja pelimuoto eivät voi muuttua heiton aikana
+          incoming().matchState.players == existing().matchState.players &&
+          incoming().matchState.mode == existing().matchState.mode &&
+          incoming().matchState.finishRule == existing().matchState.finishRule &&
+          incoming().matchState.setsToWin == existing().matchState.setsToWin &&
+          incoming().matchState.legsToWin == existing().matchState.legsToWin &&
+          // Vastustajan pisteiden koskemattomuus: Heittäjä ei voi manipuloida toisen pelaajan pisteitä
+          (
+            existing().matchState.players.size() != 2 ||
+            (existing().matchState.activePlayerIndex == 0 ?
+              incoming().matchState.playerScores[existing().matchState.players[1].id] == existing().matchState.playerScores[existing().matchState.players[1].id] :
+              (existing().matchState.activePlayerIndex == 1 ?
+                incoming().matchState.playerScores[existing().matchState.players[0].id] == existing().matchState.playerScores[existing().matchState.players[0].id] :
+                true))
+          ) &&
+          // Voittajan eheyden tarkistus: Jos ottelu päättyy, voittaja voi olla vain vuorossa ollut heittäjä
+          (incoming().matchState.isFinished != true || incoming().matchState.winnerPlayerId == request.auth.uid);
+      }
+    }
+  }
+}

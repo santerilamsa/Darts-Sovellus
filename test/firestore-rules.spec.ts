@@ -1,0 +1,271 @@
+/**
+ * Official Firebase Emulator Rules Unit Tests for Darts Pro (old-project)
+ * Uses @firebase/rules-unit-testing to assert ALLOW / DENY permissions.
+ *
+ * Local execution instructions (requires Java 11+ and Firebase Emulator):
+ *   npm install -g firebase-tools
+ *   npx firebase emulators:exec --project old-project "npx tsx test/firestore-rules.spec.ts"
+ */
+
+import { initializeTestEnvironment, assertFails, assertSucceeds, RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import * as fs from 'fs';
+import * as path from 'path';
+
+const PROJECT_ID = 'old-project';
+const RULES_PATH = path.resolve(process.cwd(), 'firestore.rules');
+
+export async function runEmulatorRulesTests() {
+  console.log('--- Initializing Firebase Rules Unit Testing Environment ---');
+  let testEnv: RulesTestEnvironment | null = null;
+
+  try {
+    const rules = fs.readFileSync(RULES_PATH, 'utf8');
+    testEnv = await initializeTestEnvironment({
+      projectId: PROJECT_ID,
+      firestore: {
+        rules,
+        host: '127.0.0.1',
+        port: 8080
+      }
+    });
+
+    console.log('Firebase Emulator connection established on 127.0.0.1:8080');
+
+    const unauthedDb = testEnv.unauthenticatedContext().firestore();
+    const aliceDb = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
+    const bobDb = testEnv.authenticatedContext('bob', { email: 'bob@example.com' }).firestore();
+    const adminDb = testEnv.authenticatedContext('admin_testaaja', { 
+      email: 'admin@example.com', 
+      email_verified: true 
+    }).firestore();
+
+    // 1. Unauthenticated operations blocked by default-deny
+    await assertFails(unauthedDb.collection('users').doc('alice').get());
+    await assertFails(unauthedDb.collection('onlineRooms').doc('ROOM1').get());
+    console.log('PASS 1: Unauthenticated operations denied by catch-all.');
+
+    // 2. Private profile isolation vs public display
+    await assertSucceeds(aliceDb.collection('users').doc('alice').set({
+      id: 'alice',
+      email: 'alice@example.com',
+      nickname: 'AliceDarts',
+      createdAt: Date.now()
+    }));
+    await assertFails(bobDb.collection('users').doc('alice').get());
+    await assertFails(bobDb.collection('users').get());
+    console.log('PASS 2: Private PII (/users) isolated to owner; listing denied to non-admins.');
+
+    await assertSucceeds(aliceDb.collection('publicProfiles').doc('alice').set({
+      id: 'alice',
+      nickname: 'AliceDarts',
+      avatarColor: '#10b981',
+      joinedAt: Date.now()
+    }));
+    await assertSucceeds(bobDb.collection('publicProfiles').doc('alice').get());
+    console.log('PASS 3: Public profile (/publicProfiles) readable by authenticated users.');
+
+    // 3. Online room creation
+    const initialRoomData = {
+      roomCode: 'ROOM-101',
+      hostUserId: 'alice',
+      status: 'waiting',
+      connectedPlayers: [{ userId: 'alice', name: 'Alice' }],
+      matchState: {
+        mode: 501,
+        finishRule: 'double_out',
+        setsToWin: 1,
+        legsToWin: 2,
+        activePlayerIndex: 0,
+        isFinished: false,
+        players: [{ id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' }],
+        playerScores: { alice: 501 }
+      },
+      version: 1,
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    };
+
+    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-101').set(initialRoomData));
+    console.log('PASS 4: Room creation succeeded for host.');
+
+    // 4. Joining room: Tampering attacks blocked
+    // Bob attempts to replace Alice with himself
+    await assertFails(bobDb.collection('onlineRooms').doc('ROOM-101').update({
+      connectedPlayers: [{ userId: 'bob', name: 'Bob' }]
+    }));
+    console.log('PASS 5: Joining attack overwriting existing players blocked.');
+
+    // Bob attempts to hijack host
+    await assertFails(bobDb.collection('onlineRooms').doc('ROOM-101').update({
+      hostUserId: 'bob'
+    }));
+    console.log('PASS 6: Host hijack blocked.');
+
+    // Bob legitimately joins preserving Alice
+    await assertSucceeds(bobDb.collection('onlineRooms').doc('ROOM-101').update({
+      connectedPlayers: [
+        { userId: 'alice', name: 'Alice' },
+        { userId: 'bob', name: 'Bob' }
+      ],
+      matchState: {
+        mode: 501,
+        finishRule: 'double_out',
+        setsToWin: 1,
+        legsToWin: 2,
+        activePlayerIndex: 0,
+        isFinished: false,
+        players: [
+          { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
+          { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
+        ],
+        playerScores: { alice: 501, bob: 501 }
+      },
+      version: 2,
+      updatedAt: Date.now()
+    }));
+    console.log('PASS 7: Legitimate player join allowed preserving all players.');
+
+    // 5. Host starting match
+    // Bob attempts to start match as non-host -> fails
+    await assertFails(bobDb.collection('onlineRooms').doc('ROOM-101').update({
+      status: 'playing'
+    }));
+    console.log('PASS 8: Non-host starting match blocked.');
+
+    // Alice (host) starts match -> succeeds
+    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
+      status: 'playing',
+      connectedPlayers: [
+        { userId: 'alice', name: 'Alice' },
+        { userId: 'bob', name: 'Bob' }
+      ],
+      matchState: {
+        mode: 501,
+        finishRule: 'double_out',
+        setsToWin: 1,
+        legsToWin: 2,
+        activePlayerIndex: 0,
+        isFinished: false,
+        players: [
+          { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
+          { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
+        ],
+        playerScores: { alice: 501, bob: 501 }
+      }
+    }));
+    console.log('PASS 9: Host starting match allowed.');
+
+    // 6. Dart throw: Active player vs Inactive player & Opponent score tampering
+    // Bob (not active player) tries to submit score -> fails
+    await assertFails(bobDb.collection('onlineRooms').doc('ROOM-101').update({
+      matchState: {
+        mode: 501,
+        finishRule: 'double_out',
+        setsToWin: 1,
+        legsToWin: 2,
+        activePlayerIndex: 1,
+        isFinished: false,
+        players: [
+          { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
+          { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
+        ],
+        playerScores: { alice: 501, bob: 441 }
+      },
+      version: 3,
+      updatedAt: Date.now()
+    }));
+    console.log('PASS 10: Inactive player submitting throw blocked.');
+
+    // Alice tries to tamper with Bob's score while throwing -> fails
+    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
+      matchState: {
+        mode: 501,
+        finishRule: 'double_out',
+        setsToWin: 1,
+        legsToWin: 2,
+        activePlayerIndex: 1,
+        isFinished: false,
+        players: [
+          { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
+          { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
+        ],
+        playerScores: { alice: 441, bob: 999 } // Bob's score tampered!
+      },
+      version: 3,
+      updatedAt: Date.now()
+    }));
+    console.log('PASS 11: Active player tampering with opponent score blocked.');
+
+    // Alice throws legitimately (updates her own score, Bob's unchanged)
+    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
+      matchState: {
+        mode: 501,
+        finishRule: 'double_out',
+        setsToWin: 1,
+        legsToWin: 2,
+        activePlayerIndex: 1,
+        isFinished: false,
+        players: [
+          { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
+          { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
+        ],
+        playerScores: { alice: 441, bob: 501 }
+      },
+      version: 3,
+      updatedAt: Date.now()
+    }));
+    console.log('PASS 12: Active player submitting throw allowed.');
+
+    // 7. Match finishing & Winner integrity
+    // Alice completes checkout and wins
+    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
+      status: 'finished',
+      matchState: {
+        mode: 501,
+        finishRule: 'double_out',
+        setsToWin: 1,
+        legsToWin: 2,
+        activePlayerIndex: 0,
+        isFinished: true,
+        winnerPlayerId: 'alice',
+        players: [
+          { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
+          { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
+        ],
+        playerScores: { alice: 0, bob: 501 }
+      },
+      version: 4,
+      updatedAt: Date.now()
+    }));
+    console.log('PASS 13: Legitimate match finishing allowed with winning active player.');
+
+    // 8. Terminal match deletion lock
+    await assertSucceeds(aliceDb.collection('matches').doc('match_finished_101').set({
+      id: 'match_finished_101',
+      createdBy: 'alice',
+      isFinished: true,
+      mode: 501,
+      finishRule: 'double_out'
+    }));
+
+    // Alice attempts to delete her finished match to hide loss/record -> fails
+    await assertFails(aliceDb.collection('matches').doc('match_finished_101').delete());
+    console.log('PASS 14: Regular user deleting finished match blocked.');
+
+    // Admin can delete for moderation -> succeeds
+    await assertSucceeds(adminDb.collection('matches').doc('match_finished_101').delete());
+    console.log('PASS 15: Admin deleting finished match allowed.');
+
+    console.log('--- ALL 15 FIREBASE EMULATOR TESTS PASSED ---');
+  } catch (error) {
+    console.error('Firebase Emulator Test Execution Error:', error);
+  } finally {
+    if (testEnv) {
+      await testEnv.cleanup();
+    }
+  }
+}
+
+if (process.argv[1]?.includes('firestore-rules.spec.ts')) {
+  runEmulatorRulesTests();
+}

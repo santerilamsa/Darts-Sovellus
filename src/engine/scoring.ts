@@ -1,0 +1,665 @@
+import {
+  DartThrow,
+  FinishRule,
+  GameMode,
+  MatchState,
+  Multiplier,
+  Player,
+  TurnRecord,
+  LegRecord,
+  SetRecord,
+  PlayerStats
+} from '../types/darts';
+
+/**
+ * Creates a DartThrow object with proper flags and score calculation
+ */
+export function createDartThrow(sector: number, multiplier: Multiplier): DartThrow {
+  const id = `throw_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
+  let score = sector * multiplier;
+  let isDouble = multiplier === 2 && sector > 0;
+  let isTriple = multiplier === 3 && sector > 0;
+  let isBullseye = sector === 25 && multiplier === 2; // 50 pts
+  let isOuterBull = sector === 25 && multiplier === 1; // 25 pts
+
+  if (isBullseye) {
+    score = 50;
+    isDouble = true; // Bullseye counts as Double Bull in official Double-Out darts rules!
+  } else if (isOuterBull) {
+    score = 25;
+    isDouble = false;
+  } else if (multiplier === 0 || sector === 0) {
+    score = 0;
+    isDouble = false;
+    isTriple = false;
+  }
+
+  return {
+    id,
+    sector,
+    multiplier,
+    score,
+    isDouble,
+    isTriple,
+    isBullseye,
+    isOuterBull,
+    isBust: false,
+    timestamp: Date.now()
+  };
+}
+
+/**
+ * Formats a dart throw into standard darts notation (e.g. "T20", "D16", "S5", "Bull", "Miss")
+ */
+export function formatDartThrow(dart: DartThrow): string {
+  if (dart.score === 0 || dart.multiplier === 0 || dart.sector === 0) {
+    return 'Huti';
+  }
+  if (dart.isBullseye) return 'BULL';
+  if (dart.isOuterBull) return '25';
+  if (dart.multiplier === 3) return `T${dart.sector}`;
+  if (dart.multiplier === 2) return `D${dart.sector}`;
+  return `S${dart.sector}`;
+}
+
+export function formatDartThrowEn(dart: DartThrow): string {
+  if (dart.score === 0 || dart.multiplier === 0 || dart.sector === 0) {
+    return 'Miss';
+  }
+  if (dart.isBullseye) return 'BULL';
+  if (dart.isOuterBull) return '25';
+  if (dart.multiplier === 3) return `T${dart.sector}`;
+  if (dart.multiplier === 2) return `D${dart.sector}`;
+  return `S${dart.sector}`;
+}
+
+/**
+ * Evaluates whether a throw results in Bust or Leg Win under specified finish rules
+ */
+export function evaluateThrow(
+  currentScore: number,
+  dart: DartThrow,
+  finishRule: FinishRule
+): { newScore: number; isBust: boolean; isLegWin: boolean } {
+  const dartScore = dart.score;
+  const remaining = currentScore - dartScore;
+
+  if (finishRule === 'double_out') {
+    if (remaining < 0) {
+      return { newScore: currentScore, isBust: true, isLegWin: false };
+    }
+    if (remaining === 1) {
+      // Cannot check out 1 on a double
+      return { newScore: currentScore, isBust: true, isLegWin: false };
+    }
+    if (remaining === 0) {
+      if (dart.isDouble || dart.isBullseye) {
+        return { newScore: 0, isBust: false, isLegWin: true };
+      } else {
+        // Reached 0 without a double: BUST
+        return { newScore: currentScore, isBust: true, isLegWin: false };
+      }
+    }
+    return { newScore: remaining, isBust: false, isLegWin: false };
+  } else {
+    // straight_out
+    if (remaining < 0) {
+      return { newScore: currentScore, isBust: true, isLegWin: false };
+    }
+    if (remaining === 0) {
+      return { newScore: 0, isBust: false, isLegWin: true };
+    }
+    return { newScore: remaining, isBust: false, isLegWin: false };
+  }
+}
+
+/**
+ * Initializes a new match
+ */
+export function initializeMatch(
+  players: Player[],
+  mode: GameMode = 501,
+  finishRule: FinishRule = 'double_out',
+  setsToWin: number = 1,
+  legsToWin: number = 2,
+  gameType: 'solo' | 'local' | 'online' = 'local'
+): MatchState {
+  const playerScores: Record<string, number> = {};
+  const legsWon: Record<string, number> = {};
+  const setsWon: Record<string, number> = {};
+  const turnStartScore: Record<string, number> = {};
+
+  players.forEach((p) => {
+    playerScores[p.id] = mode;
+    legsWon[p.id] = 0;
+    setsWon[p.id] = 0;
+    turnStartScore[p.id] = mode;
+  });
+
+  return {
+    id: `match_${Date.now()}_${Math.random().toString(36).substring(2, 6)}`,
+    type: gameType,
+    mode,
+    finishRule,
+    setsToWin,
+    legsToWin,
+    players,
+    activePlayerIndex: 0,
+    playerScores,
+    legsWon,
+    setsWon,
+    currentTurnDarts: [],
+    turnStartScore,
+    allTurns: [],
+    completedLegs: [],
+    completedSets: [],
+    isFinished: false,
+    createdAt: Date.now(),
+    updatedAt: Date.now()
+  };
+}
+
+/**
+ * Processes a single dart throw and returns an updated MatchState
+ */
+export function processThrow(state: MatchState, dart: DartThrow): {
+  nextState: MatchState;
+  isBust: boolean;
+  isLegWin: boolean;
+  isSetWin: boolean;
+  isMatchWin: boolean;
+  turnCompleted: boolean;
+} {
+  if (state.isFinished) {
+    return {
+      nextState: state,
+      isBust: false,
+      isLegWin: false,
+      isSetWin: false,
+      isMatchWin: false,
+      turnCompleted: false
+    };
+  }
+
+  const activePlayer = state.players[state.activePlayerIndex];
+  const currentScore = state.playerScores[activePlayer.id];
+  const evalResult = evaluateThrow(currentScore, dart, state.finishRule);
+
+  const dartRecord: DartThrow = {
+    ...dart,
+    isBust: evalResult.isBust
+  };
+
+  const updatedTurnDarts = [...state.currentTurnDarts, dartRecord];
+
+  // If bust occurs:
+  if (evalResult.isBust) {
+    const startScore = state.turnStartScore[activePlayer.id];
+    const turnRecord: TurnRecord = {
+      turnIndex: state.allTurns.length + 1,
+      playerId: activePlayer.id,
+      startScore,
+      endScore: startScore, // Reset back to turn start
+      darts: updatedTurnDarts,
+      turnScore: 0,
+      isBust: true,
+      checkoutOpportunity: startScore <= 170,
+      checkoutHit: false
+    };
+
+    // Move to next player
+    const nextPlayerIndex = (state.activePlayerIndex + 1) % state.players.length;
+    const nextPlayer = state.players[nextPlayerIndex];
+
+    const nextState: MatchState = {
+      ...state,
+      playerScores: {
+        ...state.playerScores,
+        [activePlayer.id]: startScore // restored
+      },
+      currentTurnDarts: [],
+      allTurns: [...state.allTurns, turnRecord],
+      activePlayerIndex: nextPlayerIndex,
+      turnStartScore: {
+        ...state.turnStartScore,
+        [nextPlayer.id]: state.playerScores[nextPlayer.id]
+      },
+      updatedAt: Date.now()
+    };
+
+    return {
+      nextState,
+      isBust: true,
+      isLegWin: false,
+      isSetWin: false,
+      isMatchWin: false,
+      turnCompleted: true
+    };
+  }
+
+  // If leg is won:
+  if (evalResult.isLegWin) {
+    const startScore = state.turnStartScore[activePlayer.id];
+    const turnScore = startScore; // scored remaining points
+    const turnRecord: TurnRecord = {
+      turnIndex: state.allTurns.length + 1,
+      playerId: activePlayer.id,
+      startScore,
+      endScore: 0,
+      darts: updatedTurnDarts,
+      turnScore,
+      isBust: false,
+      checkoutOpportunity: true,
+      checkoutHit: true
+    };
+
+    const newLegsWon = {
+      ...state.legsWon,
+      [activePlayer.id]: (state.legsWon[activePlayer.id] || 0) + 1
+    };
+
+    const legDartsCount: Record<string, number> = {};
+    state.players.forEach((p) => {
+      const playerTurns = [...state.allTurns, turnRecord].filter((t) => t.playerId === p.id);
+      const count = playerTurns.reduce((acc, t) => acc + t.darts.length, 0);
+      legDartsCount[p.id] = count;
+    });
+
+    const legRecord: LegRecord = {
+      legIndex: state.completedLegs.length + 1,
+      setIndex: state.completedSets.length + 1,
+      startingScore: state.mode,
+      winnerPlayerId: activePlayer.id,
+      turns: [...state.allTurns.filter((t) => !state.completedLegs.some((l) => l.turns.includes(t))), turnRecord],
+      completedAt: Date.now(),
+      dartsCount: legDartsCount
+    };
+
+    const isSetWon = newLegsWon[activePlayer.id] >= state.legsToWin;
+    let isMatchWon = false;
+    let newSetsWon = { ...state.setsWon };
+    const completedSets = [...state.completedSets];
+
+    if (isSetWon) {
+      newSetsWon = {
+        ...state.setsWon,
+        [activePlayer.id]: (state.setsWon[activePlayer.id] || 0) + 1
+      };
+      completedSets.push({
+        setIndex: state.completedSets.length + 1,
+        winnerPlayerId: activePlayer.id,
+        legsWon: newLegsWon,
+        completedAt: Date.now()
+      });
+      isMatchWon = newSetsWon[activePlayer.id] >= state.setsToWin;
+    }
+
+    if (isMatchWon) {
+      const nextState: MatchState = {
+        ...state,
+        playerScores: {
+          ...state.playerScores,
+          [activePlayer.id]: 0
+        },
+        legsWon: newLegsWon,
+        setsWon: newSetsWon,
+        currentTurnDarts: [],
+        allTurns: [...state.allTurns, turnRecord],
+        completedLegs: [...state.completedLegs, legRecord],
+        completedSets,
+        isFinished: true,
+        winnerPlayerId: activePlayer.id,
+        updatedAt: Date.now()
+      };
+
+      return {
+        nextState,
+        isBust: false,
+        isLegWin: true,
+        isSetWin: isSetWon,
+        isMatchWin: true,
+        turnCompleted: true
+      };
+    }
+
+    // Reset scores for next leg
+    const resetScores: Record<string, number> = {};
+    const resetTurnStartScores: Record<string, number> = {};
+    const nextLegsWon: Record<string, number> = isSetWon
+      ? state.players.reduce((acc, p) => ({ ...acc, [p.id]: 0 }), {})
+      : newLegsWon;
+
+    state.players.forEach((p) => {
+      resetScores[p.id] = state.mode;
+      resetTurnStartScores[p.id] = state.mode;
+    });
+
+    // Rotate starting player for the next leg
+    const nextLegStartingPlayerIndex = (state.completedLegs.length + 1) % state.players.length;
+
+    const nextState: MatchState = {
+      ...state,
+      playerScores: resetScores,
+      turnStartScore: resetTurnStartScores,
+      legsWon: nextLegsWon,
+      setsWon: newSetsWon,
+      currentTurnDarts: [],
+      allTurns: [...state.allTurns, turnRecord],
+      completedLegs: [...state.completedLegs, legRecord],
+      completedSets,
+      activePlayerIndex: nextLegStartingPlayerIndex,
+      updatedAt: Date.now()
+    };
+
+    return {
+      nextState,
+      isBust: false,
+      isLegWin: true,
+      isSetWin: isSetWon,
+      isMatchWin: false,
+      turnCompleted: true
+    };
+  }
+
+  // Normal valid throw (not bust, not leg win)
+  const newScore = evalResult.newScore;
+  const turnDartsCount = updatedTurnDarts.length;
+
+  if (turnDartsCount === 3) {
+    // 3 darts thrown: turn completes
+    const startScore = state.turnStartScore[activePlayer.id];
+    const turnScore = updatedTurnDarts.reduce((acc, d) => acc + d.score, 0);
+
+    const turnRecord: TurnRecord = {
+      turnIndex: state.allTurns.length + 1,
+      playerId: activePlayer.id,
+      startScore,
+      endScore: newScore,
+      darts: updatedTurnDarts,
+      turnScore,
+      isBust: false,
+      checkoutOpportunity: startScore <= 170,
+      checkoutHit: false
+    };
+
+    const nextPlayerIndex = (state.activePlayerIndex + 1) % state.players.length;
+    const nextPlayer = state.players[nextPlayerIndex];
+
+    const nextState: MatchState = {
+      ...state,
+      playerScores: {
+        ...state.playerScores,
+        [activePlayer.id]: newScore
+      },
+      currentTurnDarts: [],
+      allTurns: [...state.allTurns, turnRecord],
+      activePlayerIndex: nextPlayerIndex,
+      turnStartScore: {
+        ...state.turnStartScore,
+        [nextPlayer.id]: state.playerScores[nextPlayer.id]
+      },
+      updatedAt: Date.now()
+    };
+
+    return {
+      nextState,
+      isBust: false,
+      isLegWin: false,
+      isSetWin: false,
+      isMatchWin: false,
+      turnCompleted: true
+    };
+  }
+
+  // Dart 1 or Dart 2 thrown, turn continues for current player
+  const nextState: MatchState = {
+    ...state,
+    playerScores: {
+      ...state.playerScores,
+      [activePlayer.id]: newScore
+    },
+    currentTurnDarts: updatedTurnDarts,
+    updatedAt: Date.now()
+  };
+
+  return {
+    nextState,
+    isBust: false,
+    isLegWin: false,
+    isSetWin: false,
+    isMatchWin: false,
+    turnCompleted: false
+  };
+}
+
+/**
+ * Reverts the last throw from MatchState history
+ */
+export function undoLastThrow(state: MatchState, historyStack: MatchState[]): MatchState {
+  if (historyStack.length === 0) return state;
+  const previousState = historyStack[historyStack.length - 1];
+  return previousState;
+}
+
+/**
+ * Computes live and post-game player statistics from match state
+ */
+export function computePlayerStats(match: MatchState, playerId: string): PlayerStats {
+  const player = match.players.find((p) => p.id === playerId);
+  const playerName = player ? player.name : 'Pelaaja';
+
+  const playerTurns = match.allTurns.filter((t) => t.playerId === playerId);
+  let totalDarts = 0;
+  let totalScored = 0;
+  let highestTurn = 0;
+  let count180 = 0;
+  let count140Plus = 0;
+  let count100Plus = 0;
+  let checkoutAttempts = 0;
+  let checkoutSuccesses = 0;
+  let bestCheckout = 0;
+  const sectorHits: Record<string, number> = {};
+
+  // First 9 darts score tracking per leg
+  let first9DartsScored = 0;
+  let first9DartsCount = 0;
+
+  playerTurns.forEach((turn) => {
+    totalDarts += turn.darts.length;
+    const scoreInTurn = turn.darts.reduce((sum, d) => sum + (d.isBust ? 0 : d.score), 0);
+    totalScored += scoreInTurn;
+
+    if (scoreInTurn > highestTurn) highestTurn = scoreInTurn;
+    if (scoreInTurn === 180) count180++;
+    else if (scoreInTurn >= 140) count140Plus++;
+    else if (scoreInTurn >= 100) count100Plus++;
+
+    if (turn.checkoutOpportunity) {
+      checkoutAttempts++;
+    }
+    if (turn.checkoutHit) {
+      checkoutSuccesses++;
+      if (scoreInTurn > bestCheckout) bestCheckout = scoreInTurn;
+    }
+
+    turn.darts.forEach((d) => {
+      const code = formatDartThrow(d);
+      sectorHits[code] = (sectorHits[code] || 0) + 1;
+    });
+  });
+
+  // Include in-progress turn darts if any
+  if (match.players[match.activePlayerIndex]?.id === playerId) {
+    match.currentTurnDarts.forEach((d) => {
+      totalDarts += 1;
+      totalScored += d.isBust ? 0 : d.score;
+      const code = formatDartThrow(d);
+      sectorHits[code] = (sectorHits[code] || 0) + 1;
+    });
+  }
+
+  // Calculate First 9 Darts average
+  match.completedLegs.forEach((leg) => {
+    let legDarts = 0;
+    leg.turns
+      .filter((t) => t.playerId === playerId)
+      .forEach((turn) => {
+        turn.darts.forEach((d) => {
+          if (legDarts < 9) {
+            first9DartsCount++;
+            first9DartsScored += d.score;
+            legDarts++;
+          }
+        });
+      });
+  });
+
+  const threeDartAvg = totalDarts > 0 ? Number(((totalScored / totalDarts) * 3).toFixed(2)) : 0;
+  const first9Avg = first9DartsCount > 0 ? Number(((first9DartsScored / first9DartsCount) * 3).toFixed(2)) : threeDartAvg;
+  const checkoutPercentage = checkoutAttempts > 0 ? Number(((checkoutSuccesses / checkoutAttempts) * 100).toFixed(1)) : 0;
+
+  const wonLegsCount = match.completedLegs.filter((l) => l.winnerPlayerId === playerId).length;
+  const totalLegsDarts = match.completedLegs
+    .filter((l) => l.winnerPlayerId === playerId)
+    .reduce((sum, l) => sum + (l.dartsCount[playerId] || 0), 0);
+  const averageDartsPerLeg = wonLegsCount > 0 ? Number((totalLegsDarts / wonLegsCount).toFixed(1)) : 0;
+
+  return {
+    playerId,
+    playerName,
+    matchesPlayed: 1,
+    matchesWon: match.winnerPlayerId === playerId ? 1 : 0,
+    legsWon: wonLegsCount,
+    totalDarts,
+    totalScored,
+    threeDartAvg,
+    first9Avg,
+    highestTurn,
+    count180,
+    count140Plus,
+    count100Plus,
+    checkoutAttempts,
+    checkoutSuccesses,
+    checkoutPercentage,
+    bestCheckout,
+    averageDartsPerLeg,
+    sectorHits
+  };
+}
+
+/**
+ * Calculates aggregate stats across multiple stored matches
+ */
+export function aggregatePlayerStats(matches: MatchState[], playerId: string, playerName: string): PlayerStats {
+  const sectorHits: Record<string, number> = {};
+  let matchesPlayed = 0;
+  let matchesWon = 0;
+  let legsWon = 0;
+  let totalDarts = 0;
+  let totalScored = 0;
+  let highestTurn = 0;
+  let count180 = 0;
+  let count140Plus = 0;
+  let count100Plus = 0;
+  let checkoutAttempts = 0;
+  let checkoutSuccesses = 0;
+  let bestCheckout = 0;
+  let totalLegsDarts = 0;
+  let legsWithDartsCount = 0;
+  let first9DartsCount = 0;
+  let first9DartsScored = 0;
+
+  matches.forEach((match) => {
+    const isPlayerInMatch = match.players.some((p) => p.id === playerId);
+    if (!isPlayerInMatch) return;
+
+    matchesPlayed++;
+    if (match.winnerPlayerId === playerId) matchesWon++;
+
+    match.allTurns
+      .filter((t) => t.playerId === playerId)
+      .forEach((turn) => {
+        totalDarts += turn.darts.length;
+        const turnScore = turn.darts.reduce((sum, d) => sum + (d.isBust ? 0 : d.score), 0);
+        totalScored += turnScore;
+
+        if (turnScore > highestTurn) highestTurn = turnScore;
+        if (turnScore === 180) count180++;
+        else if (turnScore >= 140) count140Plus++;
+        else if (turnScore >= 100) count100Plus++;
+
+        if (turn.checkoutOpportunity) checkoutAttempts++;
+        if (turn.checkoutHit) {
+          checkoutSuccesses++;
+          if (turnScore > bestCheckout) bestCheckout = turnScore;
+        }
+
+        turn.darts.forEach((d) => {
+          const code = formatDartThrow(d);
+          sectorHits[code] = (sectorHits[code] || 0) + 1;
+        });
+      });
+
+    match.completedLegs.forEach((leg) => {
+      if (leg.winnerPlayerId === playerId) {
+        legsWon++;
+        if (leg.dartsCount[playerId]) {
+          totalLegsDarts += leg.dartsCount[playerId];
+          legsWithDartsCount++;
+        }
+      }
+
+      let legDarts = 0;
+      leg.turns
+        .filter((t) => t.playerId === playerId)
+        .forEach((turn) => {
+          turn.darts.forEach((d) => {
+            if (legDarts < 9) {
+              first9DartsCount++;
+              first9DartsScored += d.score;
+              legDarts++;
+            }
+          });
+        });
+    });
+  });
+
+  const threeDartAvg = totalDarts > 0 ? Number(((totalScored / totalDarts) * 3).toFixed(2)) : 0;
+  const first9Avg = first9DartsCount > 0 ? Number(((first9DartsScored / first9DartsCount) * 3).toFixed(2)) : threeDartAvg;
+  const checkoutPercentage = checkoutAttempts > 0 ? Number(((checkoutSuccesses / checkoutAttempts) * 100).toFixed(1)) : 0;
+  const averageDartsPerLeg = legsWithDartsCount > 0 ? Number((totalLegsDarts / legsWithDartsCount).toFixed(1)) : 0;
+
+  return {
+    playerId,
+    playerName,
+    matchesPlayed,
+    matchesWon,
+    legsWon,
+    totalDarts,
+    totalScored,
+    threeDartAvg,
+    first9Avg,
+    highestTurn,
+    count180,
+    count140Plus,
+    count100Plus,
+    checkoutAttempts,
+    checkoutSuccesses,
+    checkoutPercentage,
+    bestCheckout,
+    averageDartsPerLeg,
+    sectorHits
+  };
+}
+
+/**
+ * Categorizes a player into skill tiers based on 3-dart average and checkout efficiency
+ */
+export function getSkillLevel(avg: number): { titleFi: string; titleEn: string; rank: number; color: string; nextThreshold?: number } {
+  if (avg >= 85) return { titleFi: 'Mestari (Pro)', titleEn: 'Professional', rank: 6, color: 'text-amber-400 bg-amber-400/10 border-amber-500/30' };
+  if (avg >= 70) return { titleFi: 'Kilpapelaaja', titleEn: 'Competitive', rank: 5, color: 'text-purple-400 bg-purple-400/10 border-purple-500/30', nextThreshold: 85 };
+  if (avg >= 55) return { titleFi: 'Edistynyt', titleEn: 'Advanced', rank: 4, color: 'text-emerald-400 bg-emerald-400/10 border-emerald-500/30', nextThreshold: 70 };
+  if (avg >= 40) return { titleFi: 'Klubipelaaja', titleEn: 'Club Player', rank: 3, color: 'text-cyan-400 bg-cyan-400/10 border-cyan-500/30', nextThreshold: 55 };
+  if (avg >= 25) return { titleFi: 'Harrastaja', titleEn: 'Novice', rank: 2, color: 'text-blue-400 bg-blue-400/10 border-blue-500/30', nextThreshold: 40 };
+  return { titleFi: 'Aloittelija', titleEn: 'Beginner', rank: 1, color: 'text-zinc-400 bg-zinc-800 border-zinc-700', nextThreshold: 25 };
+}
