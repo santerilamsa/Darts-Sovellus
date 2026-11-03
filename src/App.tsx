@@ -305,6 +305,8 @@ export default function App() {
         currentPage={currentPage}
         onNavigate={handleNavigate}
         hasActiveGame={activeMatch !== null && !activeMatch.isFinished}
+        isGuest={!currentUser}
+        onLogin={handleLeaveGuest}
         language={settings.language}
       />
 
@@ -423,6 +425,8 @@ export default function App() {
         isOpen={isMobileMenuOpen}
         onClose={() => setIsMobileMenuOpen(false)}
         onNavigate={handleNavigate}
+        isGuest={!currentUser}
+        onLogin={handleLeaveGuest}
         language={settings.language}
       />
     </div>
