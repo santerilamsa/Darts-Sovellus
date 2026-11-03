@@ -1,0 +1,39 @@
+name: CI
+
+# Ajetaan jokaisessa pull requestissa ja kun koodi viedään main-haaraan.
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# Jos samaan haaraan tulee uusi push, vanha ajo keskeytetään.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Firebase 13 vaatii Node >= 24.12, joten Node 22 ei riitä.
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Asenna riippuvuudet
+        run: npm ci
+
+      - name: Tyyppitarkistus (tsc)
+        run: npm run lint
+
+      - name: Yksikkötestit
+        run: npm test
+
+      - name: Tuotantobuild
+        run: npm run build
