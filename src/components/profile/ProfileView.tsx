@@ -117,7 +117,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                 onClick={onLogin}
                 className="px-5 py-2.5 rounded-xl text-xs font-black bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-colors shadow-md min-h-[44px]"
               >
-                {isFi ? 'Kirjaudu Googlella' : 'Sign In'}
+                {isFi ? 'Kirjaudu sisään' : 'Sign In'}
               </button>
             )}
           </div>

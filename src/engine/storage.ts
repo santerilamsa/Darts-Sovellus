@@ -5,6 +5,7 @@ const PROFILE_KEY = 'darts_pro_profile_v1';
 const MATCH_HISTORY_KEY = 'darts_pro_history_v1';
 const ACTIVE_MATCH_KEY = 'darts_pro_active_match_v1';
 const PLAYERS_KEY = 'darts_pro_players_v1';
+const GUEST_KEY = 'darts_pro_guest_v1';
 
 // In-memory fallback cache when window.localStorage is unavailable (Node.js test runners / restricted storage)
 const memoryStore: Record<string, string> = {};
@@ -60,30 +61,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   celebrationsEnabled: true
 };
 
-export const DEFAULT_PROFILE: UserProfile = {
-  id: 'user_testaaja',
-  firstName: 'Testaaja',
-  lastName: 'Testaaja',
-  nickname: 'Testaaja',
-  email: 'admin@example.com',
-  avatarColor: '#10b981', // Emerald
-  joinedAt: Date.now() - 30 * 24 * 3600 * 1000
-};
-
-export const DEFAULT_PLAYERS: Player[] = [
-  {
-    id: 'user_testaaja',
-    name: 'Testaaja',
-    isGuest: false,
-    avatarColor: '#10b981'
-  },
-  {
-    id: 'player_guest_2',
-    name: 'Pelaaja 2',
-    isGuest: true,
-    avatarColor: '#3b82f6'
-  }
-];
+// Oletusprofiilia ja oletuspelaajia ei enää ole: profiili tulee aina kirjautuneelta käyttäjältä.
 
 export class StorageService {
   // Settings
@@ -104,16 +82,17 @@ export class StorageService {
   }
 
   // Profile
-  static getProfile(): UserProfile {
+  // Palauttaa null, jos profiilia ei ole tallennettu (kukaan ei ole kirjautunut tällä selaimella).
+  static getProfile(): UserProfile | null {
     const data = safeGetItem(PROFILE_KEY);
     if (data) {
       try {
-        return { ...DEFAULT_PROFILE, ...JSON.parse(data) };
+        return JSON.parse(data) as UserProfile;
       } catch {
         // ignore
       }
     }
-    return DEFAULT_PROFILE;
+    return null;
   }
 
   static saveProfile(profile: UserProfile): void {
@@ -130,11 +109,25 @@ export class StorageService {
         // ignore
       }
     }
-    return DEFAULT_PLAYERS;
+    return [];
   }
 
   static savePlayers(players: Player[]): void {
     safeSetItem(PLAYERS_KEY, JSON.stringify(players));
+  }
+
+  // Vierailijatila: true, jos käyttäjä pelaa ilman kirjautumista.
+  // Tieto säilyy selaimen muistissa, jotta sivun päivitys ei pudota käyttäjää pois pelistä.
+  static isGuest(): boolean {
+    return safeGetItem(GUEST_KEY) === '1';
+  }
+
+  static setGuest(value: boolean): void {
+    if (value) {
+      safeSetItem(GUEST_KEY, '1');
+    } else {
+      safeRemoveItem(GUEST_KEY);
+    }
   }
 
   // Active Match
@@ -181,5 +174,15 @@ export class StorageService {
   static clearHistory(): void {
     safeRemoveItem(MATCH_HISTORY_KEY);
     safeRemoveItem(ACTIVE_MATCH_KEY);
+  }
+
+  // Poistaa kaiken käyttäjäkohtaisen tiedon selaimen muistista (uloskirjautuessa
+  // tai kun kirjautuja vaihtuu). Asetukset (kieli, äänet) säilyvät.
+  static clearUserData(): void {
+    safeRemoveItem(PROFILE_KEY);
+    safeRemoveItem(PLAYERS_KEY);
+    safeRemoveItem(MATCH_HISTORY_KEY);
+    safeRemoveItem(ACTIVE_MATCH_KEY);
+    safeRemoveItem(GUEST_KEY);
   }
 }

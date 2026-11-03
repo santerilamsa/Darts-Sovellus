@@ -22,13 +22,15 @@ interface MultiplayerViewProps {
   profile: UserProfile;
   onFinishMatch: (match: MatchState) => void;
   language?: 'fi' | 'en';
+  onLogin?: () => void;
 }
 
 export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   currentUser,
   profile,
   onFinishMatch,
-  language = 'fi'
+  language = 'fi',
+  onLogin
 }) => {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [currentRoom, setCurrentRoom] = useState<OnlineRoomData | null>(null);
@@ -252,11 +254,11 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         {!currentUser ? (
           <button
             type="button"
-            onClick={loginWithGoogle}
+            onClick={onLogin ?? loginWithGoogle}
             className="flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-xs bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-all shadow-lg min-h-[44px]"
           >
             <LogIn className="w-4 h-4" />
-            {isFi ? 'Kirjaudu Googlella' : 'Sign in with Google'}
+            {isFi ? 'Kirjaudu sisään' : 'Sign in'}
           </button>
         ) : (
           <div className="flex items-center gap-2 bg-[#182030] px-4 py-2.5 rounded-xl border border-[#222E44]">
@@ -281,16 +283,16 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           </h3>
           <p className="text-xs text-zinc-400 max-w-md mx-auto">
             {isFi
-              ? 'Verkkomoninpeli ja pilvipohjainen tilastojen synkronointi edellyttävät Google-kirjautumista.'
+              ? 'Verkkomoninpeli ja pilvipohjainen tilastojen synkronointi edellyttävät kirjautumista.'
               : 'Multiplayer matches and cloud synchronization require signing in.'}
           </p>
           <button
             type="button"
-            onClick={loginWithGoogle}
+            onClick={onLogin ?? loginWithGoogle}
             className="px-6 py-3.5 rounded-2xl font-black text-sm bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-all shadow-md inline-flex items-center gap-2 min-h-[48px]"
           >
             <LogIn className="w-4 h-4" />
-            {isFi ? 'Kirjaudu Google-tilillä' : 'Sign in with Google'}
+            {isFi ? 'Kirjaudu sisään' : 'Sign in'}
           </button>
         </div>
       ) : currentRoom ? (

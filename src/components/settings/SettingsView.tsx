@@ -15,6 +15,8 @@ interface SettingsViewProps {
   settings: AppSettings;
   onUpdateSettings: (updated: AppSettings) => void;
   onClearData: () => void;
+  // Kirjautuneen pelaajan nimi, jota käytetään 180-juhlinnan esikatselussa.
+  playerName?: string;
   language?: 'fi' | 'en';
 }
 
@@ -22,6 +24,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   onUpdateSettings,
   onClearData,
+  playerName = 'Pelaaja',
   language = 'fi'
 }) => {
   const [showClearConfirm, setShowClearConfirm] = useState(false);
@@ -56,7 +59,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="w-full max-w-4xl mx-auto space-y-6 pb-16">
       {showCelebrationPreview && (
         <Celebration180
-          playerName="Testaaja"
+          playerName={playerName}
           onDismiss={() => setShowCelebrationPreview(false)}
           language={language}
         />
