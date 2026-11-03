@@ -37,8 +37,10 @@ export class FirestoreService {
   /**
    * Syncs user profile with Firestore users collection
    */
-  static async syncUserProfile(user: User, currentProfile?: UserProfile): Promise<UserProfile> {
+  static async syncUserProfile(user: User, currentProfile?: Partial<UserProfile>): Promise<UserProfile> {
     const userPath = `users/${user.uid}`;
+    // Varanimi, jos käyttäjällä ei ole nimeä: sähköpostin alkuosa (ei kenenkään oikeaa nimeä).
+    const emailName = user.email?.split('@')[0] || 'Pelaaja';
     try {
       const userRef = doc(db, 'users', user.uid);
       const snap = await getDoc(userRef);
@@ -47,9 +49,9 @@ export class FirestoreService {
         const data = snap.data();
         return {
           id: user.uid,
-          firstName: data.firstName || currentProfile?.firstName || user.displayName?.split(' ')[0] || 'Testaaja',
-          lastName: data.lastName || currentProfile?.lastName || user.displayName?.split(' ').slice(1).join(' ') || 'Testaaja',
-          nickname: data.nickname || currentProfile?.nickname || user.displayName || 'Testaaja',
+          firstName: data.firstName || currentProfile?.firstName || user.displayName?.split(' ')[0] || emailName,
+          lastName: data.lastName || currentProfile?.lastName || user.displayName?.split(' ').slice(1).join(' ') || '',
+          nickname: data.nickname || currentProfile?.nickname || user.displayName || emailName,
           email: user.email || '',
           avatarColor: data.avatarColor || currentProfile?.avatarColor || '#10b981',
           joinedAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now()
@@ -59,10 +61,10 @@ export class FirestoreService {
       // Create new profile record
       const newProfile: UserProfile = {
         id: user.uid,
-        firstName: currentProfile?.firstName || user.displayName?.split(' ')[0] || 'Testaaja',
-        lastName: currentProfile?.lastName || user.displayName?.split(' ').slice(1).join(' ') || 'Testaaja',
-        nickname: currentProfile?.nickname || user.displayName || 'Testaaja',
-        email: user.email || 'admin@example.com',
+        firstName: currentProfile?.firstName || user.displayName?.split(' ')[0] || emailName,
+        lastName: currentProfile?.lastName || user.displayName?.split(' ').slice(1).join(' ') || '',
+        nickname: currentProfile?.nickname || user.displayName || emailName,
+        email: user.email || '',
         avatarColor: currentProfile?.avatarColor || '#10b981',
         joinedAt: Date.now()
       };

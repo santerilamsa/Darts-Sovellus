@@ -43,7 +43,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
       : [
           {
             id: 'player_1',
-            name: 'Testaaja',
+            name: language === 'fi' ? 'Pelaaja 1' : 'Player 1',
             isGuest: false,
             avatarColor: AVATAR_COLORS[0]
           }

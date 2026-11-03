@@ -7,19 +7,16 @@ import {
   Player,
   PlayerStats
 } from './types/darts';
-import {
-  StorageService,
-  DEFAULT_PROFILE,
-  DEFAULT_SETTINGS,
-  DEFAULT_PLAYERS
-} from './engine/storage';
+import { StorageService } from './engine/storage';
 import {
   aggregatePlayerStats,
   initializeMatch
 } from './engine/scoring';
 import { runScoringTests } from './engine/scoring.test';
-import { auth, validateFirestoreConnection, loginWithGoogle, logoutUser } from './firebase/config';
+import { auth, validateFirestoreConnection, logoutUser } from './firebase/config';
 import { FirestoreService } from './firebase/service';
+import { consumeRegistrationHint } from './firebase/auth';
+import { AuthView } from './components/auth/AuthView';
 import { Sidebar } from './components/navigation/Sidebar';
 import { MobileNav } from './components/navigation/MobileNav';
 import { MobileMenuDrawer } from './components/navigation/MobileMenuDrawer';
@@ -38,7 +35,12 @@ import { sounds } from './engine/audio';
 export default function App() {
   const [currentPage, setCurrentPage] = useState<string>('dashboard');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
-  const [profile, setProfile] = useState<UserProfile>(StorageService.getProfile());
+  // Profiili on null, kunnes käyttäjä on kirjautunut (ei oletusprofiilia).
+  const [profile, setProfile] = useState<UserProfile | null>(StorageService.getProfile());
+  // Kertoo, että Firebase on kertonut kirjautumistilan. Ennen sitä ei näytetä kirjautumisnäkymää turhaan.
+  const [authReady, setAuthReady] = useState(false);
+  // Vierailijatila: käyttäjä pelaa ilman kirjautumista (pelit vain tässä selaimessa).
+  const [guestMode, setGuestMode] = useState<boolean>(StorageService.isGuest());
   const [settings, setSettings] = useState<AppSettings>(StorageService.getSettings());
   const [players, setPlayers] = useState<Player[]>(StorageService.getSavedPlayers());
   const [activeMatch, setActiveMatch] = useState<MatchState | null>(StorageService.getActiveMatch());
@@ -66,37 +68,152 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
-      if (user) {
-        try {
-          const syncedProfile = await FirestoreService.syncUserProfile(user, profile);
-          setProfile(syncedProfile);
-          StorageService.saveProfile(syncedProfile);
 
-          // Sync cloud matches
-          const cloudMatches = await FirestoreService.getMatches();
-          if (cloudMatches && cloudMatches.length > 0) {
-            // Merge with local matches by ID
-            const localMatches = StorageService.getMatchHistory();
-            const existingIds = new Set(localMatches.map((m) => m.id));
-            const merged = [...localMatches];
-            cloudMatches.forEach((cm) => {
-              if (!existingIds.has(cm.id)) {
-                merged.push(cm);
-                existingIds.add(cm.id);
-              }
-            });
-            merged.sort((a, b) => b.createdAt - a.createdAt);
-            setMatchHistory(merged);
-            localStorage.setItem('darts_pro_history_v1', JSON.stringify(merged));
-          }
-        } catch (err) {
-          console.warn('Firebase profile/match sync warning:', err);
+      // Ei kirjautunutta käyttäjää: nollataan profiili, jolloin näytetään kirjautumisnäkymä.
+      if (!user) {
+        // Vierailijalla profiili säilyy muistissa; muuten nollataan.
+        if (!StorageService.isGuest()) {
+          setProfile(null);
         }
+        setAuthReady(true);
+        return;
+      }
+
+      // Kirjautuminen päättää vierailijatilan.
+      setGuestMode(false);
+      StorageService.setGuest(false);
+
+      // Nimivihje tulee rekisteröitymisestä. Se pitää hakea heti, ennen yhtään await-kutsua.
+      const registrationHint = consumeRegistrationHint();
+
+      try {
+        // Jos selaimen muistissa on toisen käyttäjän tietoja, poistetaan ne,
+        // ettei kahden tilin pelit sekoitu keskenään.
+        const stored = StorageService.getProfile();
+        if (stored?.id !== user.uid) {
+          StorageService.clearUserData();
+          setMatchHistory([]);
+          setActiveMatch(null);
+        }
+
+        const hint = registrationHint ?? (stored?.id === user.uid ? stored : undefined);
+        const syncedProfile = await FirestoreService.syncUserProfile(user, hint);
+        setProfile(syncedProfile);
+        StorageService.saveProfile(syncedProfile);
+
+        // Kirjautunut käyttäjä on aina pelaajalistan ensimmäinen pelaaja.
+        const ownPlayer: Player = {
+          id: syncedProfile.id,
+          name: syncedProfile.nickname || syncedProfile.firstName,
+          isGuest: false,
+          avatarColor: syncedProfile.avatarColor
+        };
+        // 'user_testaaja' ja 'player_guest_2' ovat vanhoja oletuspelaajia, jotka voivat olla jäänneinä selaimen muistissa.
+        const otherPlayers = StorageService.getSavedPlayers().filter(
+          (p) => p.id !== ownPlayer.id && p.id !== 'user_testaaja' && p.id !== 'player_guest_2'
+        );
+        const nextPlayers = [ownPlayer, ...otherPlayers];
+        setPlayers(nextPlayers);
+        StorageService.savePlayers(nextPlayers);
+
+        // Sync cloud matches
+        const cloudMatches = await FirestoreService.getMatches();
+        if (cloudMatches && cloudMatches.length > 0) {
+          // Merge with local matches by ID
+          const localMatches = StorageService.getMatchHistory();
+          const existingIds = new Set(localMatches.map((m) => m.id));
+          const merged = [...localMatches];
+          cloudMatches.forEach((cm) => {
+            if (!existingIds.has(cm.id)) {
+              merged.push(cm);
+              existingIds.add(cm.id);
+            }
+          });
+          merged.sort((a, b) => b.createdAt - a.createdAt);
+          setMatchHistory(merged);
+          localStorage.setItem('darts_pro_history_v1', JSON.stringify(merged));
+        }
+      } catch (err) {
+        console.warn('Firebase profile/match sync warning:', err);
+        // Jos profiilin haku epäonnistuu (esim. ei verkkoa), käyttäjä on silti kirjautunut.
+        // Tehdään väliaikainen profiili Firebase-tilin tiedoista, ettei käyttäjä jää lukkoon.
+        setProfile((prev) => prev ?? {
+          id: user.uid,
+          firstName: registrationHint?.firstName || user.displayName || '',
+          lastName: registrationHint?.lastName || '',
+          nickname: registrationHint?.nickname || user.displayName || user.email?.split('@')[0] || '',
+          email: user.email || '',
+          avatarColor: '#10b981',
+          joinedAt: Date.now()
+        });
+      } finally {
+        setAuthReady(true);
       }
     });
 
     return () => unsubscribe();
   }, []);
+
+  // Aloittaa pelaamisen ilman kirjautumista. Vierailijalle tehdään paikallinen profiili.
+  const handleContinueAsGuest = () => {
+    const isFiLang = settings.language === 'fi';
+    const guestProfile: UserProfile = {
+      id: 'guest_local',
+      firstName: isFiLang ? 'Vieras' : 'Guest',
+      lastName: '',
+      nickname: isFiLang ? 'Vieras' : 'Guest',
+      email: '',
+      avatarColor: '#3b82f6',
+      joinedAt: Date.now()
+    };
+    const guestPlayer: Player = {
+      id: guestProfile.id,
+      name: guestProfile.nickname,
+      isGuest: true,
+      avatarColor: guestProfile.avatarColor
+    };
+    // Vanhat oletuspelaajat suodatetaan pois, jos niitä on jäänyt selaimen muistiin.
+    const otherPlayers = StorageService.getSavedPlayers().filter(
+      (p) => p.id !== guestPlayer.id && p.id !== 'user_testaaja' && p.id !== 'player_guest_2'
+    );
+    const nextPlayers = [guestPlayer, ...otherPlayers];
+    StorageService.setGuest(true);
+    StorageService.saveProfile(guestProfile);
+    StorageService.savePlayers(nextPlayers);
+    setGuestMode(true);
+    setProfile(guestProfile);
+    setPlayers(nextPlayers);
+  };
+
+  // Vierailija haluaa kirjautua: palataan kirjautumisnäkymään.
+  const handleLeaveGuest = () => {
+    StorageService.setGuest(false);
+    setGuestMode(false);
+  };
+
+  // Odotetaan, että Firebase kertoo onko käyttäjä kirjautunut.
+  if (!authReady) {
+    return (
+      <div className="min-h-screen bg-[#090B0F] text-zinc-400 flex items-center justify-center">
+        {settings.language === 'fi' ? 'Ladataan...' : 'Loading...'}
+      </div>
+    );
+  }
+
+  // Kirjautuminen tai vierailijatila vaaditaan: muuten näytetään kirjautumisnäkymä.
+  if ((!currentUser && !guestMode) || !profile) {
+    return (
+      <AuthView
+        onContinueAsGuest={handleContinueAsGuest}
+        language={settings.language}
+        onLanguageChange={(lang) => {
+          const next = { ...settings, language: lang };
+          setSettings(next);
+          StorageService.saveSettings(next);
+        }}
+      />
+    );
+  }
 
   // Compute stats for current profile
   const userStats: PlayerStats = aggregatePlayerStats(
@@ -158,6 +275,17 @@ export default function App() {
     setActiveMatch(null);
   };
 
+  const handleLogout = async () => {
+    await logoutUser();
+    // Tyhjennetään kirjautuneen käyttäjän tiedot muistista, jotta seuraava kirjautuja ei näe niitä.
+    StorageService.clearUserData();
+    setProfile(null);
+    setPlayers([]);
+    setActiveMatch(null);
+    setMatchHistory([]);
+    setCurrentPage('dashboard');
+  };
+
   const handleNavigate = (page: string) => {
     if (page === 'new_game') {
       setIsNewGameModalOpen(true);
@@ -212,6 +340,7 @@ export default function App() {
             profile={profile}
             onFinishMatch={handleFinishMatch}
             language={settings.language}
+            onLogin={handleLeaveGuest}
           />
         )}
 
@@ -253,8 +382,8 @@ export default function App() {
             stats={userStats}
             onUpdateProfile={handleUpdateProfile}
             currentUser={currentUser}
-            onLogin={loginWithGoogle}
-            onLogout={logoutUser}
+            onLogin={handleLeaveGuest}
+            onLogout={handleLogout}
             language={settings.language}
           />
         )}
@@ -264,6 +393,7 @@ export default function App() {
             settings={settings}
             onUpdateSettings={handleUpdateSettings}
             onClearData={handleClearData}
+            playerName={profile.nickname || profile.firstName}
             language={settings.language}
           />
         )}
