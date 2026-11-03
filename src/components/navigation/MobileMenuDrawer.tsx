@@ -9,13 +9,17 @@ import {
   Settings,
   Target,
   PlayCircle,
-  BarChart2
+  BarChart2,
+  LogIn
 } from 'lucide-react';
 
 interface MobileMenuDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   onNavigate: (page: string) => void;
+  // Vierailijalle näytetään kirjautumispainike valikon yläosassa.
+  isGuest?: boolean;
+  onLogin?: () => void;
   language?: 'fi' | 'en';
 }
 
@@ -23,6 +27,8 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   isOpen,
   onClose,
   onNavigate,
+  isGuest = false,
+  onLogin,
   language = 'fi'
 }) => {
   if (!isOpen) return null;
@@ -77,6 +83,21 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
               <X className="w-5 h-5" />
             </button>
           </div>
+
+          {/* Kirjaudu sisään -painike vierailijalle */}
+          {isGuest && onLogin && (
+            <button
+              type="button"
+              onClick={() => {
+                onLogin();
+                onClose();
+              }}
+              className="w-full flex items-center justify-center gap-2 mt-4 px-3 py-2.5 rounded-xl bg-[#00C896] text-[#090B0F] text-sm font-black min-h-[44px] hover:brightness-110 transition-all"
+            >
+              <LogIn className="w-4 h-4 stroke-[2.5]" />
+              {isFi ? 'Kirjaudu sisään' : 'Sign in'}
+            </button>
+          )}
 
           {/* Grouped Menu Sections */}
           <div className="py-4 space-y-5">

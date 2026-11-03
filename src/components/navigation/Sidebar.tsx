@@ -9,13 +9,17 @@ import {
   History,
   User,
   Settings,
-  Globe
+  Globe,
+  LogIn
 } from 'lucide-react';
 
 interface SidebarProps {
   currentPage: string;
   onNavigate: (page: string) => void;
   hasActiveGame: boolean;
+  // Vierailijalle näytetään kirjautumispainike valikon yläosassa.
+  isGuest?: boolean;
+  onLogin?: () => void;
   language?: 'fi' | 'en';
 }
 
@@ -36,6 +40,8 @@ export const Sidebar: React.FC<SidebarProps> = ({
   currentPage,
   onNavigate,
   hasActiveGame,
+  isGuest = false,
+  onLogin,
   language = 'fi'
 }) => {
   const isFi = language === 'fi';
@@ -135,6 +141,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
         </div>
       </div>
 
+      {/* Kirjaudu sisään -painike vierailijalle */}
+      {isGuest && onLogin && (
+        <button
+          type="button"
+          onClick={onLogin}
+          className="w-full flex items-center justify-center gap-2 mb-5 px-3.5 py-2.5 rounded-xl bg-[#00C896] text-[#090B0F] text-xs font-black min-h-[40px] shadow-lg shadow-[#00C896]/20 hover:brightness-110 transition-all"
+        >
+          <LogIn className="w-4 h-4 stroke-[2.5]" />
+          {isFi ? 'Kirjaudu sisään' : 'Sign in'}
+        </button>
+      )}
+
       {/* Nav List with Sections */}
       <nav className="flex-1 space-y-5 overflow-y-auto pr-1">
         {sections.map((section) => (
@@ -190,7 +208,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <span>v1.2 • Darts Pro</span>
         <span className="flex items-center gap-1.5 text-[#00C896] font-semibold text-[11px]">
           <span className="w-2 h-2 rounded-full bg-[#00C896] inline-block animate-ping" />
-          {isFi ? 'Synkronoitu' : 'Cloud Sync'}
+          {isGuest ? (isFi ? 'Vierailija' : 'Guest') : (isFi ? 'Synkronoitu' : 'Cloud Sync')}
         </span>
       </div>
     </aside>
