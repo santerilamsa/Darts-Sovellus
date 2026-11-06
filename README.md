@@ -68,17 +68,17 @@ Kehitetty modernilla teknologiapinolla: **React 19, TypeScript, Tailwind CSS, Vi
 
 Projekti on kytketty viralliseen Google Cloud / Firebase -projektiin:
 
-- **Firebase Project ID:** `old-ai-project`
-- **Firestore Database ID:** `ai-studio-dartspro-3668fade-78c7-4e9f-802b-e367ba198f82`
-- **Auth Provider:** Google Sign-In (`signInWithPopup`)
+- **Firebase Project ID:** `old-project`
+- **Firestore Database ID:** `(default)`
+- **Auth Provider:** Sähköposti ja salasana (Firebase Authentication)
 - **Pääkäyttäjä (Admin):** Testaaja (`admin@example.com`)
 
 ### Konfiguraation latausjärjestys
 Sovellus lukee oletuksena projektin juuresta tiedoston `firebase-applet-config.json`.
 Paikallisessa kehityksessä tai tuotannossa asetukset voidaan myös ylikirjoittaa `.env`-tiedostosta ympäristömuuttujilla:
 ```env
-VITE_FIREBASE_PROJECT_ID="old-ai-project"
-VITE_FIREBASE_FIRESTORE_DATABASE_ID="ai-studio-dartspro-3668fade-78c7-4e9f-802b-e367ba198f82"
+VITE_FIREBASE_PROJECT_ID="old-project"
+VITE_FIREBASE_FIRESTORE_DATABASE_ID="(default)"
 VITE_FIREBASE_API_KEY="OMAHAKUAVAIN"
 ```
 

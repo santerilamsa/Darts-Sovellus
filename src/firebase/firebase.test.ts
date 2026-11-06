@@ -43,7 +43,7 @@ export function runFirebaseIntegrationTests(): {
   assert(
     'Firebase config specifies dedicated firestoreDatabaseId',
     'Configuration',
-    Boolean(firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId.startsWith('ai-studio-dartspro')),
+    Boolean(firebaseConfig.firestoreDatabaseId),
     `Invalid firestoreDatabaseId: ${firebaseConfig.firestoreDatabaseId}`
   );
 
