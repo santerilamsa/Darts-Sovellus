@@ -10,7 +10,8 @@ import {
   User,
   Settings,
   Globe,
-  LogIn
+  LogIn,
+  LogOut
 } from 'lucide-react';
 
 interface SidebarProps {
@@ -20,6 +21,8 @@ interface SidebarProps {
   // Vierailijalle näytetään kirjautumispainike valikon yläosassa.
   isGuest?: boolean;
   onLogin?: () => void;
+  // Kirjautuneelle näytetään uloskirjautumispainike valikon alaosassa.
+  onLogout?: () => void;
   language?: 'fi' | 'en';
 }
 
@@ -42,6 +45,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   hasActiveGame,
   isGuest = false,
   onLogin,
+  onLogout,
   language = 'fi'
 }) => {
   const isFi = language === 'fi';
@@ -201,6 +205,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
             </div>
           </div>
         ))}
+
+        {/* Kirjaudu ulos -painike kirjautuneelle käyttäjälle */}
+        {!isGuest && onLogout && (
+          <button
+            type="button"
+            onClick={onLogout}
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-zinc-400 hover:text-white hover:bg-[#141B28] min-h-[40px] transition-all"
+          >
+            <LogOut className="w-4 h-4 shrink-0 text-zinc-400" />
+            <span className="truncate">{isFi ? 'Kirjaudu ulos' : 'Sign out'}</span>
+          </button>
+        )}
       </nav>
 
       {/* Footer Info */}

@@ -307,6 +307,7 @@ export default function App() {
         hasActiveGame={activeMatch !== null && !activeMatch.isFinished}
         isGuest={!currentUser}
         onLogin={handleLeaveGuest}
+        onLogout={handleLogout}
         language={settings.language}
       />
 
@@ -427,6 +428,7 @@ export default function App() {
         onNavigate={handleNavigate}
         isGuest={!currentUser}
         onLogin={handleLeaveGuest}
+        onLogout={handleLogout}
         language={settings.language}
       />
     </div>
