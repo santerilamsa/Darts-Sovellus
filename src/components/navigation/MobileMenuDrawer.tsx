@@ -10,7 +10,8 @@ import {
   Target,
   PlayCircle,
   BarChart2,
-  LogIn
+  LogIn,
+  LogOut
 } from 'lucide-react';
 
 interface MobileMenuDrawerProps {
@@ -20,6 +21,8 @@ interface MobileMenuDrawerProps {
   // Vierailijalle näytetään kirjautumispainike valikon yläosassa.
   isGuest?: boolean;
   onLogin?: () => void;
+  // Kirjautuneelle näytetään uloskirjautumispainike valikon alaosassa.
+  onLogout?: () => void;
   language?: 'fi' | 'en';
 }
 
@@ -29,6 +32,7 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   onNavigate,
   isGuest = false,
   onLogin,
+  onLogout,
   language = 'fi'
 }) => {
   if (!isOpen) return null;
@@ -127,6 +131,21 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                 </div>
               </div>
             ))}
+
+            {/* Kirjaudu ulos -painike kirjautuneelle käyttäjälle */}
+            {!isGuest && onLogout && (
+              <button
+                type="button"
+                onClick={() => {
+                  onLogout();
+                  onClose();
+                }}
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-zinc-300 hover:text-white hover:bg-[#141B28] min-h-[44px] transition-colors"
+              >
+                <LogOut className="w-4 h-4 text-[#00C896] shrink-0" />
+                <span>{isFi ? 'Kirjaudu ulos' : 'Sign out'}</span>
+              </button>
+            )}
           </div>
         </div>
 
