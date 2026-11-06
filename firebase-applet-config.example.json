@@ -1,12 +1,12 @@
 {
-  "projectId": "old-ai-project",
-  "appId": "1:523706819899:web:9a626cc7c18c8cd312031e",
+  "projectId": "old-project",
+  "appId": "1:44651788386:web:bcc4b6d18fe3f790e5393b",
   "apiKey": "YOUR_FIREBASE_API_KEY",
-  "authDomain": "old-ai-project.firebaseapp.com",
-  "firestoreDatabaseId": "ai-studio-dartspro-3668fade-78c7-4e9f-802b-e367ba198f82",
-  "storageBucket": "old-ai-project.firebasestorage.app",
-  "messagingSenderId": "523706819899",
+  "authDomain": "old-project.firebaseapp.com",
+  "firestoreDatabaseId": "(default)",
+  "storageBucket": "old-project.firebasestorage.app",
+  "messagingSenderId": "44651788386",
   "measurementId": "",
-  "oAuthClientId": "523706819899-equ2t8vd94the7v0uq8om1h1r1hcqmg4.apps.googleusercontent.com",
+  "oAuthClientId": "",
   "recaptchaSiteKey": ""
 }
