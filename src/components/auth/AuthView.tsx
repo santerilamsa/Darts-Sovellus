@@ -1,6 +1,8 @@
 // [AI] Kirjautumis- ja rekisteröitymisnäkymä. Näytetään, kun käyttäjä ei ole kirjautunut.
 import React, { useState } from 'react';
-import { Target, LogIn, UserPlus } from 'lucide-react';
+import { LogIn, UserPlus } from 'lucide-react';
+import { BrandMark } from '../navigation/BrandMark';
+import { HeroBoard } from '../dashboard/HeroBoard';
 import { registerWithEmail, loginWithEmail } from '../../firebase/auth';
 import {
   validateRegistration,
@@ -112,42 +114,44 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
   };
 
   const inputClass =
-    'w-full bg-[#0B0F17] border border-[#1C263A] rounded-xl px-4 py-3 text-sm text-zinc-100 ' +
-    'placeholder-zinc-600 focus:outline-none focus:border-[#00C896]';
-  const labelClass = 'text-xs font-bold text-zinc-400 uppercase tracking-wider block mb-1.5';
+    'w-full bg-ink border border-line rounded-lg px-4 py-3 text-sm text-stone-100 ' +
+    'placeholder-stone-600 focus:outline-none focus:border-stone-400';
+  const labelClass = 'text-xs font-medium text-stone-400 uppercase tracking-wider block mb-1.5';
 
   return (
-    <div className="min-h-screen bg-[#090B0F] text-zinc-100 flex items-center justify-center px-4 py-10">
-      <div className="w-full max-w-md bg-[#111622] border border-[#1C263A] rounded-3xl p-6 md:p-8 shadow-xl">
-        <div className="flex items-center justify-between mb-6">
-          <div className="flex items-center gap-2">
-            <Target className="w-6 h-6 text-[#00C896]" />
-            <span className="text-lg font-bold">Darts Pro</span>
-          </div>
-          <div className="flex gap-1 text-xs font-bold">
+    <div className="relative min-h-screen overflow-hidden text-stone-100 flex items-center justify-center px-4 py-10">
+      <div className="absolute inset-0 pointer-events-none" aria-hidden="true">
+        <HeroBoard className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[46rem] h-[46rem] opacity-50 [mask-image:radial-gradient(circle,#000_30%,transparent_68%)]" />
+        <div className="absolute left-1/4 top-1/4 w-80 h-80 rounded-full bg-accent/20 blur-[110px]" />
+        <div className="absolute right-1/4 bottom-1/4 w-80 h-80 rounded-full bg-signal/15 blur-[110px]" />
+      </div>
+      <div className="relative w-full max-w-md bg-panel border border-line ring-gradient rounded-2xl p-6 md:p-8 animate-page-in">
+        <div className="flex items-center justify-between mb-8">
+          <BrandMark size="sm" />
+          <div className="flex gap-1 text-xs font-medium">
             <button
               type="button"
               onClick={() => onLanguageChange('fi')}
-              className={`px-2.5 py-1 rounded-lg ${isFi ? 'bg-[#00C896] text-black' : 'text-zinc-400'}`}
+              className={`px-2.5 py-1 rounded-lg ${isFi ? 'bg-chalk text-black' : 'text-stone-400'}`}
             >
               FI
             </button>
             <button
               type="button"
               onClick={() => onLanguageChange('en')}
-              className={`px-2.5 py-1 rounded-lg ${!isFi ? 'bg-[#00C896] text-black' : 'text-zinc-400'}`}
+              className={`px-2.5 py-1 rounded-lg ${!isFi ? 'bg-chalk text-black' : 'text-stone-400'}`}
             >
               EN
             </button>
           </div>
         </div>
 
-        <h1 className="text-2xl font-bold mb-1">
+        <h1 className="text-4xl font-display font-bold uppercase leading-none mb-2">
           {mode === 'login'
             ? isFi ? 'Kirjaudu sisään' : 'Sign in'
             : isFi ? 'Luo tili' : 'Create account'}
         </h1>
-        <p className="text-sm text-zinc-400 mb-6">
+        <p className="text-sm text-stone-400 mb-6">
           {mode === 'login'
             ? isFi ? 'Tervetuloa takaisin pelaamaan.' : 'Welcome back, ready to play?'
             : isFi ? 'Rekisteröidy aloittaaksesi pelaamisen.' : 'Register to start playing.'}
@@ -202,7 +206,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
           )}
 
           {error && (
-            <div role="alert" className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-xl px-4 py-3">
+            <div role="alert" className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3">
               {error}
             </div>
           )}
@@ -210,7 +214,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
           <button
             type="submit"
             disabled={busy}
-            className="w-full flex items-center justify-center gap-2 bg-[#00C896] text-black font-bold rounded-xl py-3 disabled:opacity-60"
+            className="w-full flex items-center justify-center gap-2 bg-chalk text-black font-medium rounded-lg py-3 disabled:opacity-60"
           >
             {mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
             {busy
@@ -221,14 +225,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
           </button>
         </form>
 
-        <p className="text-sm text-zinc-400 mt-6 text-center">
+        <p className="text-sm text-stone-400 mt-6 text-center">
           {mode === 'login'
             ? isFi ? 'Ei vielä tiliä?' : "Don't have an account?"
             : isFi ? 'Onko sinulla jo tili?' : 'Already have an account?'}{' '}
           <button
             type="button"
             onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-            className="text-[#00C896] font-bold hover:underline"
+            className="text-accent font-medium hover:underline"
           >
             {mode === 'login'
               ? isFi ? 'Rekisteröidy' : 'Register'
@@ -237,15 +241,15 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
         </p>
 
         {/* Vierailijatila: pelaaminen ilman tiliä */}
-        <div className="mt-6 pt-6 border-t border-[#1C263A] text-center">
+        <div className="mt-6 pt-6 border-t border-line text-center">
           <button
             type="button"
             onClick={onContinueAsGuest}
-            className="w-full border border-[#1C263A] hover:bg-[#182030] text-zinc-200 font-bold rounded-xl py-3 text-sm transition-colors"
+            className="w-full border border-line hover:bg-raised text-stone-200 font-medium rounded-lg py-3 text-sm transition-colors"
           >
             {isFi ? 'Pelaa vieraana' : 'Play as guest'}
           </button>
-          <p className="text-xs text-zinc-500 mt-2">
+          <p className="text-xs text-stone-500 mt-2">
             {isFi
               ? 'Pelit tallentuvat vain tähän selaimeen. Verkkomoninpeli ja pilvitallennus vaativat kirjautumisen.'
               : 'Games are saved in this browser only. Online play and cloud saving require an account.'}

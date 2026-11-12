@@ -731,5 +731,5 @@ export function getSkillLevel(avg: number): { titleFi: string; titleEn: string; 
   if (avg >= 55) return { titleFi: 'Edistynyt', titleEn: 'Advanced', rank: 4, color: 'text-emerald-400 bg-emerald-400/10 border-emerald-500/30', nextThreshold: 70 };
   if (avg >= 40) return { titleFi: 'Klubipelaaja', titleEn: 'Club Player', rank: 3, color: 'text-cyan-400 bg-cyan-400/10 border-cyan-500/30', nextThreshold: 55 };
   if (avg >= 25) return { titleFi: 'Harrastaja', titleEn: 'Novice', rank: 2, color: 'text-blue-400 bg-blue-400/10 border-blue-500/30', nextThreshold: 40 };
-  return { titleFi: 'Aloittelija', titleEn: 'Beginner', rank: 1, color: 'text-zinc-400 bg-zinc-800 border-zinc-700', nextThreshold: 25 };
+  return { titleFi: 'Aloittelija', titleEn: 'Beginner', rank: 1, color: 'text-stone-400 bg-stone-800 border-stone-700', nextThreshold: 25 };
 }

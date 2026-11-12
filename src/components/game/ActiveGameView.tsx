@@ -72,15 +72,20 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   // Live player stats
   const activeStats = computePlayerStats(match, activePlayer.id);
 
-  // Check if 180 was scored
-  useEffect(() => {
-    if (match.currentTurnDarts.length === 3 && turnTotal === 180) {
-      sounds.play180Call();
-      if (celebrationsEnabled) {
-        setShow180Celebration(true);
-      }
+  // 180 tunnistetaan heittohetkellä: moottori tyhjentää vuoron tikat heti kolmannen tikan jälkeen,
+  // joten tilasta katsottuna vuorossa ei koskaan näy kolmea tikkaa.
+  const completes180 = (dart: DartThrow): boolean => {
+    if (match.currentTurnDarts.length !== 2) return false;
+    const total = [...match.currentTurnDarts, dart].reduce((sum, d) => sum + (d.isBust ? 0 : d.score), 0);
+    return total === 180;
+  };
+
+  const celebrate180 = () => {
+    sounds.play180Call();
+    if (celebrationsEnabled) {
+      setShow180Celebration(true);
     }
-  }, [match.currentTurnDarts, turnTotal, celebrationsEnabled]);
+  };
 
   const isMyTurn = !isOnlineGame || !currentUserId || activePlayer.id === currentUserId;
 
@@ -92,7 +97,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         return;
       }
       try {
+        const is180 = completes180(dart);
         await onOnlineThrow(dart);
+        if (is180) celebrate180();
       } catch (err) {
         setLastBustMessage(err instanceof Error ? err.message : 'Virhe heiton lähetyksessä');
         setTimeout(() => setLastBustMessage(null), 3000);
@@ -103,7 +110,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     // Save state for undo
     setHistoryStack((prev) => [...prev, JSON.parse(JSON.stringify(match))]);
 
+    const is180 = completes180(dart);
     const result = processThrow(match, dart);
+    if (is180 && !result.isBust) celebrate180();
 
     if (result.isBust) {
       sounds.playBust();
@@ -120,7 +129,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           particleCount: 150,
           spread: 90,
           origin: { y: 0.5 },
-          colors: ['#00C896', '#F59E0B', '#FFFFFF']
+          colors: ['#EEE8DC', '#5DB283', '#DB4B3C']
         });
       } catch {
         // ignore
@@ -136,7 +145,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           particleCount: 60,
           spread: 50,
           origin: { y: 0.6 },
-          colors: ['#00C896', '#FFFFFF']
+          colors: ['#EEE8DC', '#5DB283']
         });
       } catch {
         // ignore
@@ -178,30 +187,30 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       )}
 
       {/* Top Header Bar */}
-      <div className="flex items-center justify-between bg-[#111622] border border-[#1C263A] rounded-2xl px-3 py-1 lg:col-span-2">
+      <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-3 py-1 lg:col-span-2">
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onExit}
-            className="p-2.5 rounded-xl bg-[#182030] text-zinc-300 hover:text-white hover:bg-[#202B40] transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+            className="p-2.5 rounded-lg bg-raised text-stone-300 hover:text-chalk hover:bg-raised-2 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
             title={isFi ? 'Palaa valikkoon' : 'Back to menu'}
           >
             <ArrowLeft className="w-4 h-4" />
           </button>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-black text-sm sm:text-base text-white tracking-tight">
+              <span className="font-semibold text-sm sm:text-base text-chalk tracking-tight">
                 {match.mode} Darts
               </span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-full font-bold bg-[#00C896]/15 text-[#00C896] border border-[#00C896]/30">
+              <span className="text-[11px] px-2.5 py-0.5 rounded-full font-medium bg-accent/15 text-accent border border-accent/30">
                 {match.finishRule === 'double_out' ? 'Double Out' : 'Straight Out'}
               </span>
             </div>
-            <p className="text-xs text-zinc-400 mt-0.5">
+            <p className="text-xs text-stone-400 mt-0.5">
               {isFi ? 'Erät:' : 'Sets:'}{' '}
-              <span className="text-zinc-200 font-bold">{match.setsToWin}</span> |{' '}
+              <span className="text-stone-200 font-medium">{match.setsToWin}</span> |{' '}
               {isFi ? 'Legit:' : 'Legs:'}{' '}
-              <span className="text-zinc-200 font-bold">{match.legsToWin}</span>
+              <span className="text-stone-200 font-medium">{match.legsToWin}</span>
             </p>
           </div>
         </div>
@@ -210,10 +219,10 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           <button
             type="button"
             onClick={toggleSound}
-            className={`p-2.5 rounded-xl border transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center ${
+            className={`p-2.5 rounded-lg border transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center ${
               soundEnabled
-                ? 'bg-[#00C896]/15 text-[#00C896] border-[#00C896]/30'
-                : 'bg-[#182030] text-zinc-400 border-[#20293D]'
+                ? 'bg-accent/15 text-accent border-accent/30'
+                : 'bg-raised text-stone-400 border-line'
             }`}
             title={soundEnabled ? (isFi ? 'Mykistä äänet' : 'Mute') : (isFi ? 'Ota äänet käyttöön' : 'Unmute')}
           >
@@ -225,54 +234,55 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       <div className="min-w-0 flex flex-col gap-2">
         {/* Notifications banner */}
         {lastBustMessage && (
-          <div className="bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-sm font-bold animate-pulse shadow-lg">
+          <div className="bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-lg flex items-center justify-center gap-2 text-sm font-medium">
             <AlertTriangle className="w-4 h-4 text-red-400" />
             {lastBustMessage}
           </div>
         )}
 
         {legNotification && (
-          <div className="bg-[#00C896]/20 border border-[#00C896]/60 text-[#00C896] px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-base font-black shadow-lg">
-            <Sparkles className="w-5 h-5 text-[#00C896]" />
+          <div className="bg-raised border border-line-strong text-chalk px-4 py-3 rounded-lg flex items-center justify-center gap-2 text-base font-semibold">
+            <Sparkles className="w-5 h-5 text-stone-500" />
             {legNotification}
           </div>
         )}
 
         {/* Main Active Player Score Card - Modern Sports Scoreboard Look */}
-        <div className="relative overflow-hidden rounded-2xl bg-[#111622] border border-[#00C896]/50 p-2.5 lg:p-5">
-          {/* Ambient Top Glow */}
-          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-16 bg-[#00C896]/20 blur-3xl pointer-events-none" />
+        <div className="relative overflow-hidden rounded-2xl bg-panel border border-line ring-gradient p-3 lg:p-6">
+          <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/3 w-[28rem] h-48 rounded-full bg-accent/15 blur-[80px] pointer-events-none" aria-hidden="true" />
+          <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent opacity-60" aria-hidden="true" />
 
           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
             <div className="flex items-center gap-2.5">
               <div
-                className="w-4 h-4 rounded-full ring-2 ring-[#00C896]/60"
+                className="w-3 h-3 rounded-full"
                 style={{ backgroundColor: activePlayer.avatarColor || '#00C896' }}
               />
-              <span className="text-base sm:text-lg font-black tracking-wide text-white">
+              <span className="text-base sm:text-lg font-semibold tracking-wide text-chalk">
                 {activePlayer.name}
               </span>
-              <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-[#00C896]/20 text-[#00C896] font-bold tracking-wider uppercase border border-[#00C896]/30">
+              <span className="flex items-center gap-1.5 text-xs text-stone-400">
+                <span className="w-1.5 h-1.5 rounded-full bg-signal" />
                 {isFi ? 'Vuorossa' : 'Throwing'}
               </span>
             </div>
 
             <div className="flex items-center gap-3 text-xs sm:text-sm">
-              <span className="text-zinc-400">
+              <span className="text-stone-400">
                 {isFi ? 'Erät:' : 'Sets:'}{' '}
-                <strong className="text-[#00C896] font-black font-mono">
+                <strong className="text-accent font-semibold font-mono">
                   {match.setsWon[activePlayer.id] || 0}
                 </strong>
               </span>
-              <span className="text-zinc-400">
+              <span className="text-stone-400">
                 {isFi ? 'Legit:' : 'Legs:'}{' '}
-                <strong className="text-[#00C896] font-black font-mono">
+                <strong className="text-accent font-semibold font-mono">
                   {match.legsWon[activePlayer.id] || 0}
                 </strong>
               </span>
-              <span className="text-zinc-400">
+              <span className="text-stone-400">
                 {isFi ? 'Ka:' : 'Avg:'}{' '}
-                <strong className="text-white font-mono font-black">
+                <strong className="text-chalk font-mono font-semibold">
                   {activeStats.threeDartAvg}
                 </strong>
               </span>
@@ -281,15 +291,15 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
           {/* Big Score Display */}
           <div className="text-center">
-            <div className="text-5xl lg:text-8xl font-black font-mono tracking-tight text-white leading-none select-none">
+            <div key={currentScore} className="relative text-7xl lg:text-[9rem] font-display font-bold text-chalk leading-[0.9] select-none animate-score-pop drop-shadow-[0_8px_40px_color-mix(in_srgb,var(--color-accent)_35%,transparent)]">
               {currentScore}
             </div>
           </div>
 
           {/* Turn Darts Tracker */}
-          <div className="mt-2 pt-2 border-t border-[#1C263A] flex flex-wrap items-center justify-between gap-2">
+          <div className="mt-2 pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
-              <span className="text-xs font-black text-zinc-400 uppercase tracking-wider">
+              <span className="eyebrow">
                 {isFi ? 'Tikat:' : 'Darts:'}
               </span>
               <div className="flex items-center gap-2">
@@ -298,12 +308,12 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                   return (
                     <div
                       key={slotIdx}
-                      className={`min-w-[48px] h-10 px-2.5 rounded-xl flex items-center justify-center text-xs font-black font-mono transition-all ${
+                      className={`min-w-[48px] h-10 px-2.5 rounded-lg flex items-center justify-center text-xs font-semibold font-mono transition-all ${
                         dart
-                          ? 'bg-[#182030] text-[#00C896] border border-[#00C896]/40 shadow-sm'
+                          ? 'bg-raised text-chalk border border-line-strong'
                           : slotIdx === match.currentTurnDarts.length
-                          ? 'bg-[#111622] border-2 border-[#00C896]/60 text-zinc-400 animate-pulse'
-                          : 'bg-[#111622]/60 border border-[#1A2234] text-zinc-600'
+                          ? 'bg-panel border border-chalk/50 text-stone-500'
+                          : 'bg-panel border border-line text-stone-600'
                       }`}
                     >
                       {dart ? formatDartThrow(dart) : '-'}
@@ -314,10 +324,10 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             </div>
 
             <div className="text-right">
-              <span className="text-xs text-zinc-400 block font-bold">
+              <span className="text-xs text-stone-400 block font-medium">
                 {isFi ? 'Vuoron summa' : 'Turn total'}
               </span>
-              <span className="text-xl font-black font-mono text-[#00C896]">
+              <span className="text-2xl font-display font-bold text-chalk">
                 +{turnTotal}
               </span>
             </div>
@@ -325,19 +335,19 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
           {/* Checkout Suggestion Box - Highly Visible & Clear */}
           {checkoutSuggestion && (
-            <div className="mt-2 p-2 rounded-xl bg-[#00C896]/10 border border-[#00C896]/40 flex flex-wrap items-center gap-2">
+            <div className="relative mt-2 p-2 rounded-lg bg-accent/10 border border-accent/40 flex flex-wrap items-center gap-2 shadow-[0_0_30px_-8px_var(--color-accent)]">
               <div className="flex items-center gap-2">
-                <div className="w-6 h-6 rounded-lg bg-[#00C896]/20 flex items-center justify-center">
-                  <Zap className="w-3.5 h-3.5 text-[#00C896] fill-[#00C896]" />
+                <div className="w-6 h-6 rounded-lg bg-accent/20 flex items-center justify-center">
+                  <Zap className="w-3.5 h-3.5 text-stone-500 fill-accent" />
                 </div>
-                <span className="text-xs font-black uppercase tracking-wider text-[#00C896]">
+                <span className="eyebrow">
                   {isFi ? 'Lopetussuositus:' : 'Checkout:'}
                 </span>
                 <div className="flex items-center gap-1.5 ml-1">
                   {checkoutSuggestion.darts.map((dartCode, idx) => (
                     <span
                       key={idx}
-                      className="px-2.5 py-1 rounded-lg bg-[#00C896] text-[#090B0F] font-mono font-black text-xs shadow-sm"
+                      className="px-2.5 py-1 rounded-lg bg-chalk text-ink font-mono font-semibold text-xs shadow-sm"
                     >
                       {dartCode}
                     </span>
@@ -346,12 +356,12 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               </div>
 
               {checkoutAlternatives >= 1 && checkoutSuggestion.alternate && ( // [AI] vaihtoehto vain, jos käyttäjä on sallinut
-                <span className="text-[11px] text-zinc-300 font-mono">
+                <span className="text-[11px] text-stone-300 font-mono">
                   {isFi ? 'Vaihtoehto:' : 'Alt:'} {checkoutSuggestion.alternate.join(' - ')}
                 </span>
               )}
               {checkoutSuggestion.note && (
-                <span className="text-[11px] text-amber-400 font-bold">
+                <span className="text-[11px] text-amber-400 font-medium">
                   {checkoutSuggestion.note}
                 </span>
               )}
@@ -364,7 +374,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             type="button"
             disabled={historyStack.length === 0}
             onClick={handleUndo}
-            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-bold text-zinc-950 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:cursor-not-allowed disabled:bg-[#182030] disabled:text-zinc-400"
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-panel px-4 text-sm font-medium text-chalk hover:bg-raised disabled:cursor-not-allowed disabled:text-stone-600"
           >
             <RotateCcw aria-hidden="true" className="size-4" />
             {isFi ? 'Kumoa viimeisin tikka' : 'Undo last dart'}
@@ -380,10 +390,10 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               return (
                 <div
                   key={p.id}
-                  className={`p-3 rounded-2xl border transition-all ${
+                  className={`p-3 rounded-lg border transition-all ${
                     isActive
-                      ? 'bg-[#182030] border-[#00C896] shadow-md ring-1 ring-[#00C896]/40'
-                      : 'bg-[#111622] border-[#1C263A] opacity-80'
+                      ? 'bg-raised border-chalk/60'
+                      : 'bg-panel border-line opacity-80'
                   }`}
                 >
                   <div className="flex items-center gap-2 mb-1">
@@ -391,19 +401,19 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                       className="w-2.5 h-2.5 rounded-full"
                       style={{ backgroundColor: p.avatarColor || '#3b82f6' }}
                     />
-                    <span className="text-xs font-black truncate text-zinc-200">
+                    <span className="text-xs font-semibold truncate text-stone-200">
                       {p.name}
                     </span>
                   </div>
                   <div className="flex items-baseline justify-between">
-                    <span className="text-xl font-black font-mono text-white">
+                    <span className="text-xl font-semibold font-mono text-chalk">
                       {match.playerScores[p.id]}
                     </span>
-                    <span className="text-[11px] text-zinc-400 font-mono">
+                    <span className="text-[11px] text-stone-400 font-mono">
                       Ka {pStats.threeDartAvg}
                     </span>
                   </div>
-                  <div className="text-[10px] text-zinc-400 mt-1">
+                  <div className="text-[10px] text-stone-400 mt-1">
                     {match.legsWon[p.id] || 0} L | {match.setsWon[p.id] || 0} E
                   </div>
                 </div>
@@ -415,10 +425,10 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         {/* Turn Status Notice for Online Matches */}
         {isOnlineGame && (
           <div
-            className={`p-3.5 rounded-2xl text-xs font-black text-center border ${
+            className={`p-3.5 rounded-lg text-xs font-semibold text-center border ${
               isMyTurn
-                ? 'bg-[#00C896]/20 text-[#00C896] border-[#00C896]/40 animate-pulse'
-                : 'bg-[#111622] text-zinc-400 border-[#1C263A]'
+                ? 'bg-accent/20 text-accent border-accent/40'
+                : 'bg-panel text-stone-400 border-line'
             }`}
           >
             {isMyTurn
@@ -439,36 +449,36 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
       {/* Victory Modal */}
       {match.isFinished && (
-        <div className="fixed inset-0 z-50 bg-black/85 backdrop-blur-md flex items-center justify-center p-4">
-          <div className="bg-[#111622] border-2 border-[#00C896]/60 rounded-3xl p-6 sm:p-8 max-w-md w-full text-center shadow-2xl relative overflow-hidden">
-            <div className="w-16 h-16 bg-[#00C896]/20 text-[#00C896] rounded-2xl flex items-center justify-center mx-auto mb-4 border border-[#00C896]/40 shadow-lg shadow-[#00C896]/20">
+        <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4">
+          <div className="bg-panel border-2 border-accent/60 rounded-xl p-6 sm:p-8 max-w-md w-full text-center relative overflow-hidden">
+            <div className="w-16 h-16 bg-accent/20 text-accent rounded-lg flex items-center justify-center mx-auto mb-4 border border-accent/40">
               <Trophy className="w-8 h-8" />
             </div>
 
-            <h3 className="text-xs uppercase tracking-widest text-[#00C896] font-black mb-1">
+            <h3 className="text-xs uppercase tracking-wider text-accent font-semibold mb-1">
               {isFi ? 'Ottelu päättynyt' : 'Match Finished'}
             </h3>
-            <h2 className="text-2xl sm:text-3xl font-black text-white mb-4">
+            <h2 className="text-2xl sm:text-3xl font-display font-bold text-chalk mb-4">
               {match.players.find((p) => p.id === match.winnerPlayerId)?.name}{' '}
               {isFi ? 'voitti ottelun!' : 'won the match!'}
             </h2>
 
             {/* Final Match Stats Summary */}
-            <div className="bg-[#090B0F] rounded-2xl p-4 border border-[#1C263A] text-left mb-6 space-y-2.5">
-              <h4 className="text-xs font-black text-zinc-400 uppercase tracking-wider mb-2">
+            <div className="bg-ink rounded-lg p-4 border border-line text-left mb-6 space-y-2.5">
+              <h4 className="eyebrow mb-2">
                 {isFi ? 'Ottelutilastot' : 'Match Statistics'}
               </h4>
               {match.players.map((p) => {
                 const pStats = computePlayerStats(match, p.id);
                 return (
-                  <div key={p.id} className="border-b border-[#182030] pb-2 last:border-0 last:pb-0">
-                    <div className="flex items-center justify-between text-sm font-bold text-zinc-200">
+                  <div key={p.id} className="border-b border-raised pb-2 last:border-0 last:pb-0">
+                    <div className="flex items-center justify-between text-sm font-medium text-stone-200">
                       <span>{p.name}</span>
-                      <span className="font-mono text-[#00C896] font-black">
+                      <span className="font-mono text-accent font-semibold">
                         {pStats.threeDartAvg} Ka
                       </span>
                     </div>
-                    <div className="flex items-center justify-between text-xs text-zinc-400 mt-0.5">
+                    <div className="flex items-center justify-between text-xs text-stone-400 mt-0.5">
                       <span>{isFi ? 'Tikat:' : 'Darts:'} {pStats.totalDarts}</span>
                       <span>{isFi ? 'Paras checkout:' : 'Best checkout:'} {pStats.bestCheckout || '-'}</span>
                       <span>180: {pStats.count180}</span>
@@ -482,7 +492,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               <button
                 type="button"
                 onClick={onExit}
-                className="w-full py-3.5 px-4 rounded-xl font-black bg-[#00C896] text-[#090B0F] hover:bg-[#00DFAB] active:scale-98 transition-all shadow-lg shadow-[#00C896]/25 min-h-[48px]"
+                className="w-full py-3.5 px-4 rounded-lg font-semibold bg-chalk text-ink hover:bg-chalk-hi active:scale-98 transition-all min-h-[48px]"
               >
                 {isFi ? 'Palaa etusivulle' : 'Return to Dashboard'}
               </button>

@@ -44,14 +44,14 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
     <div className="w-full min-w-0 flex flex-col gap-2 select-none">
       {/* Mode Switcher & Quick Shortcuts Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-1 bg-[#111622] rounded-xl border border-[#1C263A]">
+        <div className="flex items-center gap-1 bg-panel rounded-lg border border-line">
           <button
             type="button"
             onClick={() => setInputMode('keypad')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all min-h-[38px] ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all min-h-[38px] ${
               inputMode === 'keypad'
-                ? 'bg-[#00C896] text-[#090B0F] shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'bg-chalk text-ink shadow-sm'
+                : 'text-stone-400 hover:text-stone-200'
             }`}
           >
             <Calculator className="w-3.5 h-3.5" />
@@ -60,10 +60,10 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
           <button
             type="button"
             onClick={() => setInputMode('board')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-bold transition-all min-h-[38px] ${
+            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all min-h-[38px] ${
               inputMode === 'board'
-                ? 'bg-[#00C896] text-[#090B0F] shadow-sm'
-                : 'text-zinc-400 hover:text-zinc-200'
+                ? 'bg-chalk text-ink shadow-sm'
+                : 'text-stone-400 hover:text-stone-200'
             }`}
           >
             <Target className="w-3.5 h-3.5" />
@@ -77,7 +77,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
             type="button"
             disabled={disabled}
             onClick={() => handleThrow(20, 3)}
-            className="min-h-[38px] px-3 text-xs font-black rounded-xl bg-red-950/40 text-red-300 border border-red-500/40 hover:bg-red-900/50 active:scale-95 transition-all"
+            className="min-h-[38px] px-3 text-xs font-semibold rounded-lg bg-red-950/40 text-red-300 border border-red-500/40 hover:bg-red-900/50 active:scale-95 transition-all"
             title="Triple 20 (60p)"
           >
             T20
@@ -86,7 +86,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
             type="button"
             disabled={disabled}
             onClick={() => handleThrow(19, 3)}
-            className="min-h-[38px] px-3 text-xs font-black rounded-xl bg-red-950/40 text-red-300 border border-red-500/40 hover:bg-red-900/50 active:scale-95 transition-all"
+            className="min-h-[38px] px-3 text-xs font-semibold rounded-lg bg-red-950/40 text-red-300 border border-red-500/40 hover:bg-red-900/50 active:scale-95 transition-all"
             title="Triple 19 (57p)"
           >
             T19
@@ -95,7 +95,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
             type="button"
             disabled={disabled}
             onClick={() => handleThrow(25, 2)}
-            className="min-h-[38px] px-3 text-xs font-black rounded-xl bg-red-500/20 text-red-200 border border-red-500/40 hover:bg-red-500/30 active:scale-95 transition-all"
+            className="min-h-[38px] px-3 text-xs font-semibold rounded-lg bg-red-500/20 text-red-200 border border-red-500/40 hover:bg-red-500/30 active:scale-95 transition-all"
             title="Bullseye (50p)"
           >
             BULL
@@ -104,7 +104,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
             type="button"
             disabled={disabled}
             onClick={() => handleThrow(20, 2)}
-            className="min-h-[38px] px-3 text-xs font-black rounded-xl bg-[#00C896]/20 text-[#00C896] border border-[#00C896]/40 hover:bg-[#00C896]/30 active:scale-95 transition-all"
+            className="min-h-[38px] px-3 text-xs font-semibold rounded-lg bg-accent/20 text-accent border border-accent/40 hover:bg-accent/30 active:scale-95 transition-all"
             title="Double 20 (40p)"
           >
             D20
@@ -113,8 +113,8 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
       </div>
 
       {inputMode === 'board' ? (
-        <div className="bg-[#111622] border border-[#1C263A] rounded-2xl p-4 flex flex-col items-center justify-center shadow-xl">
-          <p className="text-xs text-zinc-400 mb-2 font-medium">
+        <div className="bg-panel border border-line rounded-lg p-4 flex flex-col items-center justify-center">
+          <p className="text-xs text-stone-400 mb-2 font-medium">
             {isFi ? 'Napauta sektoria taulusta heittääksesi:' : 'Tap sector on the board to throw:'}
           </p>
           <div className="w-full max-w-[min(340px,42dvh)] aspect-square">
@@ -124,7 +124,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
               size="100%"
             />
           </div>
-          <div className="mt-3 flex items-center justify-center gap-4 text-[11px] text-zinc-400">
+          <div className="mt-3 flex items-center justify-center gap-4 text-[11px] text-stone-400">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-full bg-red-600 inline-block" /> Tripla / Bull
             </span>
@@ -132,22 +132,22 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
               <span className="w-2.5 h-2.5 rounded-full bg-emerald-500 inline-block" /> Tupla / 25
             </span>
             <span className="flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-zinc-600 inline-block" /> Single
+              <span className="w-2.5 h-2.5 rounded-full bg-stone-600 inline-block" /> Single
             </span>
           </div>
         </div>
       ) : (
-        <div className="bg-[#111622] border border-[#1C263A] rounded-2xl p-2 flex flex-col gap-1.5">
+        <div className="bg-panel border border-line rounded-lg p-2 flex flex-col gap-1.5">
           {/* Multiplier Selector (Single, Double, Triple) */}
           <div className="grid grid-cols-3 gap-2">
             <button
               type="button"
               disabled={disabled}
               onClick={() => setMultiplier(1)}
-              className={`min-h-[46px] rounded-xl text-xs sm:text-sm font-black tracking-wide transition-all ${
+              className={`min-h-[46px] rounded-lg text-xs sm:text-sm font-semibold transition-all ${
                 multiplier === 1
-                  ? 'bg-zinc-200 text-[#090B0F] ring-2 ring-white shadow-md'
-                  : 'bg-[#182030] text-zinc-300 hover:bg-[#1E273A] active:scale-98'
+                  ? 'bg-stone-200 text-ink ring-2 ring-white'
+                  : 'bg-raised text-stone-300 hover:bg-line active:scale-98'
               }`}
             >
               SINGLE (1x)
@@ -156,10 +156,10 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => setMultiplier(2)}
-              className={`min-h-[46px] rounded-xl text-xs sm:text-sm font-black tracking-wide transition-all ${
+              className={`min-h-[46px] rounded-lg text-xs sm:text-sm font-semibold transition-all ${
                 multiplier === 2
-                  ? 'bg-[#00C896] text-[#090B0F] ring-2 ring-[#00C896] shadow-md shadow-[#00C896]/20'
-                  : 'bg-[#00C896]/15 text-[#00C896] border border-[#00C896]/30 hover:bg-[#00C896]/25 active:scale-98'
+                  ? 'bg-chalk text-ink'
+                  : 'bg-accent/15 text-accent border border-accent/30 hover:bg-accent/25 active:scale-98'
               }`}
             >
               {isFi ? 'TUPLA (2x)' : 'DOUBLE (2x)'}
@@ -168,9 +168,9 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => setMultiplier(3)}
-              className={`min-h-[46px] rounded-xl text-xs sm:text-sm font-black tracking-wide transition-all ${
+              className={`min-h-[46px] rounded-lg text-xs sm:text-sm font-semibold transition-all ${
                 multiplier === 3
-                  ? 'bg-red-500 text-white ring-2 ring-red-400 shadow-md shadow-red-500/20'
+                  ? 'bg-signal text-chalk'
                   : 'bg-red-950/40 text-red-300 border border-red-500/30 hover:bg-red-900/40 active:scale-98'
               }`}
             >
@@ -184,7 +184,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => handleThrow(0, 0)}
-              className="min-h-[44px] rounded-xl text-xs sm:text-sm font-black tracking-wide bg-[#182030] text-zinc-400 hover:bg-[#202B40] hover:text-zinc-200 border border-[#222E44] active:scale-95 transition-all"
+              className="min-h-[44px] rounded-lg text-xs sm:text-sm font-semibold bg-raised text-stone-400 hover:bg-raised-2 hover:text-stone-200 border border-line-strong active:scale-95 transition-all"
             >
               {isFi ? 'HUTI (0)' : 'MISS (0)'}
             </button>
@@ -192,7 +192,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => handleThrow(25, 1)}
-              className="min-h-[44px] rounded-xl text-xs sm:text-sm font-black tracking-wide bg-[#00C896]/15 text-[#00C896] border border-[#00C896]/30 hover:bg-[#00C896]/25 active:scale-95 transition-all"
+              className="min-h-[44px] rounded-lg text-xs sm:text-sm font-semibold bg-accent/15 text-accent border border-accent/30 hover:bg-accent/25 active:scale-95 transition-all"
             >
               25 (Outer)
             </button>
@@ -200,7 +200,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
               type="button"
               disabled={disabled}
               onClick={() => handleThrow(25, 2)}
-              className="min-h-[44px] rounded-xl text-xs sm:text-sm font-black tracking-wide bg-red-950/40 text-red-200 border border-red-500/40 hover:bg-red-900/50 active:scale-95 transition-all"
+              className="min-h-[44px] rounded-lg text-xs sm:text-sm font-semibold bg-red-950/40 text-red-200 border border-red-500/40 hover:bg-red-900/50 active:scale-95 transition-all"
             >
               BULL (50)
             </button>
@@ -216,15 +216,15 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
                   type="button"
                   disabled={disabled}
                   onClick={() => handleKeypadNumber(num)}
-                  className={`min-h-[42px] lg:min-h-[48px] relative flex flex-col items-center justify-center rounded-xl font-bold transition-all active:scale-95 ${
+                  className={`min-h-[42px] lg:min-h-[48px] relative flex flex-col items-center justify-center rounded-lg font-medium transition-all active:scale-95 ${
                     multiplier === 3
-                      ? 'bg-[#182030] text-red-300 hover:bg-red-950/50 hover:border-red-500/60 border border-red-500/30'
+                      ? 'bg-raised text-red-300 hover:bg-red-950/50 hover:border-red-500/60 border border-red-500/30'
                       : multiplier === 2
-                      ? 'bg-[#182030] text-[#00C896] hover:bg-[#00C896]/20 hover:border-[#00C896]/60 border border-[#00C896]/30'
-                      : 'bg-[#182030] text-zinc-100 hover:bg-[#202B40] border border-[#222E44]'
+                      ? 'bg-raised text-accent hover:bg-accent/20 hover:border-accent/60 border border-accent/30'
+                      : 'bg-raised text-stone-100 hover:bg-raised-2 border border-line-strong'
                   }`}
                 >
-                  <span className="text-base sm:text-lg leading-tight font-black font-mono">
+                  <span className="text-xl sm:text-2xl leading-none font-display font-bold">
                     {num}
                   </span>
                   {multiplier > 1 && (
