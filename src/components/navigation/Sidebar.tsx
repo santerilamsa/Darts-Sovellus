@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut
 } from 'lucide-react';
+import { BrandMark } from './BrandMark';
 
 interface SidebarProps {
   currentPage: string;
@@ -126,23 +127,13 @@ export const Sidebar: React.FC<SidebarProps> = ({
   ];
 
   return (
-    <aside className="hidden md:flex flex-col w-64 bg-[#0B0F17] border-r border-[#192233] p-5 shrink-0 min-h-screen select-none">
+    <aside className="hidden md:flex flex-col w-64 bg-ink/40 backdrop-blur-xl border-r border-line p-5 shrink-0 h-screen sticky top-0 select-none">
       {/* Brand */}
       <div
-        className="flex items-center gap-3 px-2 py-1 mb-6 cursor-pointer group"
+        className="px-2 py-1 mb-8 cursor-pointer"
         onClick={() => onNavigate('dashboard')}
       >
-        <div className="w-10 h-10 rounded-2xl bg-gradient-to-tr from-[#00A87D] via-[#00C896] to-[#4EEDB8] flex items-center justify-center text-[#090B0F] font-black shadow-lg shadow-[#00C896]/20 group-hover:scale-105 transition-transform">
-          <Target className="w-6 h-6 stroke-[2.5]" />
-        </div>
-        <div>
-          <span className="text-xl font-black tracking-tight text-white block">
-            DARTS <span className="text-[#00C896]">PRO</span>
-          </span>
-          <span className="text-[10px] text-zinc-400 font-bold uppercase tracking-wider block -mt-1">
-            {isFi ? 'Pistelaskuri Dartsiin' : 'Tournament System'}
-          </span>
-        </div>
+        <BrandMark subtitle={isFi ? 'Pistelaskuri ja tilastot' : 'Scoring & stats'} />
       </div>
 
       {/* Kirjaudu sisään -painike vierailijalle */}
@@ -150,21 +141,21 @@ export const Sidebar: React.FC<SidebarProps> = ({
         <button
           type="button"
           onClick={onLogin}
-          className="w-full flex items-center justify-center gap-2 mb-5 px-3.5 py-2.5 rounded-xl bg-[#00C896] text-[#090B0F] text-xs font-black min-h-[40px] shadow-lg shadow-[#00C896]/20 hover:brightness-110 transition-all"
+          className="w-full flex items-center justify-center gap-2 mb-5 px-3.5 py-2.5 rounded-lg bg-chalk text-ink text-xs font-semibold min-h-[40px] hover:bg-chalk-hi transition-colors"
         >
-          <LogIn className="w-4 h-4 stroke-[2.5]" />
+          <LogIn className="w-4 h-4 stroke-2" />
           {isFi ? 'Kirjaudu sisään' : 'Sign in'}
         </button>
       )}
 
       {/* Nav List with Sections */}
-      <nav className="flex-1 space-y-5 overflow-y-auto pr-1">
+      <nav className="flex-1 space-y-6 overflow-y-auto pr-1">
         {sections.map((section) => (
           <div key={section.title} className="space-y-1">
-            <div className="px-3 text-[10px] font-extrabold uppercase tracking-widest text-zinc-400 mb-1.5">
+            <div className="px-3 eyebrow mb-2">
               {section.title}
             </div>
-            <div className="space-y-1">
+            <div className="space-y-0.5">
               {section.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = currentPage === item.id;
@@ -173,16 +164,16 @@ export const Sidebar: React.FC<SidebarProps> = ({
                     key={item.id}
                     type="button"
                     onClick={() => onNavigate(item.id)}
-                    className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all min-h-[40px] ${
+                    className={`group relative w-full flex items-center justify-between px-3 py-2 rounded-md text-[13px] transition-colors min-h-[38px] ${
                       isActive
-                        ? 'bg-[#00C896] text-[#090B0F] shadow-lg shadow-[#00C896]/20 font-black'
-                        : 'text-zinc-400 hover:text-white hover:bg-[#141B28]'
+                        ? 'bg-gradient-to-r from-accent/15 via-accent/5 to-transparent text-chalk font-medium before:absolute before:left-0 before:top-2 before:bottom-2 before:w-0.5 before:rounded-full before:bg-accent before:shadow-[0_0_12px_2px_var(--color-accent)]'
+                        : 'text-stone-400 hover:text-chalk hover:bg-panel'
                     }`}
                   >
                     <div className="flex items-center gap-3">
                       <Icon
                         className={`w-4 h-4 shrink-0 ${
-                          isActive ? 'text-[#090B0F] stroke-[2.5]' : 'text-zinc-400'
+                          isActive ? 'text-accent drop-shadow-[0_0_6px_var(--color-accent)]' : 'text-stone-500 group-hover:text-stone-300'
                         }`}
                       />
                       <span className="truncate">{item.label}</span>
@@ -190,12 +181,9 @@ export const Sidebar: React.FC<SidebarProps> = ({
 
                     {item.badge && (
                       <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-black uppercase tracking-wider ${
-                          isActive
-                            ? 'bg-[#090B0F] text-[#00C896]'
-                            : 'bg-[#00C896]/20 text-[#00C896] border border-[#00C896]/30 animate-pulse'
-                        }`}
+                        className="flex items-center gap-1.5 text-[11px] font-medium text-signal"
                       >
+                        <span className="w-1.5 h-1.5 rounded-full bg-signal live-dot" />
                         {item.badge}
                       </span>
                     )}
@@ -211,19 +199,19 @@ export const Sidebar: React.FC<SidebarProps> = ({
           <button
             type="button"
             onClick={onLogout}
-            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-bold text-zinc-400 hover:text-white hover:bg-[#141B28] min-h-[40px] transition-all"
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-md text-[13px] text-stone-400 hover:text-chalk hover:bg-panel min-h-[38px] transition-colors"
           >
-            <LogOut className="w-4 h-4 shrink-0 text-zinc-400" />
+            <LogOut className="w-4 h-4 shrink-0 text-stone-500" />
             <span className="truncate">{isFi ? 'Kirjaudu ulos' : 'Sign out'}</span>
           </button>
         )}
       </nav>
 
       {/* Footer Info */}
-      <div className="pt-4 mt-2 border-t border-[#192233] px-2 text-[11px] text-zinc-400 flex items-center justify-between">
-        <span>v1.2 • Darts Pro</span>
-        <span className="flex items-center gap-1.5 text-[#00C896] font-semibold text-[11px]">
-          <span className="w-2 h-2 rounded-full bg-[#00C896] inline-block animate-ping" />
+      <div className="pt-4 mt-2 border-t border-line px-2 text-[11px] text-stone-500 flex items-center justify-between">
+        <span>v1.2</span>
+        <span className="flex items-center gap-1.5 text-stone-400 text-[11px]">
+          <span className={`w-1.5 h-1.5 rounded-full inline-block ${isGuest ? 'bg-stone-500' : 'bg-accent'}`} />
           {isGuest ? (isFi ? 'Vierailija' : 'Guest') : (isFi ? 'Synkronoitu' : 'Cloud Sync')}
         </span>
       </div>

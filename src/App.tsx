@@ -230,7 +230,7 @@ export default function App() {
   // Odotetaan, että Firebase kertoo onko käyttäjä kirjautunut.
   if (!authReady) {
     return (
-      <div className="min-h-screen bg-[#090B0F] text-zinc-400 flex items-center justify-center">
+      <div className="min-h-screen text-stone-400 flex items-center justify-center">
         {settings.language === 'fi' ? 'Ladataan...' : 'Loading...'}
       </div>
     );
@@ -346,7 +346,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#090B0F] text-zinc-100 flex flex-col md:flex-row antialiased font-sans">
+    <div className="min-h-screen text-stone-100 flex flex-col md:flex-row antialiased font-sans">
       {/* Desktop Sidebar */}
       <Sidebar
         currentPage={currentPage}
@@ -359,7 +359,7 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className={`flex-1 min-h-screen flex flex-col overflow-y-auto max-w-7xl mx-auto w-full ${
+      <main key={currentPage} className={`animate-page-in flex-1 min-h-screen flex flex-col overflow-y-auto max-w-7xl mx-auto w-full ${
         currentPage === 'active_game' && activeMatch ? 'px-2 py-2 md:px-4' : 'px-4 md:px-8 py-6'
       }`}>
         {currentPage === 'dashboard' && (

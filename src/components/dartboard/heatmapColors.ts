@@ -1,4 +1,4 @@
-export const HEATMAP_COLORS = ['#273244', '#4ade80', '#facc15', '#ff626b'] as const;
+export const HEATMAP_COLORS = ['#2B2824', '#5DB283', '#E3B04B', '#DB4B3C'] as const;
 
 export function getMaxSectorHits(hits: Record<string, number>): number {
   return Math.max(1, ...Object.entries(hits)

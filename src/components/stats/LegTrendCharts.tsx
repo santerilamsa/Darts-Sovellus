@@ -30,37 +30,37 @@ const TrendChart: React.FC<TrendChartProps> = ({ title, subtitle, points, limit,
   const avg = shown.length ? shown.reduce((s, p) => s + p.value, 0) / shown.length : 0;
 
   return (
-    <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-5 shadow-xl flex flex-col">
+    <div className="bg-panel border border-line rounded-xl p-5 flex flex-col">
       <div className="mb-3">
-        <h4 className="text-xs font-black text-white uppercase tracking-wider">{title}</h4>
-        <p className="text-[11px] text-zinc-400 mt-0.5">
+        <h4 className="eyebrow">{title}</h4>
+        <p className="text-[11px] text-stone-400 mt-0.5">
           {subtitle}
           {lowerIsBetter ? (isFi ? ' (pienempi on parempi)' : ' (lower is better)') : ''}
         </p>
       </div>
 
       {shown.length === 0 ? (
-        <div className="flex-1 py-8 text-center text-zinc-500 text-xs">
+        <div className="flex-1 py-8 text-center text-stone-500 text-xs">
           {isFi ? 'Ei vielä tuloksia.' : 'No results yet.'}
         </div>
       ) : (
         <>
-          <div className="h-32 flex items-end gap-1 pt-5 pb-1 border-b border-[#1C263A]" role="img" aria-label={title}>
+          <div className="h-32 flex items-end gap-1 pt-5 pb-1 border-b border-line" role="img" aria-label={title}>
             {shown.map((p, idx) => (
               <div key={`${p.label}-${idx}`} className="flex-1 min-w-0 flex flex-col items-center gap-1 group relative">
-                <span className="text-[10px] font-mono text-zinc-300 font-bold opacity-0 group-hover:opacity-100 transition-opacity absolute -top-5 whitespace-nowrap">
+                <span className="text-[10px] font-mono text-stone-300 font-medium opacity-0 group-hover:opacity-100 transition-opacity absolute -top-5 whitespace-nowrap">
                   {p.value}
                   {unit}
                 </span>
                 <div
-                  className="w-full bg-[#00C896]/80 hover:bg-[#00C896] rounded-t-md transition-all"
+                  className="w-full bg-accent/80 hover:bg-chalk rounded-t-md transition-all"
                   style={{ height: `${Math.max(4, Math.round((p.value / max) * 100))}%` }}
                   title={`${p.label}: ${p.value}${unit}`}
                 />
               </div>
             ))}
           </div>
-          <div className="flex justify-between text-[10px] text-zinc-400 font-mono mt-2">
+          <div className="flex justify-between text-[10px] text-stone-400 font-mono mt-2">
             <span>
               {isFi ? 'Tuloksia' : 'Results'}: {shown.length}
               {points.length > shown.length ? ` / ${points.length}` : ''}
@@ -83,8 +83,8 @@ export const LegTrendCharts: React.FC<LegTrendChartsProps> = ({ matches, playerI
   return (
     <div className="space-y-4">
       <div className="flex items-center gap-2">
-        <Activity className="w-4 h-4 text-[#00C896]" />
-        <h3 className="text-sm font-black text-white uppercase tracking-wider">
+        <Activity className="w-4 h-4 text-stone-500" />
+        <h3 className="eyebrow">
           {isFi ? 'Kehitys legeittäin' : 'Progress by Leg'}
         </h3>
       </div>

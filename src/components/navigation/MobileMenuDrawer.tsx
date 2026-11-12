@@ -13,6 +13,7 @@ import {
   LogIn,
   LogOut
 } from 'lucide-react';
+import { BrandMark } from './BrandMark';
 
 interface MobileMenuDrawerProps {
   isOpen: boolean;
@@ -65,23 +66,16 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   ];
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex justify-end">
-      <div className="w-80 max-w-[85vw] bg-[#0B0F17] h-full p-6 flex flex-col justify-between border-l border-[#192233] shadow-2xl overflow-y-auto">
+    <div className="fixed inset-0 z-50 bg-black/70 flex justify-end">
+      <div className="w-80 max-w-[85vw] bg-ink/85 backdrop-blur-2xl h-full p-6 flex flex-col justify-between border-l border-line overflow-y-auto">
         <div>
           {/* Header */}
-          <div className="flex items-center justify-between pb-5 border-b border-[#182030]">
-            <div className="flex items-center gap-2.5">
-              <div className="w-8 h-8 rounded-xl bg-gradient-to-tr from-[#00A87D] to-[#00C896] text-[#090B0F] flex items-center justify-center font-black">
-                <Target className="w-5 h-5 stroke-[2.5]" />
-              </div>
-              <span className="font-black text-white text-base tracking-tight">
-                DARTS <span className="text-[#00C896]">PRO</span>
-              </span>
-            </div>
+          <div className="flex items-center justify-between pb-5 border-b border-raised">
+            <BrandMark size="sm" />
             <button
               type="button"
               onClick={onClose}
-              className="p-2 rounded-xl text-zinc-400 hover:text-white hover:bg-[#141B28] min-w-[44px] min-h-[44px] flex items-center justify-center transition-colors"
+              className="p-2 rounded-lg text-stone-400 hover:text-chalk hover:bg-raised min-w-[44px] min-h-[44px] flex items-center justify-center transition-colors"
               aria-label={isFi ? 'Sulje valikko' : 'Close menu'}
             >
               <X className="w-5 h-5" />
@@ -96,18 +90,18 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                 onLogin();
                 onClose();
               }}
-              className="w-full flex items-center justify-center gap-2 mt-4 px-3 py-2.5 rounded-xl bg-[#00C896] text-[#090B0F] text-sm font-black min-h-[44px] hover:brightness-110 transition-all"
+              className="w-full flex items-center justify-center gap-2 mt-4 px-3 py-2.5 rounded-lg bg-chalk text-ink text-sm font-semibold min-h-[44px] hover:bg-chalk-hi transition-all"
             >
-              <LogIn className="w-4 h-4 stroke-[2.5]" />
+              <LogIn className="w-4 h-4 stroke-2" />
               {isFi ? 'Kirjaudu sisään' : 'Sign in'}
             </button>
           )}
 
           {/* Grouped Menu Sections */}
-          <div className="py-4 space-y-5">
+          <div className="py-4 space-y-6">
             {sections.map((section) => (
               <div key={section.title} className="space-y-1">
-                <div className="px-2 text-[10px] font-extrabold uppercase tracking-widest text-zinc-400 mb-1">
+                <div className="px-2 eyebrow mb-1">
                   {section.title}
                 </div>
                 <div className="space-y-1">
@@ -121,9 +115,9 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                           onNavigate(item.id);
                           onClose();
                         }}
-                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-zinc-300 hover:text-white hover:bg-[#141B28] min-h-[44px] transition-colors"
+                        className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-stone-300 hover:text-chalk hover:bg-raised min-h-[44px] transition-colors"
                       >
-                        <Icon className="w-4 h-4 text-[#00C896] shrink-0" />
+                        <Icon className="w-4 h-4 text-stone-500 shrink-0" />
                         <span>{item.label}</span>
                       </button>
                     );
@@ -140,9 +134,9 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
                   onLogout();
                   onClose();
                 }}
-                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-bold text-zinc-300 hover:text-white hover:bg-[#141B28] min-h-[44px] transition-colors"
+                className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-stone-300 hover:text-chalk hover:bg-raised min-h-[44px] transition-colors"
               >
-                <LogOut className="w-4 h-4 text-[#00C896] shrink-0" />
+                <LogOut className="w-4 h-4 text-stone-500 shrink-0" />
                 <span>{isFi ? 'Kirjaudu ulos' : 'Sign out'}</span>
               </button>
             )}
@@ -150,8 +144,8 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="pt-4 border-t border-[#182030] text-center text-xs text-zinc-400">
-          Darts Pro v1.2 • Tournament Edition
+        <div className="pt-4 border-t border-raised text-center text-xs text-stone-400">
+          v1.2
         </div>
       </div>
     </div>

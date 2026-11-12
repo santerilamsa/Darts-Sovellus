@@ -30,10 +30,10 @@ export const NumberSettingRow: React.FC<NumberSettingRowProps> = ({ id, label, h
   return (
     <div className="flex items-center justify-between gap-3 py-3">
       <div className="min-w-0">
-        <label htmlFor={id} className="text-sm font-bold text-white block">
+        <label htmlFor={id} className="text-sm font-medium text-chalk block">
           {label}
         </label>
-        <div className="text-xs text-zinc-400">
+        <div className="text-xs text-stone-400">
           {help} ({min}–{max})
         </div>
       </div>
@@ -50,7 +50,7 @@ export const NumberSettingRow: React.FC<NumberSettingRowProps> = ({ id, label, h
         onKeyDown={(e) => {
           if (e.key === 'Enter') commit();
         }}
-        className="w-24 shrink-0 bg-[#182030] border border-[#222E44] rounded-xl px-3 py-2.5 text-sm font-bold text-white text-center focus:outline-none focus:border-[#00C896] min-h-[44px]"
+        className="w-24 shrink-0 bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-sm font-medium text-chalk text-center focus:outline-none focus:border-stone-400 min-h-[44px]"
       />
     </div>
   );

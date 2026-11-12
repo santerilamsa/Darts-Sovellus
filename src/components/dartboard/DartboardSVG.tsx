@@ -86,11 +86,11 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
       <svg
         viewBox="0 0 450 450"
         style={{ width: size, height: size, maxWidth: '100%', maxHeight: '100%' }}
-        className="drop-shadow-2xl overflow-visible"
+        className="drop- overflow-visible"
       >
         <defs>
           <radialGradient id="dartboardShadow" cx="50%" cy="50%" r="50%">
-            <stop offset="90%" stopColor="#09090b" stopOpacity="1" />
+            <stop offset="90%" stopColor="#141210" stopOpacity="1" />
             <stop offset="100%" stopColor="#000000" stopOpacity="0.85" />
           </radialGradient>
           <filter id="wireGlow" x="-20%" y="-20%" width="140%" height="140%">
@@ -99,7 +99,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
         </defs>
 
         {/* Outer Catch Ring */}
-        <circle cx={cx} cy={cy} r={rBoardEdge} fill="#121214" stroke="#27272a" strokeWidth="3" />
+        <circle cx={cx} cy={cy} r={rBoardEdge} fill="#141210" stroke="#2B2824" strokeWidth="3" />
 
         {/* Outer Miss Catch Zone (Clickable if interactive) */}
         {interactive && (
@@ -124,8 +124,8 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
           const midAngle = startAngle + angleStep / 2;
 
           const isEven = index % 2 === 0;
-          const singleColor = isEven ? '#18181b' : '#f4f4f5'; // Black / Off-White
-          const ringColor = isEven ? '#dc2626' : '#16a34a'; // Red / Green
+          const singleColor = isEven ? '#1B1916' : '#E9DFC8'; // Black / Off-White
+          const ringColor = isEven ? '#C8392E' : '#2F7D52'; // Red / Green
 
           const dDouble = describeArc(rDoubleInner, rDoubleOuter, startAngle, endAngle);
           const dSingleOuter = describeArc(rTripleOuter, rDoubleInner, startAngle, endAngle);
@@ -157,7 +157,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
               <path
                 d={dSingleOuter}
                 fill={getSegmentColor(sKey, singleColor)}
-                stroke="#64748b"
+                stroke="#8C8577"
                 strokeWidth="0.8"
                 className={`transition-colors duration-150 ${
                   interactive ? 'cursor-pointer hover:opacity-85' : ''
@@ -171,7 +171,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
               <path
                 d={dDouble}
                 fill={getSegmentColor(dKey, ringColor)}
-                stroke="#94a3b8"
+                stroke="#A39C8D"
                 strokeWidth="0.9"
                 className={`transition-colors duration-150 ${
                   interactive ? 'cursor-pointer hover:opacity-85' : ''
@@ -185,7 +185,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
               <path
                 d={dTriple}
                 fill={getSegmentColor(tKey, ringColor)}
-                stroke="#94a3b8"
+                stroke="#A39C8D"
                 strokeWidth="0.9"
                 className={`transition-colors duration-150 ${
                   interactive ? 'cursor-pointer hover:opacity-85' : ''
@@ -199,7 +199,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
               <path
                 d={dSingleInner}
                 fill={getSegmentColor(sKey, singleColor)}
-                stroke="#64748b"
+                stroke="#8C8577"
                 strokeWidth="0.8"
                 className={`transition-colors duration-150 ${
                   interactive ? 'cursor-pointer hover:opacity-85' : ''
@@ -216,7 +216,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
                   y={cy + radius * Math.sin(toRad(midAngle))}
                   textAnchor="middle"
                   dominantBaseline="central"
-                  fill="#090b0f"
+                  fill="#131210"
                   fontSize={radius === 143 ? 14 : 10}
                   fontWeight="900"
                   className="pointer-events-none"
@@ -230,7 +230,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
                 x={textX}
                 y={textY}
                 textAnchor="middle"
-                fill="#f8fafc"
+                fill="#EEE8DC"
                 fontSize="15"
                 fontWeight="700"
                 fontFamily="system-ui, -apple-system, sans-serif"
@@ -247,8 +247,8 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
           cx={cx}
           cy={cy}
           r={rBullOuter}
-          fill={getSegmentColor('25', '#16a34a')}
-          stroke="#94a3b8"
+          fill={getSegmentColor('25', '#2F7D52')}
+          stroke="#A39C8D"
           strokeWidth="1.2"
           className={`transition-colors duration-150 ${
             interactive ? 'cursor-pointer hover:opacity-85' : ''
@@ -263,8 +263,8 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
           cx={cx}
           cy={cy}
           r={rBullInner}
-          fill={getSegmentColor('BULL', '#dc2626')}
-          stroke="#e2e8f0"
+          fill={getSegmentColor('BULL', '#C8392E')}
+          stroke="#D8D0C0"
           strokeWidth="1.4"
           className={`transition-colors duration-150 ${
             interactive ? 'cursor-pointer hover:opacity-85' : ''
@@ -275,7 +275,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
         </circle>
 
         {/* Center dot */}
-        <circle cx={cx} cy={cy} r="1.5" fill="#f8fafc" pointerEvents="none" />
+        <circle cx={cx} cy={cy} r="1.5" fill="#EEE8DC" pointerEvents="none" />
       </svg>
     </div>
   );

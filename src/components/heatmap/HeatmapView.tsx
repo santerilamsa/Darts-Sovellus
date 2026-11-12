@@ -60,12 +60,12 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 pb-16">
       {/* Header and Filters */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl">
+      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-panel border border-line rounded-xl p-6">
         <div>
-          <h1 className="text-2xl md:text-3xl font-black text-white">
+          <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
             {isFi ? 'Heittojen lämpökartta' : 'Throw Heatmap'}
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">
+          <p className="text-xs text-stone-400 mt-1">
             {isFi
               ? 'Sektorin numero kertoo osumien määrän. Taulun reunalla näkyvät sektorin pisteet.'
               : 'The number inside each segment shows its hit count. The outer ring shows sector values.'}
@@ -79,24 +79,24 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
               key={p.id}
               type="button"
               onClick={() => setSelectedPlayerId(p.id)}
-              className={`px-4 py-2 rounded-xl text-xs font-black transition-all min-h-[44px] ${
+              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all min-h-[44px] ${
                 selectedPlayerId === p.id
-                  ? 'bg-[#00C896] text-[#090B0F] shadow-md ring-2 ring-[#00C896]'
-                  : 'bg-[#182030] text-zinc-300 hover:bg-[#202B40]'
+                  ? 'bg-chalk text-ink'
+                  : 'bg-raised text-stone-300 hover:bg-raised-2'
               }`}
             >
               {p.name}
             </button>
           ))}
 
-          <div className="flex items-center bg-[#182030] rounded-xl p-1 border border-[#222E44] ml-1">
+          <div className="flex items-center bg-raised rounded-lg p-1 border border-line-strong ml-1">
             <button
               type="button"
               onClick={() => setTimeFilter('all')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors min-h-[36px] ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors min-h-[36px] ${
                 timeFilter === 'all'
-                  ? 'bg-[#202B40] text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-raised-2 text-chalk shadow-sm'
+                  : 'text-stone-400 hover:text-chalk'
               }`}
             >
               {isFi ? 'Kaikki' : 'All'}
@@ -104,10 +104,10 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
             <button
               type="button"
               onClick={() => setTimeFilter('recent')}
-              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors min-h-[36px] ${
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors min-h-[36px] ${
                 timeFilter === 'recent'
-                  ? 'bg-[#202B40] text-white shadow-sm'
-                  : 'text-zinc-400 hover:text-white'
+                  ? 'bg-raised-2 text-chalk shadow-sm'
+                  : 'text-stone-400 hover:text-chalk'
               }`}
             >
               {isFi ? 'Viim. 5' : 'Last 5'}
@@ -119,13 +119,13 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
       {/* Main Heatmap Display & Breakdown */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* SVG Board Container */}
-        <div className="lg:col-span-7 bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl flex flex-col items-center justify-center">
+        <div className="lg:col-span-7 bg-panel border border-line rounded-xl p-6 flex flex-col items-center justify-center">
           <div className="max-w-[420px] w-full aspect-square relative">
             <DartboardSVG interactive={false} heatmapHits={sectorHits} showHitLabels size="100%" />
           </div>
 
           {/* Color Scale Legend */}
-          <div className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-zinc-300">
+          <div className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-stone-300">
             {HEATMAP_COLORS.map((color, index) => (
               <span key={color} className="inline-flex items-center gap-1.5">
                 <span aria-hidden="true" className="size-3 rounded-sm border border-white/25" style={{ backgroundColor: color }} />
@@ -136,23 +136,23 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
         </div>
 
         {/* Top Hit Sectors Table */}
-        <div className="lg:col-span-5 bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl flex flex-col justify-between">
+        <div className="lg:col-span-5 bg-panel border border-line rounded-xl p-6 flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between mb-4">
               <div className="flex items-center gap-2">
-                <BarChart className="w-4 h-4 text-[#00C896]" />
-                <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                <BarChart className="w-4 h-4 text-stone-500" />
+                <h3 className="eyebrow">
                   {isFi ? 'Osumatilasto sektoreittain' : 'Hit Breakdown by Sector'}
                 </h3>
               </div>
-              <span className="text-xs font-mono text-zinc-400">
+              <span className="text-xs font-mono text-stone-400">
                 {totalThrows} {isFi ? 'tikkaa' : 'darts'}
               </span>
             </div>
 
             {totalThrows === 0 ? (
-              <div className="py-16 text-center text-zinc-500 text-xs">
-                <Target className="w-8 h-8 mx-auto mb-2 text-zinc-600 opacity-60" />
+              <div className="py-16 text-center text-stone-500 text-xs">
+                <Target className="w-8 h-8 mx-auto mb-2 text-stone-600 opacity-60" />
                 <p>{isFi ? 'Ei heittoja tallennettuna tälle suodattimelle.' : 'No throws recorded for this filter.'}</p>
               </div>
             ) : (
@@ -160,7 +160,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
                 {topSectors.map((sec) => (
                   <div
                     key={sec.sector}
-                    className="flex items-center justify-between p-2.5 rounded-xl bg-[#0D121B] border border-[#1A2335] hover:border-[#25324C] transition-colors"
+                    className="flex items-center justify-between p-2.5 rounded-lg bg-sunk border border-line hover:border-line-strong transition-colors"
                   >
                     <div className="flex items-center gap-2.5">
                       {sec.sector !== 'Huti' && (
@@ -170,16 +170,16 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
                           style={{ backgroundColor: getHeatmapColor(sec.count, maxHits) }}
                         />
                       )}
-                      <span className="font-mono font-bold text-sm text-zinc-100">
+                      <span className="font-mono font-medium text-sm text-stone-100">
                         {sec.sector === 'Huti' && !isFi ? 'Miss' : sec.sector}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-4">
-                      <span className="text-xs font-mono text-zinc-300 font-bold">
+                      <span className="text-xs font-mono text-stone-300 font-medium">
                         {sec.count} {isFi ? 'kpl' : 'hits'}
                       </span>
-                      <span className="text-xs font-mono font-black text-white w-12 text-right">
+                      <span className="text-xs font-mono font-semibold text-chalk w-12 text-right">
                         {sec.pct}%
                       </span>
                     </div>
@@ -189,7 +189,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
             )}
           </div>
 
-          <div className="mt-4 pt-3 border-t border-[#1C263A] text-[11px] text-zinc-500">
+          <div className="mt-4 pt-3 border-t border-line text-[11px] text-stone-500">
             {isFi
               ? 'Lämpökartta päivittyy automaattisesti jokaisen heitetyn ja tallennetun ottelun jälkeen.'
               : 'Heatmap updates automatically following each completed match.'}

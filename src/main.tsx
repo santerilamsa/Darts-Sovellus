@@ -3,3 +3,18 @@ import App from './App.tsx';
 import './index.css';
 
 createRoot(document.getElementById('root')!).render(<App />);
+
+// Valokeila: kortin (.bg-panel) taustalle piirtyy kursoria seuraava pehmeä valo.
+// Sijainti välitetään CSS-muuttujina --mx/--my (ks. index.css). Päivitys kerran ruudunpäivityksessä.
+let frame = 0;
+document.addEventListener('pointermove', (e) => {
+  if (e.pointerType !== 'mouse' || frame) return;
+  frame = requestAnimationFrame(() => {
+    frame = 0;
+    const panel = (e.target as Element | null)?.closest?.('.bg-panel') as HTMLElement | null;
+    if (!panel) return;
+    const rect = panel.getBoundingClientRect();
+    panel.style.setProperty('--mx', `${e.clientX - rect.left}px`);
+    panel.style.setProperty('--my', `${e.clientY - rect.top}px`);
+  });
+}, { passive: true });

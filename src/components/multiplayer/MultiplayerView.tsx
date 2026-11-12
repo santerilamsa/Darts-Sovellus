@@ -189,15 +189,15 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     return (
       <div className="w-full">
         {/* Banner with Room info */}
-        <div className="max-w-4xl mx-auto mb-3 flex items-center justify-between px-3 py-1.5 rounded-xl bg-[#111622] border border-[#1C263A] text-xs">
+        <div className="max-w-4xl mx-auto mb-3 flex items-center justify-between px-3 py-1.5 rounded-lg bg-panel border border-line text-xs">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#00C896] animate-ping" />
-            <span className="font-bold text-white">Online: {currentRoom.roomCode}</span>
+            <span className="w-2 h-2 rounded-full bg-chalk" />
+            <span className="font-medium text-chalk">Online: {currentRoom.roomCode}</span>
           </div>
           <button
             type="button"
             onClick={() => setCurrentRoom(null)}
-            className="text-zinc-400 hover:text-white font-bold"
+            className="text-stone-400 hover:text-chalk font-medium"
           >
             {isFi ? 'Poistu huoneesta' : 'Leave Room'}
           </button>
@@ -233,18 +233,18 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   return (
     <div className="w-full max-w-4xl mx-auto space-y-6 pb-16">
       {/* Header */}
-      <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-panel border border-line rounded-xl p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <Globe className="w-4 h-4 text-[#00C896]" />
-            <span className="text-xs font-black uppercase tracking-wider text-[#00C896]">
+            <Globe className="w-4 h-4 text-stone-500" />
+            <span className="eyebrow">
               {isFi ? 'Verkkomoninpeli' : 'Online Multiplayer'}
             </span>
           </div>
-          <h1 className="text-2xl md:text-3xl font-black text-white">
+          <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
             {isFi ? 'Darts Pro Online' : 'Darts Pro Online'}
           </h1>
-          <p className="text-xs text-zinc-400 mt-1">
+          <p className="text-xs text-stone-400 mt-1">
             {isFi
               ? 'Pelaa ystäviä vastaan reaaliajassa huonekoodilla tai liity käynnissä olevaan peliin.'
               : 'Play friends in real time with invite room codes or join an ongoing lobby.'}
@@ -255,33 +255,33 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           <button
             type="button"
             onClick={onLogin ?? loginWithGoogle}
-            className="flex items-center gap-2 px-6 py-3 rounded-2xl font-black text-xs bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-all shadow-lg min-h-[44px]"
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold text-xs bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
           >
             <LogIn className="w-4 h-4" />
             {isFi ? 'Kirjaudu sisään' : 'Sign in'}
           </button>
         ) : (
-          <div className="flex items-center gap-2 bg-[#182030] px-4 py-2.5 rounded-xl border border-[#222E44]">
-            <span className="w-2.5 h-2.5 rounded-full bg-[#00C896]" />
-            <span className="text-xs font-bold text-white">{currentUser.displayName || currentUser.email}</span>
+          <div className="flex items-center gap-2 bg-raised px-4 py-2.5 rounded-lg border border-line-strong">
+            <span className="w-2.5 h-2.5 rounded-full bg-chalk" />
+            <span className="text-xs font-medium text-chalk">{currentUser.displayName || currentUser.email}</span>
           </div>
         )}
       </div>
 
       {errorMsg && (
-        <div className="bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-2xl text-xs font-bold flex items-center gap-2">
+        <div className="bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-lg text-xs font-medium flex items-center gap-2">
           <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
           <span>{errorMsg}</span>
         </div>
       )}
 
       {!currentUser ? (
-        <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-10 text-center shadow-xl space-y-4">
-          <Globe className="w-12 h-12 mx-auto text-[#00C896]/70" />
-          <h3 className="text-lg font-black text-white">
+        <div className="bg-panel border border-line rounded-xl p-10 text-center space-y-4">
+          <Globe className="w-12 h-12 mx-auto text-accent/70" />
+          <h3 className="text-lg font-semibold text-chalk">
             {isFi ? 'Kirjaudu sisään pelataksesi verkossa' : 'Sign in to play online'}
           </h3>
-          <p className="text-xs text-zinc-400 max-w-md mx-auto">
+          <p className="text-xs text-stone-400 max-w-md mx-auto">
             {isFi
               ? 'Verkkomoninpeli ja pilvipohjainen tilastojen synkronointi edellyttävät kirjautumista.'
               : 'Multiplayer matches and cloud synchronization require signing in.'}
@@ -289,7 +289,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           <button
             type="button"
             onClick={onLogin ?? loginWithGoogle}
-            className="px-6 py-3.5 rounded-2xl font-black text-sm bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-all shadow-md inline-flex items-center gap-2 min-h-[48px]"
+            className="px-6 py-3.5 rounded-lg font-semibold text-sm bg-chalk hover:bg-chalk-hi text-ink transition-all inline-flex items-center gap-2 min-h-[48px]"
           >
             <LogIn className="w-4 h-4" />
             {isFi ? 'Kirjaudu sisään' : 'Sign in'}
@@ -297,23 +297,23 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         </div>
       ) : currentRoom ? (
         /* Room Lobby */
-        <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl space-y-6">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-[#1C263A]">
+        <div className="bg-panel border border-line rounded-xl p-6 space-y-6">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-line">
             <div>
-              <span className="text-xs font-bold text-zinc-400 uppercase tracking-wider block">
+              <span className="text-xs font-medium text-stone-400 uppercase tracking-wider block">
                 {isFi ? 'Pelihuone' : 'Match Lobby'}
               </span>
               <div className="flex items-center gap-3 mt-1">
-                <span className="text-3xl font-black font-mono tracking-wider text-[#00C896]">
+                <span className="text-3xl font-display font-bold tracking-wider text-chalk">
                   {currentRoom.roomCode}
                 </span>
                 <button
                   type="button"
                   onClick={copyRoomCode}
-                  className="p-2.5 rounded-xl bg-[#182030] hover:bg-[#202B40] text-zinc-300 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                  className="p-2.5 rounded-lg bg-raised hover:bg-raised-2 text-stone-300 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
                   title={isFi ? 'Kopioi koodi' : 'Copy code'}
                 >
-                  {copiedCode ? <Check className="w-4 h-4 text-[#00C896]" /> : <Copy className="w-4 h-4" />}
+                  {copiedCode ? <Check className="w-4 h-4 text-stone-500" /> : <Copy className="w-4 h-4" />}
                 </button>
               </div>
             </div>
@@ -321,7 +321,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
             <button
               type="button"
               onClick={() => setCurrentRoom(null)}
-              className="px-4 py-2.5 rounded-xl text-xs font-bold bg-[#182030] text-zinc-400 hover:text-white min-h-[44px]"
+              className="px-4 py-2.5 rounded-lg text-xs font-medium bg-raised text-stone-400 hover:text-chalk min-h-[44px]"
             >
               {isFi ? 'Poistu' : 'Exit'}
             </button>
@@ -329,24 +329,24 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
 
           {/* Connected Players */}
           <div>
-            <h4 className="text-xs font-black text-zinc-400 uppercase tracking-wider mb-3">
+            <h4 className="eyebrow mb-3">
               {isFi ? 'Liittyneet pelaajat' : 'Connected Players'} ({currentRoom.connectedPlayers.length})
             </h4>
             <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
               {currentRoom.connectedPlayers.map((p) => (
                 <div
                   key={p.userId}
-                  className="bg-[#0D121B] border border-[#1A2335] p-3.5 rounded-2xl flex items-center justify-between"
+                  className="bg-sunk border border-line p-3.5 rounded-lg flex items-center justify-between"
                 >
                   <div className="flex items-center gap-2.5">
                     <div
                       className="w-3.5 h-3.5 rounded-full ring-2 ring-white/20"
                       style={{ backgroundColor: p.avatarColor }}
                     />
-                    <span className="text-sm font-bold text-white">{p.name}</span>
+                    <span className="text-sm font-medium text-chalk">{p.name}</span>
                   </div>
                   {p.isHost && (
-                    <span className="text-[10px] px-2 py-0.5 rounded-full font-bold bg-[#00C896]/20 text-[#00C896] border border-[#00C896]/30">
+                    <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-accent/20 text-accent border border-accent/30">
                       Host
                     </span>
                   )}
@@ -357,18 +357,18 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
 
           {/* Host Start Button */}
           {currentRoom.hostUserId === currentUser.uid ? (
-            <div className="pt-4 border-t border-[#1C263A] flex justify-end">
+            <div className="pt-4 border-t border-line flex justify-end">
               <button
                 type="button"
                 onClick={handleStartRoomMatch}
-                className="flex items-center gap-2 px-7 py-3.5 rounded-2xl font-black bg-[#00C896] hover:bg-[#00DFAB] text-[#090B0F] transition-all shadow-lg shadow-[#00C896]/20 min-h-[48px]"
+                className="flex items-center gap-2 px-7 py-3.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[48px]"
               >
-                <Play className="w-4 h-4 fill-[#090B0F]" />
+                <Play className="w-4 h-4 fill-ink" />
                 {isFi ? 'Aloita peli' : 'Start Match'}
               </button>
             </div>
           ) : (
-            <div className="text-center py-4 text-xs font-bold text-zinc-400 animate-pulse">
+            <div className="text-center py-4 text-xs font-medium text-stone-400">
               {isFi ? 'Odotetaan huoneen ylläpitäjän käynnistystä...' : 'Waiting for host to start match...'}
             </div>
           )}
@@ -377,17 +377,17 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         /* Create / Join Cards */
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* Create Room */}
-          <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl space-y-4">
+          <div className="bg-panel border border-line rounded-xl p-6 space-y-4">
             <div className="flex items-center gap-2 mb-2">
-              <Plus className="w-4 h-4 text-[#00C896]" />
-              <h3 className="text-sm font-black text-white uppercase tracking-wider">
+              <Plus className="w-4 h-4 text-stone-500" />
+              <h3 className="eyebrow">
                 {isFi ? 'Luo uusi huone' : 'Create New Room'}
               </h3>
             </div>
 
             <div className="space-y-3">
               <div>
-                <label className="text-xs font-bold text-zinc-400 block mb-1">
+                <label className="text-xs font-medium text-stone-400 block mb-1">
                   {isFi ? 'Pelimuoto' : 'Mode'}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
@@ -396,10 +396,10 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                       key={m}
                       type="button"
                       onClick={() => setMode(m)}
-                      className={`py-2.5 rounded-xl text-xs font-black transition-all min-h-[44px] ${
+                      className={`py-2.5 rounded-lg text-xs font-semibold transition-all min-h-[44px] ${
                         mode === m
-                          ? 'bg-[#00C896] text-[#090B0F] shadow-md ring-2 ring-[#00C896]'
-                          : 'bg-[#182030] text-zinc-400 hover:text-white'
+                          ? 'bg-chalk text-ink'
+                          : 'bg-raised text-stone-400 hover:text-chalk'
                       }`}
                     >
                       {m}
@@ -409,13 +409,13 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               </div>
 
               <div>
-                <label className="text-xs font-bold text-zinc-400 block mb-1">
+                <label className="text-xs font-medium text-stone-400 block mb-1">
                   {isFi ? 'Lopetussääntö' : 'Finish Rule'}
                 </label>
                 <select
                   value={finishRule}
                   onChange={(e) => setFinishRule(e.target.value as FinishRule)}
-                  className="w-full bg-[#182030] border border-[#222E44] rounded-xl px-3 py-2.5 text-xs font-bold text-white focus:outline-none focus:border-[#00C896] min-h-[44px]"
+                  className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-xs font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
                 >
                   <option value="double_out">Double Out (Virallinen)</option>
                   <option value="straight_out">Straight Out</option>
@@ -427,30 +427,30 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               type="button"
               disabled={isCreating}
               onClick={handleCreateRoom}
-              className="w-full py-3.5 rounded-2xl font-black bg-[#00C896] hover:bg-[#00DFAB] disabled:opacity-50 text-[#090B0F] transition-all shadow-md flex items-center justify-center gap-2 text-xs mt-2 min-h-[48px]"
+              className="w-full py-3.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi disabled:opacity-50 text-ink transition-all flex items-center justify-center gap-2 text-xs mt-2 min-h-[48px]"
             >
-              {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-[#090B0F]" />}
+              {isCreating ? <Loader2 className="w-4 h-4 animate-spin" /> : <Play className="w-4 h-4 fill-ink" />}
               {isFi ? 'Luo pelihuone' : 'Generate Room'}
             </button>
           </div>
 
           {/* Join Room */}
-          <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl flex flex-col justify-between">
+          <div className="bg-panel border border-line rounded-xl p-6 flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 mb-2">
-                <LogIn className="w-4 h-4 text-[#00C896]" />
-                <h3 className="text-sm font-black text-white uppercase tracking-wider">
+                <LogIn className="w-4 h-4 text-stone-500" />
+                <h3 className="eyebrow">
                   {isFi ? 'Liity koodilla' : 'Join with Code'}
                 </h3>
               </div>
-              <p className="text-xs text-zinc-400 mb-4">
+              <p className="text-xs text-stone-400 mb-4">
                 {isFi
                   ? 'Syötä ystävältäsi saatu koodi liittyäksesi otteluun.'
                   : 'Enter the invite code from your friend to join the match lobby.'}
               </p>
 
               <div>
-                <label className="text-xs font-bold text-zinc-400 block mb-1.5">
+                <label className="text-xs font-medium text-stone-400 block mb-1.5">
                   {isFi ? 'Huonekoodi' : 'Room Code'}
                 </label>
                 <input
@@ -458,7 +458,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   value={roomCodeInput}
                   onChange={(e) => setRoomCodeInput(e.target.value)}
                   placeholder="esim. DART-4821"
-                  className="w-full bg-[#182030] border border-[#222E44] rounded-xl px-4 py-3 text-sm font-mono font-bold text-white uppercase placeholder-zinc-500 focus:outline-none focus:border-[#00C896] min-h-[44px]"
+                  className="w-full bg-raised border border-line-strong rounded-lg px-4 py-3 text-sm font-mono font-medium text-chalk uppercase placeholder-stone-500 focus:outline-none focus:border-stone-400 min-h-[44px]"
                 />
               </div>
             </div>
@@ -467,7 +467,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               type="button"
               disabled={!roomCodeInput.trim() || isJoining}
               onClick={handleJoinRoom}
-              className="w-full py-3.5 rounded-2xl font-black bg-[#182030] hover:bg-[#202B40] disabled:opacity-50 text-white transition-all shadow-md flex items-center justify-center gap-2 text-xs mt-4 min-h-[48px]"
+              className="w-full py-3.5 rounded-lg font-semibold bg-raised hover:bg-raised-2 disabled:opacity-50 text-chalk transition-all flex items-center justify-center gap-2 text-xs mt-4 min-h-[48px]"
             >
               {isJoining ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
               {isFi ? 'Liity otteluun' : 'Join Match'}
