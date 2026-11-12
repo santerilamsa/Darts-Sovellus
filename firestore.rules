@@ -84,7 +84,7 @@ service cloud.firestore {
     // Julkinen luku otteluyhteenvedoille ja tulostauluille.
     // Päättyneitä otteluita ei voi muokata tai poistaa tavallinen käyttäjä (Terminal State Locking).
     match /matches/{matchId} {
-      allow get, list: if true;
+      allow get, list: if isSignedIn();
       allow create: if isSignedIn() && isValidId(matchId) && incoming().createdBy == request.auth.uid;
       allow update: if isSignedIn() &&
         incoming().createdBy == existing().createdBy &&
