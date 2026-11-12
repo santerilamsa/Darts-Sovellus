@@ -312,7 +312,9 @@ export default function App() {
       />
 
       {/* Main Content Area */}
-      <main className="flex-1 min-h-screen flex flex-col overflow-y-auto px-4 md:px-8 py-6 max-w-7xl mx-auto w-full">
+      <main className={`flex-1 min-h-screen flex flex-col overflow-y-auto max-w-7xl mx-auto w-full ${
+        currentPage === 'active_game' && activeMatch ? 'px-2 py-2 md:px-4' : 'px-4 md:px-8 py-6'
+      }`}>
         {currentPage === 'dashboard' && (
           <DashboardView
             profile={profile}
@@ -413,13 +415,13 @@ export default function App() {
       )}
 
       {/* Mobile Bottom Navigation */}
-      <MobileNav
+      {!(currentPage === 'active_game' && activeMatch) && <MobileNav
         currentPage={currentPage}
         onNavigate={handleNavigate}
         hasActiveGame={activeMatch !== null && !activeMatch.isFinished}
         onOpenMenu={() => setIsMobileMenuOpen(true)}
         language={settings.language}
-      />
+      />}
 
       {/* Mobile Drawer */}
       <MobileMenuDrawer

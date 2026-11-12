@@ -39,10 +39,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const isFi = language === 'fi';
   const skill = getSkillLevel(stats.threeDartAvg);
-  const winRate =
-    stats.matchesPlayed > 0
-      ? Math.round((stats.matchesWon / stats.matchesPlayed) * 100)
-      : 0;
 
   const hasUnfinishedGame = activeMatch && !activeMatch.isFinished;
 
@@ -154,11 +150,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </div>
             <div>
               <div className="text-2xl sm:text-3xl font-black font-mono tracking-tight text-white">
-                {winRate}%
+                {stats.winPercentage}%
               </div>
               <div className="text-[11px] text-zinc-400 mt-1">
                 <span className="font-mono text-zinc-300 font-semibold">{stats.matchesWon}</span> /{' '}
-                <span className="font-mono text-zinc-300">{stats.matchesPlayed}</span>{' '}
+                <span className="font-mono text-zinc-300">{stats.competitiveMatchesPlayed}</span>{' '}
                 {isFi ? 'ottelua voitettu' : 'won'}
               </div>
             </div>

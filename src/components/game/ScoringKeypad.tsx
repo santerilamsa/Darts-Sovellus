@@ -41,10 +41,10 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
   const isFi = language === 'fi';
 
   return (
-    <div className="w-full flex flex-col gap-3 select-none">
+    <div className="w-full min-w-0 flex flex-col gap-2 select-none">
       {/* Mode Switcher & Quick Shortcuts Bar */}
       <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-1 bg-[#111622] p-1 rounded-xl border border-[#1C263A]">
+        <div className="flex items-center gap-1 bg-[#111622] rounded-xl border border-[#1C263A]">
           <button
             type="button"
             onClick={() => setInputMode('keypad')}
@@ -72,7 +72,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
         </div>
 
         {/* Quick Common Hotkeys */}
-        <div className="flex items-center gap-1.5 overflow-x-auto py-0.5">
+        <div className="hidden w-full flex-wrap items-center gap-1.5 lg:flex">
           <button
             type="button"
             disabled={disabled}
@@ -117,7 +117,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
           <p className="text-xs text-zinc-400 mb-2 font-medium">
             {isFi ? 'Napauta sektoria taulusta heittääksesi:' : 'Tap sector on the board to throw:'}
           </p>
-          <div className="max-w-[340px] w-full aspect-square">
+          <div className="w-full max-w-[min(340px,42dvh)] aspect-square">
             <DartboardSVG
               interactive={!disabled}
               onThrow={(sector, mult) => handleThrow(sector, mult)}
@@ -137,7 +137,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
           </div>
         </div>
       ) : (
-        <div className="bg-[#111622] border border-[#1C263A] rounded-2xl p-3 sm:p-4 flex flex-col gap-3 shadow-xl">
+        <div className="bg-[#111622] border border-[#1C263A] rounded-2xl p-2 flex flex-col gap-1.5">
           {/* Multiplier Selector (Single, Double, Triple) */}
           <div className="grid grid-cols-3 gap-2">
             <button
@@ -216,7 +216,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
                   type="button"
                   disabled={disabled}
                   onClick={() => handleKeypadNumber(num)}
-                  className={`min-h-[48px] relative flex flex-col items-center justify-center rounded-xl font-bold transition-all active:scale-95 ${
+                  className={`min-h-[42px] lg:min-h-[48px] relative flex flex-col items-center justify-center rounded-xl font-bold transition-all active:scale-95 ${
                     multiplier === 3
                       ? 'bg-[#182030] text-red-300 hover:bg-red-950/50 hover:border-red-500/60 border border-red-500/30'
                       : multiplier === 2

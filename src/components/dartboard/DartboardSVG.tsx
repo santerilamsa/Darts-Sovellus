@@ -1,5 +1,6 @@
-import React, { useMemo } from 'react';
+import React from 'react';
 import { Multiplier } from '../../types/darts';
+import { getHeatmapColor, getMaxSectorHits } from './heatmapColors';
 
 export const SECTOR_ORDER = [20, 1, 18, 4, 13, 6, 10, 15, 2, 17, 3, 19, 7, 16, 8, 11, 14, 9, 12, 5];
 
@@ -34,28 +35,9 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
   const rDoubleOuter = 180;
   const rBoardEdge = 220;
 
-  // Find max hits for heatmap normalization
-  const { maxHits, totalHits } = useMemo(() => {
-    if (!heatmapHits) return { maxHits: 1, totalHits: 0 };
-    let max = 0;
-    let sum = 0;
-    Object.values(heatmapHits).forEach((v) => {
-      if (v > max) max = v;
-      sum += v;
-    });
-    return { maxHits: max || 1, totalHits: sum };
-  }, [heatmapHits]);
-
-  const getHeatmapColor = (key: string, baseColor: string) => {
-    if (!heatmapHits || !heatmapHits[key]) return baseColor;
-    const hits = heatmapHits[key];
-    const ratio = Math.min(hits / maxHits, 1);
-
-    if (ratio < 0.2) return '#059669'; // light emerald
-    if (ratio < 0.5) return '#10b981'; // emerald
-    if (ratio < 0.75) return '#f59e0b'; // amber
-    return '#ef4444'; // intense red
-  };
+  const maxHits = heatmapHits ? getMaxSectorHits(heatmapHits) : 1;
+  const getSegmentColor = (key: string, baseColor: string) =>
+    heatmapHits ? getHeatmapColor(heatmapHits[key] ?? 0, maxHits) : baseColor;
 
   const getSectorCode = (sector: number, mult: Multiplier) => {
     if (sector === 25) return mult === 2 ? 'BULL' : '25';
@@ -163,13 +145,18 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
           const textR = 200;
           const textX = cx + textR * Math.cos(toRad(midAngle));
           const textY = cy + textR * Math.sin(toRad(midAngle)) + 5;
+          const hitLabels = [
+            { radius: 143, count: sHits },
+            { radius: 174, count: dHits },
+            { radius: 111, count: tHits }
+          ];
 
           return (
             <g key={sector}>
               {/* Outer Single Bed */}
               <path
                 d={dSingleOuter}
-                fill={getHeatmapColor(sKey, singleColor)}
+                fill={getSegmentColor(sKey, singleColor)}
                 stroke="#64748b"
                 strokeWidth="0.8"
                 className={`transition-colors duration-150 ${
@@ -183,7 +170,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
               {/* Double Ring */}
               <path
                 d={dDouble}
-                fill={getHeatmapColor(dKey, ringColor)}
+                fill={getSegmentColor(dKey, ringColor)}
                 stroke="#94a3b8"
                 strokeWidth="0.9"
                 className={`transition-colors duration-150 ${
@@ -197,7 +184,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
               {/* Triple Ring */}
               <path
                 d={dTriple}
-                fill={getHeatmapColor(tKey, ringColor)}
+                fill={getSegmentColor(tKey, ringColor)}
                 stroke="#94a3b8"
                 strokeWidth="0.9"
                 className={`transition-colors duration-150 ${
@@ -211,7 +198,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
               {/* Inner Single Bed */}
               <path
                 d={dSingleInner}
-                fill={getHeatmapColor(sKey, singleColor)}
+                fill={getSegmentColor(sKey, singleColor)}
                 stroke="#64748b"
                 strokeWidth="0.8"
                 className={`transition-colors duration-150 ${
@@ -221,6 +208,22 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
               >
                 <title>{`S${sector} (${sector} p)`}</title>
               </path>
+
+              {showHitLabels && hitLabels.filter(({ count }) => count > 0).map(({ radius, count }) => (
+                <text
+                  key={radius}
+                  x={cx + radius * Math.cos(toRad(midAngle))}
+                  y={cy + radius * Math.sin(toRad(midAngle))}
+                  textAnchor="middle"
+                  dominantBaseline="central"
+                  fill="#090b0f"
+                  fontSize={radius === 143 ? 14 : 10}
+                  fontWeight="900"
+                  className="pointer-events-none"
+                >
+                  {count}
+                </text>
+              ))}
 
               {/* Number Label on Outer Ring */}
               <text
@@ -244,7 +247,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
           cx={cx}
           cy={cy}
           r={rBullOuter}
-          fill={getHeatmapColor('25', '#16a34a')}
+          fill={getSegmentColor('25', '#16a34a')}
           stroke="#94a3b8"
           strokeWidth="1.2"
           className={`transition-colors duration-150 ${
@@ -260,7 +263,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
           cx={cx}
           cy={cy}
           r={rBullInner}
-          fill={getHeatmapColor('BULL', '#dc2626')}
+          fill={getSegmentColor('BULL', '#dc2626')}
           stroke="#e2e8f0"
           strokeWidth="1.4"
           className={`transition-colors duration-150 ${

@@ -110,11 +110,16 @@ export interface PlayerStats {
   playerName: string;
   matchesPlayed: number;
   matchesWon: number;
+  competitiveMatchesPlayed: number;
+  winPercentage: number;
   legsWon: number;
   totalDarts: number;
   totalScored: number;
   threeDartAvg: number;
   first9Avg: number;
+  firstDartAvg: number;
+  firstThreeDartsAvg: number;
+  checkoutVisits: number;
   highestTurn: number;
   count180: number;
   count140Plus: number;

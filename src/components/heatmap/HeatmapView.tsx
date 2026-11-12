@@ -2,7 +2,8 @@ import React, { useState, useMemo } from 'react';
 import { MatchState, Player } from '../../types/darts';
 import { formatDartThrow } from '../../engine/scoring';
 import { DartboardSVG } from '../dartboard/DartboardSVG';
-import { Target, Flame, BarChart } from 'lucide-react';
+import { getHeatmapColor, getMaxSectorHits, HEATMAP_COLORS } from '../dartboard/heatmapColors';
+import { Target, BarChart } from 'lucide-react';
 
 interface HeatmapViewProps {
   matches: MatchState[];
@@ -51,28 +52,23 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
 
     return { sectorHits: hits, totalThrows: total, topSectors: sorted };
   }, [matches, selectedPlayerId, timeFilter]);
+  const maxHits = getMaxSectorHits(sectorHits);
+  const scaleLabels = isFi
+    ? ['Ei osumia', 'Vähän', 'Kohtalaisesti', 'Paljon']
+    : ['No hits', 'Few', 'Moderate', 'Many'];
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 pb-16">
       {/* Header and Filters */}
       <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="text-xs font-black uppercase tracking-wider text-[#00C896]">
-              {isFi ? 'Visuaalinen analyysi' : 'Visual Analytics'}
-            </span>
-            <span className="text-xs px-2.5 py-0.5 rounded-full bg-red-950/40 text-red-400 border border-red-500/30 font-bold flex items-center gap-1">
-              <Flame className="w-3 h-3" />
-              {isFi ? 'Lämpökartta' : 'Heatmap'}
-            </span>
-          </div>
           <h1 className="text-2xl md:text-3xl font-black text-white">
             {isFi ? 'Heittojen lämpökartta' : 'Throw Heatmap'}
           </h1>
           <p className="text-xs text-zinc-400 mt-1">
             {isFi
-              ? 'Tarkkaile osumatiheyttäsi taululla. Värit osoittavat eniten osutut sektorit.'
-              : 'Observe your hit concentration on the board. Colors highlight frequent sectors.'}
+              ? 'Sektorin numero kertoo osumien määrän. Taulun reunalla näkyvät sektorin pisteet.'
+              : 'The number inside each segment shows its hit count. The outer ring shows sector values.'}
           </p>
         </div>
 
@@ -125,19 +121,17 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
         {/* SVG Board Container */}
         <div className="lg:col-span-7 bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl flex flex-col items-center justify-center">
           <div className="max-w-[420px] w-full aspect-square relative">
-            <DartboardSVG interactive={false} heatmapHits={sectorHits} size="100%" />
+            <DartboardSVG interactive={false} heatmapHits={sectorHits} showHitLabels size="100%" />
           </div>
 
           {/* Color Scale Legend */}
-          <div className="mt-6 flex items-center justify-center gap-3 text-xs text-zinc-400">
-            <span className="text-[11px] text-zinc-500 font-semibold">{isFi ? 'Vähän osumia' : 'Few hits'}</span>
-            <div className="flex items-center gap-1">
-              <span className="w-5 h-2.5 rounded bg-emerald-600 inline-block" />
-              <span className="w-5 h-2.5 rounded bg-[#00C896] inline-block" />
-              <span className="w-5 h-2.5 rounded bg-amber-400 inline-block" />
-              <span className="w-5 h-2.5 rounded bg-red-500 inline-block" />
-            </div>
-            <span className="text-[11px] text-zinc-500 font-semibold">{isFi ? 'Paljon osumia' : 'Hot spot'}</span>
+          <div className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-2 text-xs text-zinc-300">
+            {HEATMAP_COLORS.map((color, index) => (
+              <span key={color} className="inline-flex items-center gap-1.5">
+                <span aria-hidden="true" className="size-3 rounded-sm border border-white/25" style={{ backgroundColor: color }} />
+                {scaleLabels[index]}
+              </span>
+            ))}
           </div>
         </div>
 
@@ -163,17 +157,21 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
               </div>
             ) : (
               <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
-                {topSectors.slice(0, 10).map((sec, idx) => (
+                {topSectors.map((sec) => (
                   <div
                     key={sec.sector}
                     className="flex items-center justify-between p-2.5 rounded-xl bg-[#0D121B] border border-[#1A2335] hover:border-[#25324C] transition-colors"
                   >
                     <div className="flex items-center gap-2.5">
-                      <span className="w-5 text-center text-xs font-mono font-bold text-zinc-500">
-                        #{idx + 1}
-                      </span>
-                      <span className="px-2.5 py-1 rounded-lg font-mono font-black text-xs bg-[#182030] text-[#00C896] border border-[#00C896]/30">
-                        {sec.sector}
+                      {sec.sector !== 'Huti' && (
+                        <span
+                          aria-hidden="true"
+                          className="size-3 rounded-sm"
+                          style={{ backgroundColor: getHeatmapColor(sec.count, maxHits) }}
+                        />
+                      )}
+                      <span className="font-mono font-bold text-sm text-zinc-100">
+                        {sec.sector === 'Huti' && !isFi ? 'Miss' : sec.sector}
                       </span>
                     </div>
 
