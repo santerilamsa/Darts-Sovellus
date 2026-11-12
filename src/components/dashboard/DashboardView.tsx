@@ -55,7 +55,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               <span className="w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_10px_2px_var(--color-accent)]" />
               {new Date().toLocaleDateString(isFi ? 'fi-FI' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
             </div>
-            <h1 className="text-5xl sm:text-7xl font-display font-bold uppercase text-chalk leading-[0.9]">
+            <h1 className="text-3xl sm:text-5xl font-display font-bold uppercase text-chalk leading-[0.95]">
               {isFi ? 'Hei' : 'Hi'}, {profile.nickname || profile.firstName}
             </h1>
             <p className="text-sm text-stone-400">
