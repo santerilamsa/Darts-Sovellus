@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
-import { AppSettings, FinishRule, GameMode } from '../../types/darts';
+import { AppSettings, ChartLengths, FinishRule, GameMode, ThemeMode } from '../../types/darts';
+import { SETTINGS_LIMITS } from '../../engine/settings'; // [AI]
+import { NumberSettingRow } from './NumberSettingRow'; // [AI]
 import { sounds } from '../../engine/audio';
 import { Celebration180 } from '../game/Celebration180';
 import {
@@ -8,7 +10,10 @@ import {
   Globe,
   Trash2,
   Sparkles,
-  Zap
+  Zap,
+  Sun,
+  Moon,
+  BarChart2
 } from 'lucide-react';
 
 interface SettingsViewProps {
@@ -46,6 +51,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     onUpdateSettings({ ...settings, celebrationsEnabled: !current });
   };
 
+  // [AI] Teeman vaihto (tumma/vaalea).
+  const handleThemeChange = (theme: ThemeMode) => {
+    onUpdateSettings({ ...settings, theme });
+  };
+
+  // [AI] Yhden kehitysgraafin pituuden muutos.
+  const handleChartLengthChange = (key: keyof ChartLengths, value: number) => {
+    onUpdateSettings({ ...settings, chartLengths: { ...settings.chartLengths, [key]: value } });
+  };
+
+  // [AI] Graafien pituuskentät taulukkona: yksi rivi per graafi.
+  const chartFields: { key: keyof ChartLengths; fi: string; en: string }[] = [
+    { key: 'firstDart', fi: 'Ensimmäisen tikan graafi', en: 'First dart chart' },
+    { key: 'firstThreeDarts', fi: 'Kolmen ensimmäisen tikan graafi', en: 'First three darts chart' },
+    { key: 'legAverage', fi: 'Legin keskiarvon graafi', en: 'Leg average chart' },
+    { key: 'checkoutDarts', fi: 'Tikkoja katkaisuun -graafi', en: 'Darts to checkout chart' },
+    { key: 'checkoutRate', fi: 'Katkaisuprosentin graafi', en: 'Checkout rate chart' }
+  ];
+
   const handleTestSound = () => {
     sounds.play180Call();
   };
@@ -77,8 +101,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         </h1>
         <p className="text-xs text-zinc-400 mt-1">
           {isFi
-            ? 'Mukauta kieli, äänitehosteet, animaatiot ja otteluiden oletussäännöt.'
-            : 'Customize language, audio cues, celebration animations, and default match rules.'}
+            ? 'Mukauta kieli, teema, äänet, graafit, tulostaulu ja otteluiden oletussäännöt.'
+            : 'Customize language, theme, audio, charts, leaderboard and default match rules.'}
         </p>
       </div>
 
@@ -122,6 +146,43 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             >
               English (EN)
             </button>
+          </div>
+        </div>
+
+        {/* [AI] Theme selector */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-6 border-b border-[#1C263A]">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#182030] text-zinc-300 flex items-center justify-center">
+              {settings.theme === 'light' ? (
+                <Sun className="w-5 h-5 text-[#00C896]" />
+              ) : (
+                <Moon className="w-5 h-5 text-[#00C896]" />
+              )}
+            </div>
+            <div>
+              <div className="text-sm font-bold text-white">{isFi ? 'Teema' : 'Theme'}</div>
+              <div className="text-xs text-zinc-400">
+                {isFi ? 'Tumma tai vaalea ulkoasu' : 'Dark or light appearance'}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {(['dark', 'light'] as ThemeMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => handleThemeChange(mode)}
+                aria-pressed={settings.theme === mode}
+                className={`px-4 py-2.5 rounded-xl text-xs font-black transition-all min-h-[44px] ${
+                  settings.theme === mode
+                    ? 'bg-[#00C896] text-[#090B0F] shadow-md ring-2 ring-[#00C896]'
+                    : 'bg-[#182030] text-zinc-400 hover:text-white'
+                }`}
+              >
+                {mode === 'dark' ? (isFi ? 'Tumma' : 'Dark') : isFi ? 'Vaalea' : 'Light'}
+              </button>
+            ))}
           </div>
         </div>
 
@@ -204,6 +265,50 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 ? (isFi ? 'Päällä' : 'Enabled')
                 : (isFi ? 'Pois' : 'Disabled')}
             </button>
+          </div>
+        </div>
+
+        {/* [AI] Game view, leaderboard and chart settings */}
+        <div className="pb-6 border-b border-[#1C263A]">
+          <div className="text-sm font-bold text-white flex items-center gap-2 mb-1">
+            <BarChart2 className="w-4 h-4 text-[#00C896]" />
+            {isFi ? 'Pelinäkymä, tulostaulu ja graafit' : 'Game View, Leaderboard & Charts'}
+          </div>
+          <div className="divide-y divide-[#1C263A]">
+            <NumberSettingRow
+              id="setting-checkout-alternatives"
+              label={isFi ? 'Vaihtoehtoiset checkout-reitit' : 'Alternative checkout routes'}
+              help={
+                isFi
+                  ? 'Montako reittiä näytetään optimaalisen reitin lisäksi'
+                  : 'How many routes are shown in addition to the optimal one'
+              }
+              value={settings.checkoutAlternatives}
+              min={SETTINGS_LIMITS.checkoutAlternatives.min}
+              max={SETTINGS_LIMITS.checkoutAlternatives.max}
+              onCommit={(value) => onUpdateSettings({ ...settings, checkoutAlternatives: value })}
+            />
+            <NumberSettingRow
+              id="setting-leaderboard-size"
+              label={isFi ? 'Tulostaulun koko' : 'Leaderboard size'}
+              help={isFi ? 'Montako pelaajaa tulostaulussa listataan' : 'How many players the leaderboard lists'}
+              value={settings.leaderboardSize}
+              min={SETTINGS_LIMITS.leaderboardSize.min}
+              max={SETTINGS_LIMITS.leaderboardSize.max}
+              onCommit={(value) => onUpdateSettings({ ...settings, leaderboardSize: value })}
+            />
+            {chartFields.map(({ key, fi, en }) => (
+              <NumberSettingRow
+                key={key}
+                id={`setting-chart-${key}`}
+                label={isFi ? fi : en}
+                help={isFi ? 'Montako viimeisintä tulosta graafissa näytetään' : 'How many latest results the chart shows'}
+                value={settings.chartLengths[key]}
+                min={SETTINGS_LIMITS.chartLength.min}
+                max={SETTINGS_LIMITS.chartLength.max}
+                onCommit={(value) => handleChartLengthChange(key, value)}
+              />
+            ))}
           </div>
         </div>
 

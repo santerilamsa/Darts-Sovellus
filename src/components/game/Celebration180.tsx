@@ -76,6 +76,7 @@ export const Celebration180: React.FC<Celebration180Props> = ({
       }`}
       role="dialog"
       aria-label="180 Celebration"
+      data-keep-dark // [AI] pysyy tummana myös vaaleassa teemassa (ks. index.css)
     >
       <div
         onClick={(e) => e.stopPropagation()}

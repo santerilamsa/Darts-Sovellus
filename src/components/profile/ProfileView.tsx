@@ -11,6 +11,8 @@ interface ProfileViewProps {
   onLogin?: () => void;
   onLogout?: () => void;
   language?: 'fi' | 'en';
+  // [AI] Pääkäyttäjä-merkki näytetään vain oikeille ylläpitäjille.
+  isAdmin?: boolean;
 }
 
 const COLOR_OPTIONS = ['#00C896', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4'];
@@ -22,7 +24,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   currentUser,
   onLogin,
   onLogout,
-  language = 'fi'
+  language = 'fi',
+  isAdmin = false // [AI]
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname || profile.firstName);
@@ -77,10 +80,12 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
               <span className={`text-xs px-2.5 py-0.5 rounded-full border font-bold ${skill.color}`}>
                 {isFi ? skill.titleFi : skill.titleEn}
               </span>
-              <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#182030] text-zinc-300 font-bold flex items-center gap-1 border border-[#222E44]">
-                <Shield className="w-3 h-3 text-[#00C896]" />
-                {isFi ? 'Pääkäyttäjä' : 'Main Admin'}
-              </span>
+              {isAdmin && ( // [AI] aiemmin merkki näkyi kaikille käyttäjille
+                <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-[#182030] text-zinc-300 font-bold flex items-center gap-1 border border-[#222E44]">
+                  <Shield className="w-3 h-3 text-[#00C896]" />
+                  {isFi ? 'Pääkäyttäjä' : 'Main Admin'}
+                </span>
+              )}
             </div>
 
             <p className="text-sm text-zinc-400">

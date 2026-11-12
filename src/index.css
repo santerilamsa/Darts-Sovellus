@@ -59,3 +59,99 @@
 .animate-celebration-180 {
   animation: celebrationZoom 2.6s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
+
+/* -------------------------------------------------------------------------
+ * [AI] Vaalea teema
+ * App.tsx lisää <html>-elementtiin luokan "theme-light", kun käyttäjä valitsee vaalean tilan.
+ * Sovelluksen värit ovat suoraan komponenttien Tailwind-luokissa (esim. bg-[#111622]),
+ * joten vaalea tila vaihtaa yleisimmät tummat värit vaaleiksi tässä yhdessä paikassa.
+ * Nämä säännöt ovat Tailwindin @layer-kerrosten ulkopuolella, joten ne voittavat apuluokat.
+ * Elementit, joilla tai joiden yläelementillä on attribuutti data-keep-dark, pysyvät tummina
+ * (esim. 180-juhlinta tummalla taustalla).
+ * ------------------------------------------------------------------------- */
+html.theme-light,
+html.theme-light body {
+  background-color: #F2F5F9;
+  color: #0F172A;
+  color-scheme: light;
+}
+
+html.theme-light .bg-\[\#090B0F\]:not([data-keep-dark] *),
+html.theme-light .bg-\[\#0B0F17\]:not([data-keep-dark] *),
+html.theme-light .bg-\[\#0D121B\]:not([data-keep-dark] *) {
+  background-color: #F2F5F9;
+}
+
+html.theme-light .bg-\[\#111622\]:not([data-keep-dark] *),
+html.theme-light .bg-\[\#141B28\]:not([data-keep-dark] *),
+html.theme-light .bg-\[\#141B2A\]:not([data-keep-dark] *) {
+  background-color: #FFFFFF;
+}
+
+html.theme-light .bg-\[\#182030\]:not([data-keep-dark] *) {
+  background-color: #EEF2F7;
+}
+
+html.theme-light .bg-\[\#202B40\]:not([data-keep-dark] *),
+html.theme-light .hover\:bg-\[\#202B40\]:hover:not([data-keep-dark] *) {
+  background-color: #E2E8F0;
+}
+
+html.theme-light .border-\[\#1C263A\]:not([data-keep-dark] *),
+html.theme-light .border-\[\#222E44\]:not([data-keep-dark] *),
+html.theme-light .border-\[\#1A2335\]:not([data-keep-dark] *),
+html.theme-light .border-\[\#192233\]:not([data-keep-dark] *),
+html.theme-light .border-\[\#182030\]:not([data-keep-dark] *),
+html.theme-light .border-\[\#25324C\]:not([data-keep-dark] *),
+html.theme-light .border-\[\#20293D\]:not([data-keep-dark] *) {
+  border-color: #D9E0EA;
+}
+
+html.theme-light .divide-\[\#1C263A\]:not([data-keep-dark] *) > :not(:last-child) {
+  border-color: #D9E0EA;
+}
+
+html.theme-light .ring-\[\#1C263A\]:not([data-keep-dark] *) {
+  --tw-ring-color: #D9E0EA;
+}
+
+html.theme-light .from-\[\#121824\]:not([data-keep-dark] *) {
+  --tw-gradient-from: #FFFFFF;
+}
+
+html.theme-light .via-\[\#0E141F\]:not([data-keep-dark] *),
+html.theme-light .via-\[\#131A28\]:not([data-keep-dark] *) {
+  --tw-gradient-via: #F7F9FC;
+}
+
+html.theme-light .to-\[\#0A0E17\]:not([data-keep-dark] *),
+html.theme-light .to-\[\#111622\]:not([data-keep-dark] *) {
+  --tw-gradient-to: #EEF2F7;
+}
+
+/* Värillisten painikkeiden (esim. punainen poisto) valkoinen teksti säilyy. */
+html.theme-light .text-white:not([data-keep-dark] *):not([class*="bg-red-"]) {
+  color: #0F172A;
+}
+
+html.theme-light .text-zinc-100:not([data-keep-dark] *),
+html.theme-light .text-zinc-200:not([data-keep-dark] *) {
+  color: #1E293B;
+}
+
+html.theme-light .text-zinc-300:not([data-keep-dark] *) {
+  color: #334155;
+}
+
+html.theme-light .text-zinc-400:not([data-keep-dark] *) {
+  color: #475569;
+}
+
+html.theme-light .text-zinc-500:not([data-keep-dark] *) {
+  color: #64748B;
+}
+
+html.theme-light .text-\[\#00C896\]:not([data-keep-dark] *),
+html.theme-light .text-\[\#00DFAB\]:not([data-keep-dark] *) {
+  color: #007A5C;
+}

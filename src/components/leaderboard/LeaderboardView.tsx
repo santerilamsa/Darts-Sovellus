@@ -7,6 +7,8 @@ interface LeaderboardViewProps {
   matches: MatchState[];
   players: Player[];
   language?: 'fi' | 'en';
+  // [AI] Käyttäjän asettama tulostaulun koko (montako pelaajaa näytetään).
+  leaderboardSize?: number;
 }
 
 type TabType = 'average' | 'wins' | 'checkout' | 'max180';
@@ -14,7 +16,8 @@ type TabType = 'average' | 'wins' | 'checkout' | 'max180';
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   matches,
   players,
-  language = 'fi'
+  language = 'fi',
+  leaderboardSize = 10 // [AI]
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('average');
   const isFi = language === 'fi';
@@ -105,7 +108,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       {/* Leaderboard Table / Cards */}
       <div className="bg-[#111622] border border-[#1C263A] rounded-3xl p-6 shadow-xl">
         <div className="space-y-3">
-          {sortedStats.map((item, idx) => {
+          {sortedStats.slice(0, leaderboardSize).map((item, idx) => { // [AI] rajattu admin-asetuksella
             const skill = getSkillLevel(item.threeDartAvg);
             const isFirst = idx === 0;
             const isSecond = idx === 1;
