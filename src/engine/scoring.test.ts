@@ -3,6 +3,8 @@ import {
   evaluateThrow,
   initializeMatch,
   processThrow,
+  computePlayerStats,
+  aggregatePlayerStats,
   formatDartThrow
 } from './scoring';
 import { getCheckoutRoute, CHECKOUT_MAP } from './checkouts';
@@ -98,6 +100,39 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
 
   const checkoutBogey = getCheckoutRoute(169, 3, 'double_out');
   assert('Bogey number 169 indicates no direct checkout', checkoutBogey !== null && checkoutBogey.note !== undefined);
+
+  const solo = initializeMatch([testPlayers[0]], 301, 'straight_out', 1, 2, 'solo');
+  const at180 = [t20, t20, createDartThrow(1, 1)].reduce(
+    (state, dart) => processThrow(state, dart).nextState,
+    solo
+  );
+  const opening = computePlayerStats(at180, 'p1');
+  assert('Opening first dart is measured in points per dart', opening.firstDartAvg === 60);
+  assert('Opening three darts are averaged per dart', opening.firstThreeDartsAvg === 40.33);
+  const atCheckout = [miss, miss, miss, t20, t20, t20].reduce(
+    (state, dart) => processThrow(state, dart).nextState,
+    at180
+  );
+  const nextLeg = processThrow(atCheckout, s20).nextState;
+  const resumed = computePlayerStats(JSON.parse(JSON.stringify(nextLeg)), 'p1');
+  assert('Checkout visits include a missed visit and successful visit starting at 180', resumed.checkoutVisits === 2);
+  assert('Opening stats reset for the next leg including a live dart', resumed.firstDartAvg === 40 && resumed.firstThreeDartsAvg === 35.25);
+
+  const shortGame = initializeMatch([testPlayers[0]], 101, 'straight_out', 1, 1, 'solo');
+  const soloWin = [t20, d20, createDartThrow(1, 1)].reduce(
+    (state, dart) => processThrow(state, dart).nextState,
+    shortGame
+  );
+  const shortStats = computePlayerStats(soloWin, 'p1');
+  assert('Opening averages exclude darts thrown with 180 or fewer remaining', shortStats.firstDartAvg === 0 && shortStats.firstThreeDartsAvg === 0);
+  assert('Solo games count checkout visits but not wins', shortStats.checkoutVisits === 1 && shortStats.matchesWon === 0);
+
+  const versus = initializeMatch(testPlayers, 101, 'straight_out', 1, 1);
+  const won = { ...versus, isFinished: true, winnerPlayerId: 'p1' };
+  const lost = { ...versus, isFinished: true, winnerPlayerId: 'p2' };
+  const history = aggregatePlayerStats([won, lost, versus, soloWin], 'p1', 'Player 1');
+  assert('Win rate uses only finished multiplayer matches', history.matchesWon === 1 && history.competitiveMatchesPlayed === 2 && history.winPercentage === 50);
+  assert('A completed multiplayer win has a 100 percent match win rate', computePlayerStats(won, 'p1').winPercentage === 100);
 
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };

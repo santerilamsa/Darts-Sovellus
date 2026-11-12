@@ -155,6 +155,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     setHistoryStack((prev) => prev.slice(0, prev.length - 1));
     onUpdateMatch(previousState);
     setLastBustMessage(null);
+    setLegNotification(null);
   };
 
   const toggleSound = () => {
@@ -163,7 +164,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto flex flex-col gap-4 pb-14 overflow-x-hidden">
+    <div className="w-full max-w-6xl mx-auto grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-4">
       {/* 180 Celebration Modal Overlay */}
       {show180Celebration && (
         <Celebration180
@@ -174,7 +175,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       )}
 
       {/* Top Header Bar */}
-      <div className="flex items-center justify-between bg-[#111622] border border-[#1C263A] rounded-2xl px-4 py-3 shadow-lg">
+      <div className="flex items-center justify-between bg-[#111622] border border-[#1C263A] rounded-2xl px-3 py-1 lg:col-span-2">
         <div className="flex items-center gap-3">
           <button
             type="button"
@@ -215,216 +216,217 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           >
             {soundEnabled ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
           </button>
+        </div>
+      </div>
+
+      <div className="min-w-0 flex flex-col gap-2">
+        {/* Notifications banner */}
+        {lastBustMessage && (
+          <div className="bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-sm font-bold animate-pulse shadow-lg">
+            <AlertTriangle className="w-4 h-4 text-red-400" />
+            {lastBustMessage}
+          </div>
+        )}
+
+        {legNotification && (
+          <div className="bg-[#00C896]/20 border border-[#00C896]/60 text-[#00C896] px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-base font-black shadow-lg">
+            <Sparkles className="w-5 h-5 text-[#00C896]" />
+            {legNotification}
+          </div>
+        )}
+
+        {/* Main Active Player Score Card - Modern Sports Scoreboard Look */}
+        <div className="relative overflow-hidden rounded-2xl bg-[#111622] border border-[#00C896]/50 p-2.5 lg:p-5">
+          {/* Ambient Top Glow */}
+          <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-16 bg-[#00C896]/20 blur-3xl pointer-events-none" />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex items-center gap-2.5">
+              <div
+                className="w-4 h-4 rounded-full ring-2 ring-[#00C896]/60"
+                style={{ backgroundColor: activePlayer.avatarColor || '#00C896' }}
+              />
+              <span className="text-base sm:text-lg font-black tracking-wide text-white">
+                {activePlayer.name}
+              </span>
+              <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-[#00C896]/20 text-[#00C896] font-bold tracking-wider uppercase border border-[#00C896]/30">
+                {isFi ? 'Vuorossa' : 'Throwing'}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-3 text-xs sm:text-sm">
+              <span className="text-zinc-400">
+                {isFi ? 'Erät:' : 'Sets:'}{' '}
+                <strong className="text-[#00C896] font-black font-mono">
+                  {match.setsWon[activePlayer.id] || 0}
+                </strong>
+              </span>
+              <span className="text-zinc-400">
+                {isFi ? 'Legit:' : 'Legs:'}{' '}
+                <strong className="text-[#00C896] font-black font-mono">
+                  {match.legsWon[activePlayer.id] || 0}
+                </strong>
+              </span>
+              <span className="text-zinc-400">
+                {isFi ? 'Ka:' : 'Avg:'}{' '}
+                <strong className="text-white font-mono font-black">
+                  {activeStats.threeDartAvg}
+                </strong>
+              </span>
+            </div>
+          </div>
+
+          {/* Big Score Display */}
+          <div className="text-center">
+            <div className="text-5xl lg:text-8xl font-black font-mono tracking-tight text-white leading-none select-none">
+              {currentScore}
+            </div>
+          </div>
+
+          {/* Turn Darts Tracker */}
+          <div className="mt-2 pt-2 border-t border-[#1C263A] flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <span className="text-xs font-black text-zinc-400 uppercase tracking-wider">
+                {isFi ? 'Tikat:' : 'Darts:'}
+              </span>
+              <div className="flex items-center gap-2">
+                {[0, 1, 2].map((slotIdx) => {
+                  const dart = match.currentTurnDarts[slotIdx];
+                  return (
+                    <div
+                      key={slotIdx}
+                      className={`min-w-[48px] h-10 px-2.5 rounded-xl flex items-center justify-center text-xs font-black font-mono transition-all ${
+                        dart
+                          ? 'bg-[#182030] text-[#00C896] border border-[#00C896]/40 shadow-sm'
+                          : slotIdx === match.currentTurnDarts.length
+                          ? 'bg-[#111622] border-2 border-[#00C896]/60 text-zinc-400 animate-pulse'
+                          : 'bg-[#111622]/60 border border-[#1A2234] text-zinc-600'
+                      }`}
+                    >
+                      {dart ? formatDartThrow(dart) : '-'}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="text-right">
+              <span className="text-xs text-zinc-400 block font-bold">
+                {isFi ? 'Vuoron summa' : 'Turn total'}
+              </span>
+              <span className="text-xl font-black font-mono text-[#00C896]">
+                +{turnTotal}
+              </span>
+            </div>
+          </div>
+
+          {/* Checkout Suggestion Box - Highly Visible & Clear */}
+          {checkoutSuggestion && (
+            <div className="mt-2 p-2 rounded-xl bg-[#00C896]/10 border border-[#00C896]/40 flex flex-wrap items-center gap-2">
+              <div className="flex items-center gap-2">
+                <div className="w-6 h-6 rounded-lg bg-[#00C896]/20 flex items-center justify-center">
+                  <Zap className="w-3.5 h-3.5 text-[#00C896] fill-[#00C896]" />
+                </div>
+                <span className="text-xs font-black uppercase tracking-wider text-[#00C896]">
+                  {isFi ? 'Lopetussuositus:' : 'Checkout:'}
+                </span>
+                <div className="flex items-center gap-1.5 ml-1">
+                  {checkoutSuggestion.darts.map((dartCode, idx) => (
+                    <span
+                      key={idx}
+                      className="px-2.5 py-1 rounded-lg bg-[#00C896] text-[#090B0F] font-mono font-black text-xs shadow-sm"
+                    >
+                      {dartCode}
+                    </span>
+                  ))}
+                </div>
+              </div>
+
+              {checkoutSuggestion.alternate && (
+                <span className="text-[11px] text-zinc-300 font-mono">
+                  {isFi ? 'Vaihtoehto:' : 'Alt:'} {checkoutSuggestion.alternate.join(' - ')}
+                </span>
+              )}
+              {checkoutSuggestion.note && (
+                <span className="text-[11px] text-amber-400 font-bold">
+                  {checkoutSuggestion.note}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {!isOnlineGame && (
           <button
             type="button"
             disabled={historyStack.length === 0}
             onClick={handleUndo}
-            className={`flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-black transition-all min-h-[44px] ${
-              historyStack.length > 0
-                ? 'bg-[#182030] hover:bg-[#202B40] text-amber-300 border border-amber-500/40 shadow active:scale-95'
-                : 'bg-[#111622] text-zinc-500 border border-[#1A2234] cursor-not-allowed'
-            }`}
+            className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-xl bg-amber-300 px-4 text-sm font-bold text-zinc-950 hover:bg-amber-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 disabled:cursor-not-allowed disabled:bg-[#182030] disabled:text-zinc-400"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
-            <span>{isFi ? 'Kumoa' : 'Undo'}</span>
+            <RotateCcw aria-hidden="true" className="size-4" />
+            {isFi ? 'Kumoa viimeisin tikka' : 'Undo last dart'}
           </button>
-        </div>
-      </div>
+        )}
 
-      {/* Notifications banner */}
-      {lastBustMessage && (
-        <div className="bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-sm font-bold animate-pulse shadow-lg">
-          <AlertTriangle className="w-4 h-4 text-red-400" />
-          {lastBustMessage}
-        </div>
-      )}
-
-      {legNotification && (
-        <div className="bg-[#00C896]/20 border border-[#00C896]/60 text-[#00C896] px-4 py-3 rounded-2xl flex items-center justify-center gap-2 text-base font-black shadow-lg">
-          <Sparkles className="w-5 h-5 text-[#00C896]" />
-          {legNotification}
-        </div>
-      )}
-
-      {/* Main Active Player Score Card - Modern Sports Scoreboard Look */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-b from-[#141B29] via-[#101622] to-[#0A0E17] border-2 border-[#00C896]/50 p-5 sm:p-7 shadow-2xl">
-        {/* Ambient Top Glow */}
-        <div className="absolute top-0 left-1/2 -translate-x-1/2 w-64 h-16 bg-[#00C896]/20 blur-3xl pointer-events-none" />
-
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2.5">
-            <div
-              className="w-4 h-4 rounded-full ring-2 ring-[#00C896]/60"
-              style={{ backgroundColor: activePlayer.avatarColor || '#00C896' }}
-            />
-            <span className="text-base sm:text-lg font-black tracking-wide text-white">
-              {activePlayer.name}
-            </span>
-            <span className="text-[11px] px-2.5 py-0.5 rounded-md bg-[#00C896]/20 text-[#00C896] font-bold tracking-wider uppercase border border-[#00C896]/30">
-              {isFi ? 'Vuorossa' : 'Throwing'}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-3 text-xs sm:text-sm">
-            <span className="text-zinc-400">
-              {isFi ? 'Erät:' : 'Sets:'}{' '}
-              <strong className="text-[#00C896] font-black font-mono">
-                {match.setsWon[activePlayer.id] || 0}
-              </strong>
-            </span>
-            <span className="text-zinc-400">
-              {isFi ? 'Legit:' : 'Legs:'}{' '}
-              <strong className="text-[#00C896] font-black font-mono">
-                {match.legsWon[activePlayer.id] || 0}
-              </strong>
-            </span>
-            <span className="text-zinc-400">
-              {isFi ? 'Ka:' : 'Avg:'}{' '}
-              <strong className="text-white font-mono font-black">
-                {activeStats.threeDartAvg}
-              </strong>
-            </span>
-          </div>
-        </div>
-
-        {/* Big Score Display */}
-        <div className="text-center my-3 sm:my-5">
-          <div className="text-7xl sm:text-8xl md:text-9xl font-black font-mono tracking-tight text-white drop-shadow-[0_4px_12px_rgba(0,0,0,0.6)] leading-none select-none">
-            {currentScore}
-          </div>
-        </div>
-
-        {/* Turn Darts Tracker */}
-        <div className="mt-4 pt-4 border-t border-[#1C263A] flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5">
-            <span className="text-xs font-black text-zinc-400 uppercase tracking-wider">
-              {isFi ? 'Tikat:' : 'Darts:'}
-            </span>
-            <div className="flex items-center gap-2">
-              {[0, 1, 2].map((slotIdx) => {
-                const dart = match.currentTurnDarts[slotIdx];
-                return (
-                  <div
-                    key={slotIdx}
-                    className={`min-w-[48px] h-10 px-2.5 rounded-xl flex items-center justify-center text-xs font-black font-mono transition-all ${
-                      dart
-                        ? 'bg-[#182030] text-[#00C896] border border-[#00C896]/40 shadow-sm'
-                        : slotIdx === match.currentTurnDarts.length
-                        ? 'bg-[#111622] border-2 border-[#00C896]/60 text-zinc-400 animate-pulse'
-                        : 'bg-[#111622]/60 border border-[#1A2234] text-zinc-600'
-                    }`}
-                  >
-                    {dart ? formatDartThrow(dart) : '-'}
+        {/* Opponent / Other Players Strip */}
+        {match.players.length > 1 && (
+          <div className="grid auto-cols-[minmax(7rem,1fr)] grid-flow-col gap-2 overflow-x-auto lg:grid-flow-row lg:grid-cols-2">
+            {match.players.map((p, idx) => {
+              const isActive = idx === match.activePlayerIndex;
+              const pStats = computePlayerStats(match, p.id);
+              return (
+                <div
+                  key={p.id}
+                  className={`p-3 rounded-2xl border transition-all ${
+                    isActive
+                      ? 'bg-[#182030] border-[#00C896] shadow-md ring-1 ring-[#00C896]/40'
+                      : 'bg-[#111622] border-[#1C263A] opacity-80'
+                  }`}
+                >
+                  <div className="flex items-center gap-2 mb-1">
+                    <div
+                      className="w-2.5 h-2.5 rounded-full"
+                      style={{ backgroundColor: p.avatarColor || '#3b82f6' }}
+                    />
+                    <span className="text-xs font-black truncate text-zinc-200">
+                      {p.name}
+                    </span>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="text-right">
-            <span className="text-xs text-zinc-400 block font-bold">
-              {isFi ? 'Vuoron summa' : 'Turn total'}
-            </span>
-            <span className="text-xl font-black font-mono text-[#00C896]">
-              +{turnTotal}
-            </span>
-          </div>
-        </div>
-
-        {/* Checkout Suggestion Box - Highly Visible & Clear */}
-        {checkoutSuggestion && (
-          <div className="mt-4 p-3.5 rounded-2xl bg-[#00C896]/10 border border-[#00C896]/40 flex flex-wrap items-center justify-between gap-2.5 shadow-sm">
-            <div className="flex items-center gap-2">
-              <div className="w-6 h-6 rounded-lg bg-[#00C896]/20 flex items-center justify-center">
-                <Zap className="w-3.5 h-3.5 text-[#00C896] fill-[#00C896]" />
-              </div>
-              <span className="text-xs font-black uppercase tracking-wider text-[#00C896]">
-                {isFi ? 'Lopetussuositus:' : 'Checkout:'}
-              </span>
-              <div className="flex items-center gap-1.5 ml-1">
-                {checkoutSuggestion.darts.map((dartCode, idx) => (
-                  <span
-                    key={idx}
-                    className="px-2.5 py-1 rounded-lg bg-[#00C896] text-[#090B0F] font-mono font-black text-xs shadow-sm"
-                  >
-                    {dartCode}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            {checkoutSuggestion.alternate && (
-              <span className="text-[11px] text-zinc-300 font-mono">
-                {isFi ? 'Vaihtoehto:' : 'Alt:'} {checkoutSuggestion.alternate.join(' - ')}
-              </span>
-            )}
-            {checkoutSuggestion.note && (
-              <span className="text-[11px] text-amber-400 font-bold">
-                {checkoutSuggestion.note}
-              </span>
-            )}
+                  <div className="flex items-baseline justify-between">
+                    <span className="text-xl font-black font-mono text-white">
+                      {match.playerScores[p.id]}
+                    </span>
+                    <span className="text-[11px] text-zinc-400 font-mono">
+                      Ka {pStats.threeDartAvg}
+                    </span>
+                  </div>
+                  <div className="text-[10px] text-zinc-400 mt-1">
+                    {match.legsWon[p.id] || 0} L | {match.setsWon[p.id] || 0} E
+                  </div>
+                </div>
+              );
+            })}
           </div>
         )}
+
+        {/* Turn Status Notice for Online Matches */}
+        {isOnlineGame && (
+          <div
+            className={`p-3.5 rounded-2xl text-xs font-black text-center border ${
+              isMyTurn
+                ? 'bg-[#00C896]/20 text-[#00C896] border-[#00C896]/40 animate-pulse'
+                : 'bg-[#111622] text-zinc-400 border-[#1C263A]'
+            }`}
+          >
+            {isMyTurn
+              ? (isFi ? '🎯 Sinun vuorosi heittää!' : '🎯 It is your turn to throw!')
+              : (isFi
+                  ? `⏳ Odotetaan pelaajan ${activePlayer.name} heittoa...`
+                  : `⏳ Waiting for ${activePlayer.name} to throw...`)}
+          </div>
+        )}
+
       </div>
-
-      {/* Opponent / Other Players Strip */}
-      {match.players.length > 1 && (
-        <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2.5">
-          {match.players.map((p, idx) => {
-            const isActive = idx === match.activePlayerIndex;
-            const pStats = computePlayerStats(match, p.id);
-            return (
-              <div
-                key={p.id}
-                className={`p-3 rounded-2xl border transition-all ${
-                  isActive
-                    ? 'bg-[#182030] border-[#00C896] shadow-md ring-1 ring-[#00C896]/40'
-                    : 'bg-[#111622] border-[#1C263A] opacity-80'
-                }`}
-              >
-                <div className="flex items-center gap-2 mb-1">
-                  <div
-                    className="w-2.5 h-2.5 rounded-full"
-                    style={{ backgroundColor: p.avatarColor || '#3b82f6' }}
-                  />
-                  <span className="text-xs font-black truncate text-zinc-200">
-                    {p.name}
-                  </span>
-                </div>
-                <div className="flex items-baseline justify-between">
-                  <span className="text-xl font-black font-mono text-white">
-                    {match.playerScores[p.id]}
-                  </span>
-                  <span className="text-[11px] text-zinc-400 font-mono">
-                    Ka {pStats.threeDartAvg}
-                  </span>
-                </div>
-                <div className="text-[10px] text-zinc-400 mt-1">
-                  {match.legsWon[p.id] || 0} L | {match.setsWon[p.id] || 0} E
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Turn Status Notice for Online Matches */}
-      {isOnlineGame && (
-        <div
-          className={`p-3.5 rounded-2xl text-xs font-black text-center border ${
-            isMyTurn
-              ? 'bg-[#00C896]/20 text-[#00C896] border-[#00C896]/40 animate-pulse'
-              : 'bg-[#111622] text-zinc-400 border-[#1C263A]'
-          }`}
-        >
-          {isMyTurn
-            ? (isFi ? '🎯 Sinun vuorosi heittää!' : '🎯 It is your turn to throw!')
-            : (isFi
-                ? `⏳ Odotetaan pelaajan ${activePlayer.name} heittoa...`
-                : `⏳ Waiting for ${activePlayer.name} to throw...`)}
-        </div>
-      )}
-
       {/* Interactive Scoring Input Area */}
       <ScoringKeypad
         onThrow={handleThrow}
