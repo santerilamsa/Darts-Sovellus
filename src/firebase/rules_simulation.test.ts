@@ -6,7 +6,7 @@
 export interface SecurityTestCase {
   id: string;
   description: string;
-  category: 'Join Gate' | 'Turn Enforcement' | 'PII Protection' | 'Terminal Locking' | 'Privilege Escalation';
+  category: 'Join Gate' | 'Turn Enforcement' | 'PII Protection' | 'Terminal Locking' | 'Privilege Escalation' | 'User Settings'; // [AI] lisätty 'User Settings'
   expectedOutcome: 'ALLOW' | 'DENY';
   actualOutcome: 'ALLOW' | 'DENY';
   passed: boolean;
@@ -395,6 +395,57 @@ export function runSecurityRulesSimulationTests(): {
     'Privilege Escalation',
     simulateAdminWrite(true),
     true
+  );
+
+  // ---------------------------------------------------------------------------
+  // [AI] 6. Käyttäjäkohtaiset asetukset (users/{uid}.settings)
+  // ---------------------------------------------------------------------------
+  // Jäljittelee users/{userId}-lohkon update-sääntöä:
+  // allow update: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
+  const simulateUserSettingsWrite = (
+    targetUserId: string,
+    authUid: string | null,
+    incomingDoc: Record<string, unknown>
+  ): boolean => {
+    if (!authUid || authUid !== targetUserId) return false;
+    if (incomingDoc.id !== targetUserId) return false;
+    return !Object.keys(incomingDoc).some((k) => k === 'role' || k === 'isAdmin');
+  };
+
+  const settingsDoc = (uid: string) => ({ id: uid, settings: { theme: 'light', leaderboardSize: 20 } });
+
+  record(
+    'USET-01',
+    'User is allowed to save own settings',
+    'User Settings',
+    simulateUserSettingsWrite('user_1', 'user_1', settingsDoc('user_1')),
+    true
+  );
+
+  record(
+    'USET-02',
+    "User is DENIED saving settings into another user's document",
+    'User Settings',
+    simulateUserSettingsWrite('user_2', 'user_1', settingsDoc('user_2')),
+    false,
+    'Kukaan ei voi muuttaa toisen käyttäjän asetuksia'
+  );
+
+  record(
+    'USET-03',
+    'Unauthenticated guest is DENIED saving settings to Firestore',
+    'User Settings',
+    simulateUserSettingsWrite('user_1', null, settingsDoc('user_1')),
+    false,
+    'Vieraan asetukset tallentuvat vain selaimeen'
+  );
+
+  record(
+    'USET-04',
+    'User is DENIED escalating privileges via settings save (isAdmin field)',
+    'User Settings',
+    simulateUserSettingsWrite('user_1', 'user_1', { ...settingsDoc('user_1'), isAdmin: true }),
+    false
   );
 
   const passedTests = tests.filter((t) => t.passed).length;

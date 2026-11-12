@@ -31,6 +31,8 @@ interface ActiveGameViewProps {
   onOnlineThrow?: (dart: DartThrow) => Promise<void>;
   language?: 'fi' | 'en';
   celebrationsEnabled?: boolean;
+  // [AI] Montako vaihtoehtoista reittiä näytetään optimaalisen lisäksi (0 = vain optimaalinen).
+  checkoutAlternatives?: number;
 }
 
 export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
@@ -42,7 +44,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   isOnlineGame = false,
   onOnlineThrow,
   language = 'fi',
-  celebrationsEnabled = true
+  celebrationsEnabled = true,
+  checkoutAlternatives = 1 // [AI]
 }) => {
   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
   const [lastBustMessage, setLastBustMessage] = useState<string | null>(null);
@@ -342,7 +345,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                 </div>
               </div>
 
-              {checkoutSuggestion.alternate && (
+              {checkoutAlternatives >= 1 && checkoutSuggestion.alternate && ( // [AI] vaihtoehto vain, jos käyttäjä on sallinut
                 <span className="text-[11px] text-zinc-300 font-mono">
                   {isFi ? 'Vaihtoehto:' : 'Alt:'} {checkoutSuggestion.alternate.join(' - ')}
                 </span>

@@ -1,0 +1,32 @@
+// [AI] Yksikkötestit asetusten puhdistukselle (ajetaan npm test -komennolla).
+import { sanitizeSettings, DEFAULT_SETTINGS } from './settings';
+
+export interface SettingsTestResult {
+  name: string;
+  passed: boolean;
+}
+
+export function runSettingsTests(): { allPassed: boolean; results: SettingsTestResult[] } {
+  const results: SettingsTestResult[] = [];
+  const check = (name: string, passed: boolean) => results.push({ name, passed });
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+
+  check('Tyhjä syöte palauttaa oletukset', same(sanitizeSettings(undefined), DEFAULT_SETTINGS));
+  check('Vanha tallenne ilman uusia kenttiä saa oletukset', same(
+    sanitizeSettings({ language: 'en', soundEnabled: false }),
+    { ...DEFAULT_SETTINGS, language: 'en', soundEnabled: false }
+  ));
+  check('Kelvollinen teema säilyy', sanitizeSettings({ theme: 'light' }).theme === 'light');
+  check('Tuntematon teema -> tumma', sanitizeSettings({ theme: 'pink' }).theme === 'dark');
+  check('Tuntematon kieli -> suomi', sanitizeSettings({ language: 'sv' }).language === 'fi');
+  check('Liian suuri tulostaulu rajataan maksimiin', sanitizeSettings({ leaderboardSize: 9999 }).leaderboardSize === 100);
+  check('Negatiivinen reittimäärä rajataan nollaan', sanitizeSettings({ checkoutAlternatives: -3 }).checkoutAlternatives === 0);
+  check('Desimaali pyöristetään', sanitizeSettings({ leaderboardSize: 12.6 }).leaderboardSize === 13);
+  check('Numeroteksti muutetaan luvuksi', sanitizeSettings({ leaderboardSize: '15' }).leaderboardSize === 15);
+  check('Graafin pituus rajataan', sanitizeSettings({ chartLengths: { legAverage: 1000 } }).chartLengths.legAverage === 50);
+  check('Puuttuva graafin pituus saa oletuksen', sanitizeSettings({ chartLengths: { legAverage: 20 } }).chartLengths.firstDart === 10);
+  check('Ääni ei muutu tekstistä', sanitizeSettings({ soundEnabled: 'false' }).soundEnabled === true);
+  check('Ylimääräiset kentät pudotetaan', !('isAdmin' in sanitizeSettings({ isAdmin: true })));
+
+  return { allPassed: results.every((r) => r.passed), results };
+}

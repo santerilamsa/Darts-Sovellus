@@ -1,4 +1,8 @@
 import { AppSettings, MatchState, Player, UserProfile } from '../types/darts';
+import { DEFAULT_SETTINGS, sanitizeSettings } from './settings'; // [AI]
+
+// [AI] Oletusasetukset määritellään nyt tiedostossa settings.ts; viedään edelleen täältä vanhoja importteja varten.
+export { DEFAULT_SETTINGS };
 
 const SETTINGS_KEY = 'darts_pro_settings_v1';
 const PROFILE_KEY = 'darts_pro_profile_v1';
@@ -50,17 +54,6 @@ function safeRemoveItem(key: string): void {
   delete memoryStore[key];
 }
 
-export const DEFAULT_SETTINGS: AppSettings = {
-  language: 'fi',
-  soundEnabled: true,
-  defaultMode: 501,
-  defaultFinishRule: 'double_out',
-  defaultSetsToWin: 1,
-  defaultLegsToWin: 2,
-  hapticsEnabled: true,
-  celebrationsEnabled: true
-};
-
 // Oletusprofiilia ja oletuspelaajia ei enää ole: profiili tulee aina kirjautuneelta käyttäjältä.
 
 export class StorageService {
@@ -69,7 +62,8 @@ export class StorageService {
     const data = safeGetItem(SETTINGS_KEY);
     if (data) {
       try {
-        return { ...DEFAULT_SETTINGS, ...JSON.parse(data) };
+        // [AI] Puhdistus täydentää puuttuvat uudet kentät ja korjaa kelvottomat arvot.
+        return sanitizeSettings(JSON.parse(data));
       } catch {
         // ignore
       }

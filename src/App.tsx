@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   MatchState,
@@ -29,6 +29,8 @@ import { LeaderboardView } from './components/leaderboard/LeaderboardView';
 import { MatchHistoryView } from './components/history/MatchHistoryView';
 import { ProfileView } from './components/profile/ProfileView';
 import { SettingsView } from './components/settings/SettingsView';
+import { fetchIsAdmin } from './firebase/roles'; // [AI]
+import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; // [AI]
 import { MultiplayerView } from './components/multiplayer/MultiplayerView';
 import { sounds } from './engine/audio';
 
@@ -47,11 +49,27 @@ export default function App() {
   const [matchHistory, setMatchHistory] = useState<MatchState[]>(StorageService.getMatchHistory());
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // [AI] Onko kirjautunut käyttäjä ylläpitäjä (/admins/{uid} olemassa).
+  const [isAdmin, setIsAdmin] = useState(false);
+  // [AI] Ajastin, jolla asetusten pilvitallennusta viivästetään (ei tallennusta joka näppäilyllä).
+  const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Synchronize audio setting
   useEffect(() => {
     sounds.enabled = settings.soundEnabled;
   }, [settings.soundEnabled]);
+
+  // [AI] Teema: vaalea tila lisää <html>-elementtiin luokan theme-light (värit index.css:ssä).
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.toggle('theme-light', settings.theme === 'light');
+    root.classList.toggle('dark', settings.theme !== 'light');
+  }, [settings.theme]);
+
+  // [AI] Sivun kieli seuraa kieliasetusta (ruudunlukijat ja selaimen käännöstyökalut).
+  useEffect(() => {
+    document.documentElement.lang = settings.language;
+  }, [settings.language]);
 
   // Run internal verification test on launch and test Firestore connection
   useEffect(() => {
@@ -68,6 +86,11 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
+      // [AI] Admin-tila nollataan aina ensin; oikeus haetaan vain kirjautuneelle.
+      setIsAdmin(false);
+      if (user) {
+        fetchIsAdmin(user.uid).then(setIsAdmin);
+      }
 
       // Ei kirjautunutta käyttäjää: nollataan profiili, jolloin näytetään kirjautumisnäkymä.
       if (!user) {
@@ -100,6 +123,19 @@ export default function App() {
         const syncedProfile = await FirestoreService.syncUserProfile(user, hint);
         setProfile(syncedProfile);
         StorageService.saveProfile(syncedProfile);
+
+        // [AI] Käyttäjän omat asetukset pilvestä: ne seuraavat käyttäjää laitteelta toiselle.
+        // Jos pilvessä ei vielä ole asetuksia, tallennetaan sinne tämän selaimen asetukset.
+        fetchUserSettings(user.uid).then((cloudSettings) => {
+          if (cloudSettings) {
+            setSettings(cloudSettings);
+            StorageService.saveSettings(cloudSettings);
+          } else {
+            saveUserSettings(user.uid, StorageService.getSettings()).catch((err) =>
+              console.warn('User settings upload failed:', err)
+            );
+          }
+        });
 
         // Kirjautunut käyttäjä on aina pelaajalistan ensimmäinen pelaaja.
         const ownPlayer: Player = {
@@ -267,6 +303,16 @@ export default function App() {
   const handleUpdateSettings = (updated: AppSettings) => {
     setSettings(updated);
     StorageService.saveSettings(updated);
+
+    // [AI] Kirjautuneen käyttäjän asetukset tallennetaan myös Firestoreen (users/{uid}.settings).
+    // Viive 800 ms: numerokenttien näppäily ei aiheuta kirjoitusta jokaisesta merkistä.
+    if (currentUser) {
+      const uid = currentUser.uid;
+      if (settingsSaveTimer.current) clearTimeout(settingsSaveTimer.current);
+      settingsSaveTimer.current = setTimeout(() => {
+        saveUserSettings(uid, updated).catch((err) => console.warn('User settings save failed:', err));
+      }, 800);
+    }
   };
 
   const handleClearData = () => {
@@ -277,6 +323,7 @@ export default function App() {
 
   const handleLogout = async () => {
     await logoutUser();
+    setIsAdmin(false); // [AI]
     // Tyhjennetään kirjautuneen käyttäjän tiedot muistista, jotta seuraava kirjautuja ei näe niitä.
     StorageService.clearUserData();
     setProfile(null);
@@ -336,6 +383,7 @@ export default function App() {
             onExit={() => setCurrentPage('dashboard')}
             language={settings.language}
             celebrationsEnabled={settings.celebrationsEnabled !== false}
+            checkoutAlternatives={settings.checkoutAlternatives} // [AI]
           />
         )}
 
@@ -354,6 +402,7 @@ export default function App() {
             matches={matchHistory}
             players={players}
             language={settings.language}
+            chartLengths={settings.chartLengths} // [AI]
           />
         )}
 
@@ -370,6 +419,7 @@ export default function App() {
             matches={matchHistory}
             players={players}
             language={settings.language}
+            leaderboardSize={settings.leaderboardSize} // [AI]
           />
         )}
 
@@ -390,6 +440,7 @@ export default function App() {
             onLogin={handleLeaveGuest}
             onLogout={handleLogout}
             language={settings.language}
+            isAdmin={isAdmin} // [AI]
           />
         )}
 
