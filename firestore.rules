@@ -20,14 +20,11 @@ service cloud.firestore {
       return isSignedIn() && request.auth.uid == userId;
     }
 
-    // Pääkäyttäjäoikeus (RBAC):
-    // 1. Tietokannan /admins/{userId} -roolidokumentti TAI
-    // 2. Nimetty pääkäyttäjä vahvistetulla sähköpostiosoitteella (email_verified)
+    // Pääkäyttäjäoikeus (RBAC): käyttäjällä on tietokannassa /admins/{uid} -roolidokumentti.
+    // Sähköpostia ei ole kovakoodattu sääntöihin; ylläpitäjät lisätään Firebase Consolessa.
     function isAdmin() {
-      return isSignedIn() && (
-        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        (request.auth.token.email == 'admin@example.com' && request.auth.token.email_verified == true)
-      );
+      return isSignedIn() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid));
     }
 
     function isValidId(id) {
@@ -156,6 +153,15 @@ service cloud.firestore {
           incoming().matchState.players == existing().matchState.players;
       }
 
+      // Helper: pelaajan i pisteet pysyvät samoina, ellei i ole vuorossa oleva pelaaja
+      // tai pelaajaa i ei ole olemassa (Rulesissa ei ole silmukoita, joten indeksit käydään läpi erikseen)
+      function scoreUntouched(i) {
+        return i >= existing().matchState.players.size() ||
+          i == existing().matchState.activePlayerIndex ||
+          incoming().matchState.playerScores[existing().matchState.players[i].id] ==
+            existing().matchState.playerScores[existing().matchState.players[i].id];
+      }
+
       // Helper: Heiton suoritus vuorossa olevalta heittäjältä
       function isThrowingDart() {
         return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'status', 'version', 'updatedAt']) &&
@@ -173,15 +179,9 @@ service cloud.firestore {
           incoming().matchState.finishRule == existing().matchState.finishRule &&
           incoming().matchState.setsToWin == existing().matchState.setsToWin &&
           incoming().matchState.legsToWin == existing().matchState.legsToWin &&
-          // Vastustajan pisteiden koskemattomuus: Heittäjä ei voi manipuloida toisen pelaajan pisteitä
-          (
-            existing().matchState.players.size() != 2 ||
-            (existing().matchState.activePlayerIndex == 0 ?
-              incoming().matchState.playerScores[existing().matchState.players[1].id] == existing().matchState.playerScores[existing().matchState.players[1].id] :
-              (existing().matchState.activePlayerIndex == 1 ?
-                incoming().matchState.playerScores[existing().matchState.players[0].id] == existing().matchState.playerScores[existing().matchState.players[0].id] :
-                true))
-          ) &&
+          // Vastustajan pisteiden koskemattomuus (1-6 pelaajaa): vain vuorossa olevan pisteet saavat muuttua
+          scoreUntouched(0) && scoreUntouched(1) && scoreUntouched(2) &&
+          scoreUntouched(3) && scoreUntouched(4) && scoreUntouched(5) &&
           // Voittajan eheyden tarkistus: Jos ottelu päättyy, voittaja voi olla vain vuorossa ollut heittäjä
           (incoming().matchState.isFinished != true || incoming().matchState.winnerPlayerId == request.auth.uid);
       }

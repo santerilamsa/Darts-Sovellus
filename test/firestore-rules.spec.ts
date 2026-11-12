@@ -31,6 +31,11 @@ export async function runEmulatorRulesTests() {
 
     console.log('Firebase Emulator connection established on 127.0.0.1:8080');
 
+    // Ylläpitäjä tunnistetaan /admins/{uid}-dokumentista (sähköpostia ei enää kovakoodata säännöissä)
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('admins').doc('admin_testaaja').set({ createdAt: Date.now() });
+    });
+
     const unauthedDb = testEnv.unauthenticatedContext().firestore();
     const aliceDb = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
     const bobDb = testEnv.authenticatedContext('bob', { email: 'bob@example.com' }).firestore();
