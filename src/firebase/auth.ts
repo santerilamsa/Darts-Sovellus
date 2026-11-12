@@ -1,11 +1,17 @@
-// [AI] Sähköposti/salasana-kirjautuminen Firebase Authenticationilla.
+// [AI] Sähköposti/salasana-kirjautuminen ja tilinhallinta Firebase Authenticationilla.
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
+  sendPasswordResetEmail,
+  updatePassword,
+  reauthenticateWithCredential,
+  EmailAuthProvider,
+  deleteUser,
   updateProfile,
   User
 } from 'firebase/auth';
-import { auth } from './config';
+import { doc, deleteDoc } from 'firebase/firestore';
+import { auth, db } from './config';
 import { UserProfile } from '../types/darts';
 
 export interface RegistrationInput {
@@ -56,4 +62,66 @@ export async function registerWithEmail(input: RegistrationInput): Promise<User>
 export async function loginWithEmail(email: string, password: string): Promise<User> {
   const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
   return credential.user;
+}
+
+/**
+ * Lähettää salasanan palautusviestin annettuun sähköpostiosoitteeseen.
+ */
+export async function sendPasswordReset(email: string): Promise<void> {
+  await sendPasswordResetEmail(auth, email.trim());
+}
+
+/**
+ * Vaihtaa kirjautuneen käyttäjän salasanan.
+ * Todentaa ensin nykyisellä salasanalla tietoturvan takaamiseksi.
+ */
+export async function changeUserPassword(currentPassword: string, newPassword: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Ei kirjautunutta käyttäjää.');
+  }
+  if (!user.email) {
+    throw new Error('Käyttäjällä ei ole sähköpostiosoitetta.');
+  }
+
+  // Uudelleentodennus nykyisellä salasanalla
+  const credential = EmailAuthProvider.credential(user.email, currentPassword);
+  await reauthenticateWithCredential(user, credential);
+
+  // Uuden salasanan asetus
+  await updatePassword(user, newPassword);
+}
+
+/**
+ * Poistaa kirjautuneen käyttäjän tilin ja Firestore-profiilitiedot.
+ * Jos salasana on annettu (sähköpostikäyttäjät), todennetaan ensin.
+ */
+export async function deleteUserAccount(password?: string): Promise<void> {
+  const user = auth.currentUser;
+  if (!user) {
+    throw new Error('Ei kirjautunutta käyttäjää.');
+  }
+
+  // Jos käyttäjällä on sähköpostikirjautuminen ja salasana on annettu, suoritetaan uudelleentodennus
+  if (password && user.email) {
+    const credential = EmailAuthProvider.credential(user.email, password);
+    await reauthenticateWithCredential(user, credential);
+  }
+
+  const uid = user.uid;
+
+  // Poistetaan Firestore-dokumentit (käyttäjäprofiili ja julkinen profiili)
+  try {
+    await deleteDoc(doc(db, 'users', uid));
+  } catch (err) {
+    console.warn('users-dokumentin poisto epäonnistui:', err);
+  }
+  try {
+    await deleteDoc(doc(db, 'publicProfiles', uid));
+  } catch (err) {
+    console.warn('publicProfiles-dokumentin poisto epäonnistui:', err);
+  }
+
+  // Poistetaan käyttäjätili Firebase Authenticationista
+  await deleteUser(user);
 }

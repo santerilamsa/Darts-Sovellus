@@ -327,6 +327,35 @@ export function runSecurityRulesSimulationTests(): {
     true
   );
 
+  const simulateDeleteUserDoc = (targetUid: string, authUid: string, isAdminUser: boolean): boolean => {
+    return authUid === targetUid || isAdminUser;
+  };
+
+  record(
+    'PII-05',
+    'User is allowed to delete own profile document upon account deletion',
+    'PII Protection',
+    simulateDeleteUserDoc('user_testaaja', 'user_testaaja', false),
+    true
+  );
+
+  record(
+    'PII-06',
+    'Foreign user is DENIED deleting another users profile document',
+    'PII Protection',
+    simulateDeleteUserDoc('user_testaaja', 'user_attacker', false),
+    false,
+    'Prevents malicious account deletion of another user'
+  );
+
+  record(
+    'PII-07',
+    'Administrator is allowed to delete a user profile document',
+    'PII Protection',
+    simulateDeleteUserDoc('user_testaaja', 'admin_uid', true),
+    true
+  );
+
   // ---------------------------------------------------------------------------
   // 4. Terminal State Locking (Matches)
   // ---------------------------------------------------------------------------

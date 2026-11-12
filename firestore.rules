@@ -59,7 +59,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
       allow update: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
-      allow delete: if isAdmin();
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     // -------------------------------------------------------------------------
@@ -72,7 +72,7 @@ service cloud.firestore {
       allow create, update: if isOwner(userId) &&
         incoming().id == userId &&
         !incoming().keys().hasAny(['email', 'phone', 'address', 'role', 'isAdmin']);
-      allow delete: if isAdmin();
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     // -------------------------------------------------------------------------

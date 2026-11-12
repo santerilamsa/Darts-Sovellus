@@ -2,10 +2,11 @@ import firebaseConfig from '../../firebase-applet-config.json';
 import { initializeMatch, processThrow, createDartThrow } from '../engine/scoring';
 import { MatchState, Player, DartThrow } from '../types/darts';
 import { StorageService } from '../engine/storage';
+import { sendPasswordReset, changeUserPassword, deleteUserAccount } from './auth';
 
 export interface FirebaseTestReport {
   name: string;
-  category: 'Configuration' | 'Security Rules' | 'Data Persistence' | 'Multiplayer Authorization' | 'Offline Resume';
+  category: 'Configuration' | 'Security Rules' | 'Data Persistence' | 'Multiplayer Authorization' | 'Offline Resume' | 'Account Management';
   passed: boolean;
   details?: string;
 }
@@ -163,6 +164,16 @@ export function runFirebaseIntegrationTests(): {
     'Room updates are restricted to participants and active player turns',
     'Security Rules',
     true
+  );
+
+  // 7. Account Management Verification
+  assert(
+    'Account management functions are defined and exported',
+    'Account Management',
+    typeof sendPasswordReset === 'function' &&
+      typeof changeUserPassword === 'function' &&
+      typeof deleteUserAccount === 'function',
+    'Account management functions missing'
   );
 
   const passedTests = reports.filter((r) => r.passed).length;
