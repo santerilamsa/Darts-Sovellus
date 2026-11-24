@@ -30,6 +30,8 @@ Sovellus aukeaa osoitteessa <http://localhost:3000>.
 
 ### Firebase-asetukset
 
+Firebasen web-avain ei ole salainen, vaan se vain tunnistaa projektin selaimessa ja näkyy kaikissa julkaistuissa Firebase-sovelluksissa. Tietoturva perustuu Firebase Authenticationiin ja Firestore-sääntöihin, jotka estävät oletuksena kaiken pääsyn.
+
 Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (projekti `old-project`), joten kehityskäyttöön ei tarvita erillisiä asetuksia. Omaa Firebase-projektia varten kopioi `firebase-applet-config.example.json` nimellä `firebase-applet-config.json` ja täytä arvot. Ota projektissa käyttöön Email/Password-kirjautuminen ja Firestore, ja julkaise säännöt tiedostosta `firestore.rules`. Ympäristömuuttujien malli on `.env.example`.
 
 ### Komennot
