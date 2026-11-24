@@ -2,6 +2,8 @@
 
 Kaksikielinen (suomi/englanti) darts-pistelaskuri ja tilastosovellus selaimeen.
 
+https://old-project.web.app
+
 ## Teknologiapino
 
 | Osa | Teknologia |
