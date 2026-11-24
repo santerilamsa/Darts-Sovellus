@@ -45,7 +45,9 @@ service cloud.firestore {
     // Vain pääkäyttäjät voivat myöntää tai poistaa ylläpitorooleja.
     // Tavalliset käyttäjät eivät voi korottaa omia oikeuksiaan.
     match /admins/{adminId} {
-      allow read: if isSignedIn();
+      // Käyttäjä voi tarkistaa vain oman roolinsa; ylläpitäjälista näkyy vain ylläpitäjille.
+      allow get: if isOwner(adminId) || isAdmin();
+      allow list: if isAdmin();
       allow write: if isAdmin();
     }
 
