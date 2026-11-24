@@ -1,7 +1,42 @@
 # 🎯 Darts Pro
 
-Ammattilaistason darts-tulostaulu, automaattinen checkout-avustaja, heitto- ja sektorianalyysit sekä reaaliaikainen verkkomoninpeli.
+Kaksikielinen (suomi/englanti) darts-pistelaskuri ja tilastosovellus selaimeen.
 
-Kehitetty modernilla teknologiapinolla: **React 19, TypeScript, Tailwind CSS, Vite ja Google Firebase (Firestore & Auth)**.
+https://old-project.web.app
 
+## Teknologiapino
 
+| Osa | Teknologia |
+|---|---|
+| Käyttöliittymä | React 19, TypeScript |
+| Tyylit | Tailwind CSS 4 |
+| Kehitys ja build | Vite |
+| Kirjautuminen | Firebase Authentication |
+| Tietokanta | Cloud Firestore |
+| CI | GitHub Actions |
+
+## Asennus ja käynnistys
+
+Vaatimukset: **Node.js** (CI käyttää versiota 24) ja **npm**.
+
+```bash
+git clone https://github.com/tekija1/Darts-Pro-App.git
+cd Darts-Pro-App
+npm install
+npm run dev
+```
+
+Sovellus aukeaa osoitteessa <http://localhost:3000>.
+
+### Firebase-asetukset
+
+Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (projekti `old-project`), joten kehityskäyttöön ei tarvita erillisiä asetuksia. Omaa Firebase-projektia varten kopioi `firebase-applet-config.example.json` nimellä `firebase-applet-config.json` ja täytä arvot. Ota projektissa käyttöön Email/Password-kirjautuminen ja Firestore, ja julkaise säännöt tiedostosta `firestore.rules`. Ympäristömuuttujien malli on `.env.example`.
+
+### Komennot
+
+| Komento | Kuvaus |
+|---|---|
+| `npm run dev` | Käynnistää kehityspalvelimen |
+| `npm run build` | Tekee tuotantobuildin (`dist/`) |
+| `npm run lint` | Tyyppitarkistus |
+| `npm test` | Ajaa yksikkötestit |
