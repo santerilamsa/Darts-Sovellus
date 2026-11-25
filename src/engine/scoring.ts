@@ -163,6 +163,16 @@ export function initializeMatch(
 }
 
 /**
+ * [AI] Palauttaa käynnissä olevan legin vuorot. Vuorot erotellaan turnIndexin perusteella:
+ * legin viimeinen vuoro on aina legin lopettanut vuoro, joten sitä myöhemmät kuuluvat nykyiseen legiin.
+ */
+function getCurrentLegTurns(state: MatchState): TurnRecord[] {
+  const lastLeg = state.completedLegs[state.completedLegs.length - 1];
+  const lastTurnIndex = lastLeg?.turns[lastLeg.turns.length - 1]?.turnIndex ?? 0;
+  return state.allTurns.filter((t) => t.turnIndex > lastTurnIndex);
+}
+
+/**
  * Processes a single dart throw and returns an updated MatchState
   @remarks Code provenance requires author verification. */
 export function processThrow(state: MatchState, dart: DartThrow): {
@@ -263,7 +273,8 @@ export function processThrow(state: MatchState, dart: DartThrow): {
 
     const legDartsCount: Record<string, number> = {};
     state.players.forEach((p) => {
-      const playerTurns = [...state.allTurns, turnRecord].filter((t) => t.playerId === p.id);
+      // [AI] Vain tämän legin vuorot (aiemmin laskettiin koko ottelun tikat).
+      const playerTurns = [...getCurrentLegTurns(state), turnRecord].filter((t) => t.playerId === p.id);
       const count = playerTurns.reduce((acc, t) => acc + t.darts.length, 0);
       legDartsCount[p.id] = count;
     });

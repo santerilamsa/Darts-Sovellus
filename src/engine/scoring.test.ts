@@ -158,6 +158,17 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   assert('Straight out is excluded', !isNineDarter({ ...perfect, finishRule: 'straight_out' }, 0));
   assert('Other starting scores are excluded', !isNineDarter({ ...perfect, mode: 301 }, 0));
   assert('Missing completed leg is excluded', !isNineDarter(perfect, 5));
+  // [AI] Legin tikkamäärä lasketaan vain kyseisestä legistä: kaksi 4 tikan legiä (101 straight out).
+  let twoLegs = initializeMatch([testPlayers[0]], 101, 'straight_out', 1, 2, 'solo');
+  for (let leg = 0; leg < 2; leg++) {
+    for (const dart of [createDartThrow(20, 3), createDartThrow(20, 1), createDartThrow(1, 1), createDartThrow(20, 1)]) {
+      twoLegs = processThrow(twoLegs, dart).nextState;
+    }
+  }
+  const p1 = testPlayers[0].id;
+  assert('Darts per leg counts only that leg', twoLegs.completedLegs.length === 2 &&
+    twoLegs.completedLegs[0].dartsCount[p1] === 4 && twoLegs.completedLegs[1].dartsCount[p1] === 4);
+  assert('Average darts per leg is 4 for two 4-dart legs', computePlayerStats(twoLegs, p1).averageDartsPerLeg === 4);
   // [AI] Bust-vuoron pisteet eivät saa nostaa keskiarvoa: 101 -> T20 (jää 41) -> T19 = 57 > 41 = bust.
   let bustMatch = initializeMatch([testPlayers[0]], 101, 'double_out', 1, 1, 'solo');
   bustMatch = processThrow(bustMatch, createDartThrow(20, 3)).nextState;
