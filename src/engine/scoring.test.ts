@@ -158,6 +158,14 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   assert('Straight out is excluded', !isNineDarter({ ...perfect, finishRule: 'straight_out' }, 0));
   assert('Other starting scores are excluded', !isNineDarter({ ...perfect, mode: 301 }, 0));
   assert('Missing completed leg is excluded', !isNineDarter(perfect, 5));
+  // [AI] Bust-vuoron pisteet eivät saa nostaa keskiarvoa: 101 -> T20 (jää 41) -> T19 = 57 > 41 = bust.
+  let bustMatch = initializeMatch([testPlayers[0]], 101, 'double_out', 1, 1, 'solo');
+  bustMatch = processThrow(bustMatch, createDartThrow(20, 3)).nextState;
+  bustMatch = processThrow(bustMatch, createDartThrow(19, 3)).nextState;
+  const bustStats = computePlayerStats(bustMatch, testPlayers[0].id);
+  assert('Bust turn scores 0 points in live stats', bustStats.totalScored === 0 && bustStats.highestTurn === 0 && bustStats.threeDartAvg === 0);
+  const bustHistory = aggregatePlayerStats([bustMatch], testPlayers[0].id, testPlayers[0].name);
+  assert('Bust turn scores 0 points in history stats', bustHistory.totalScored === 0 && bustHistory.highestTurn === 0);
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };
 }
