@@ -1,9 +1,11 @@
+/** @file Displays player statistics and practice suggestions from recorded matches. Code provenance requires author verification. */
+
 import React, { useState } from 'react';
 import { MatchState, Player, PlayerStats } from '../../types/darts';
 import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
-import { ChartLengths } from '../../types/darts'; // [AI]
-import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [AI]
-import { LegTrendCharts } from './LegTrendCharts'; // [AI]
+import { ChartLengths } from '../../types/darts'; // [A]
+import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [A]
+import { LegTrendCharts } from './LegTrendCharts'; // [A]
 import {
   TrendingUp,
   BarChart2,
@@ -14,15 +16,16 @@ interface StatisticsViewProps {
   matches: MatchState[];
   players: Player[];
   language?: 'fi' | 'en';
-  // [AI] Käyttäjän asettamat kehitysgraafien pituudet (montako viimeisintä tulosta).
+  // [A] Käyttäjän asettamat kehitysgraafien pituudet (montako viimeisintä tulosta).
   chartLengths?: ChartLengths;
 }
 
+/** Displays player statistics and practice suggestions from recorded matches.  @remarks Code provenance requires author verification. */
 export const StatisticsView: React.FC<StatisticsViewProps> = ({
   matches,
   players,
   language = 'fi',
-  chartLengths = DEFAULT_CHART_LENGTHS // [AI]
+  chartLengths = DEFAULT_CHART_LENGTHS // [A]
 }) => {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(
     players[0]?.id || 'user_testaaja'
@@ -308,7 +311,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
         </div>
       </div>
 
-      {/* [AI] Legikohtaiset kehitysgraafit; pituudet käyttäjän asetuksista. */}
+      {/* [A] Legikohtaiset kehitysgraafit; pituudet käyttäjän asetuksista. */}
       {selectedPlayer && (
         <LegTrendCharts
           matches={matches}

@@ -1,3 +1,5 @@
+/** @file Defines the shared player, match, statistics and settings types. Code provenance requires author verification. */
+
 export type GameMode = 101 | 301 | 501;
 
 export type FinishRule = 'double_out' | 'straight_out';
@@ -144,20 +146,20 @@ export interface AppSettings {
   defaultLegsToWin: number;
   hapticsEnabled: boolean;
   celebrationsEnabled?: boolean;
-  // [AI] Ulkoasu: tumma tai vaalea teema.
+  // [A] Ulkoasu: tumma tai vaalea teema.
   theme: ThemeMode;
-  // [AI] Montako vaihtoehtoista checkout-reittiä näytetään optimaalisen reitin lisäksi.
+  // [A] Montako vaihtoehtoista checkout-reittiä näytetään optimaalisen reitin lisäksi.
   checkoutAlternatives: number;
-  // [AI] Montako pelaajaa tulostaulussa näytetään.
+  // [A] Montako pelaajaa tulostaulussa näytetään.
   leaderboardSize: number;
-  // [AI] Montako viimeisintä tulosta kukin kehitysgraafi näyttää.
+  // [A] Montako viimeisintä tulosta kukin kehitysgraafi näyttää.
   chartLengths: ChartLengths;
 }
 
-// [AI] Teema-asetuksen arvot.
+// [A] Teema-asetuksen arvot.
 export type ThemeMode = 'dark' | 'light';
 
-// [AI] Kehitysgraafit, joiden pituuden käyttäjä voi säätää.
+// [A] Kehitysgraafit, joiden pituuden käyttäjä voi säätää.
 export interface ChartLengths {
   firstDart: number; // legin ensimmäisen tikan pisteet
   firstThreeDarts: number; // legin kolmen ensimmäisen tikan keskiarvo

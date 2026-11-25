@@ -1,4 +1,6 @@
-// [AI] Yksikkötestit legikohtaisille kehityssarjoille (ajetaan npm test -komennolla).
+/** @file Tests groups match turns into legs and calculates development chart data. Code provenance requires author verification. */
+
+// [A] Yksikkötestit legikohtaisille kehityssarjoille (ajetaan npm test -komennolla).
 import { computeLegTrends } from './legTrends';
 import { createDartThrow, initializeMatch, processThrow } from './scoring';
 import { MatchState, Multiplier, Player } from '../types/darts';
@@ -8,12 +10,15 @@ export interface LegTrendsTestResult {
   passed: boolean;
 }
 
+/** Runs the test cases and returns individual results and overall status.  @remarks Code provenance requires author verification. */
 export function runLegTrendsTests(): { allPassed: boolean; results: LegTrendsTestResult[] } {
   const results: LegTrendsTestResult[] = [];
+  /** Records whether the named test condition passed.  @remarks Code provenance requires author verification. */
   const check = (name: string, passed: boolean) => results.push({ name, passed });
 
   const player: Player = { id: 'p1', name: 'Testaaja', isGuest: false, avatarColor: '#00C896' };
   let match: MatchState = initializeMatch([player], 101, 'straight_out', 1, 2, 'solo');
+  /** Applies a dart to the test match and retains the next state.  @remarks Code provenance requires author verification. */
   const throwDart = (sector: number, multiplier: Multiplier) => {
     match = processThrow(match, createDartThrow(sector, multiplier)).nextState;
   };

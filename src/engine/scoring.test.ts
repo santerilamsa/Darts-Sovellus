@@ -1,3 +1,5 @@
+/** @file Tests applies darts rules, advances matches and computes player statistics. Code provenance requires author verification. */
+
 import {
   createDartThrow,
   evaluateThrow,
@@ -8,6 +10,7 @@ import {
   formatDartThrow
 } from './scoring';
 import { getCheckoutRoute, CHECKOUT_MAP } from './checkouts';
+import { isNineDarter } from './nineDarter';
 import { DartThrow, Player } from '../types/darts';
 
 export interface TestResult {
@@ -16,9 +19,11 @@ export interface TestResult {
   message?: string;
 }
 
+/** Runs the test cases and returns individual results and overall status.  @remarks Code provenance requires author verification. */
 export function runScoringTests(): { allPassed: boolean; results: TestResult[] } {
   const results: TestResult[] = [];
 
+  /** Records a test result and its failure details.  @remarks Code provenance requires author verification. */
   const assert = (name: string, condition: boolean, message?: string) => {
     results.push({ name, passed: condition, message: condition ? undefined : message });
   };
@@ -140,6 +145,19 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   assert('[A] Unreachable preferred double uses normal checkout', getCheckoutRoute(40, 1, 'double_out', 16)?.darts.join(',') === 'D20');
   assert('[A] Straight out ignores preferred double', getCheckoutRoute(20, 3, 'straight_out', 16)?.darts.join(',') === 'S20');
   assert('[A] Three-dart preferred route', getCheckoutRoute(152, 3, 'double_out', 16)?.darts.join(',') === 'T20,T20,D16');
+  // [A] Real engine transitions verify the perfect-leg detector and per-leg boundaries.
+  const perfectDarts = [t20, t20, t20, t20, t20, t20, t20, createDartThrow(19, 3), createDartThrow(12, 2)];
+  let perfect = initializeMatch([testPlayers[0]], 501, 'double_out', 1, 2, 'solo');
+  perfect = perfectDarts.reduce((state, dart) => processThrow(state, dart).nextState, perfect);
+  assert('Nine darter detected from a real 501 checkout', isNineDarter(perfect, 0));
+  const secondPerfect = perfectDarts.reduce((state, dart) => processThrow(state, dart).nextState, perfect);
+  assert('Nine darter counts only darts in the current leg', isNineDarter(JSON.parse(JSON.stringify(secondPerfect)), 1));
+  const tenDarts = [miss, ...perfectDarts].reduce((state, dart) => processThrow(state, dart).nextState,
+    initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo'));
+  assert('Ten-dart leg does not trigger the effect', !isNineDarter(tenDarts, 0));
+  assert('Straight out is excluded', !isNineDarter({ ...perfect, finishRule: 'straight_out' }, 0));
+  assert('Other starting scores are excluded', !isNineDarter({ ...perfect, mode: 301 }, 0));
+  assert('Missing completed leg is excluded', !isNineDarter(perfect, 5));
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };
 }

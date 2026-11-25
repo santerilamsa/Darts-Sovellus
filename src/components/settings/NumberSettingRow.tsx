@@ -1,4 +1,6 @@
-// [AI] Numeerisen asetuksen rivi. Arvo tallennetaan vasta, kun kentästä poistutaan tai painetaan Enter,
+/** @file Edits and validates a bounded numeric setting before committing it. Code provenance requires author verification. */
+
+// [A] Numeerisen asetuksen rivi. Arvo tallennetaan vasta, kun kentästä poistutaan tai painetaan Enter,
 // jotta esim. luvun "20" kirjoittaminen ei rajaudu kesken kirjoituksen minimiarvoon.
 import React, { useEffect, useState } from 'react';
 import { clampInt } from '../../engine/settings';
@@ -13,6 +15,7 @@ interface NumberSettingRowProps {
   onCommit: (value: number) => void;
 }
 
+/** Edits and validates a bounded numeric setting before committing it.  @remarks Code provenance requires author verification. */
 export const NumberSettingRow: React.FC<NumberSettingRowProps> = ({ id, label, help, value, min, max, onCommit }) => {
   const [draft, setDraft] = useState(String(value));
 
@@ -21,6 +24,7 @@ export const NumberSettingRow: React.FC<NumberSettingRowProps> = ({ id, label, h
     setDraft(String(value));
   }, [value]);
 
+  /** Validates the edited number before sending it to the parent setting.  @remarks Code provenance requires author verification. */
   const commit = () => {
     const next = clampInt(draft, min, max, value);
     setDraft(String(next));

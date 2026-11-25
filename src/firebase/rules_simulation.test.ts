@@ -1,18 +1,21 @@
+/** @file Simulates access-rule decisions without connecting to the Firestore emulator. Code provenance requires author verification. */
+
 /**
  * Firestore Security Rules Logic Simulation & Validation Tests
  * Verifies that all constraints in firestore.rules are logically enforced.
- */
+  @remarks Code provenance requires author verification. */
 
 export interface SecurityTestCase {
   id: string;
   description: string;
-  category: 'Join Gate' | 'Turn Enforcement' | 'PII Protection' | 'Terminal Locking' | 'Privilege Escalation' | 'User Settings'; // [AI] lisätty 'User Settings'
+  category: 'Join Gate' | 'Turn Enforcement' | 'PII Protection' | 'Terminal Locking' | 'Privilege Escalation' | 'User Settings'; // [A] lisätty 'User Settings'
   expectedOutcome: 'ALLOW' | 'DENY';
   actualOutcome: 'ALLOW' | 'DENY';
   passed: boolean;
   notes?: string;
 }
 
+/** Runs the test cases and returns individual results and overall status.  @remarks Code provenance requires author verification. */
 export function runSecurityRulesSimulationTests(): {
   allPassed: boolean;
   totalTests: number;
@@ -21,6 +24,7 @@ export function runSecurityRulesSimulationTests(): {
 } {
   const tests: SecurityTestCase[] = [];
 
+  /** Collects the outcome of a simulated security-rule assertion.  @remarks Code provenance requires author verification. */
   const record = (
     id: string,
     description: string,
@@ -61,6 +65,7 @@ export function runSecurityRulesSimulationTests(): {
     }
   };
 
+  /** Models whether a room join preserves existing players and match configuration.  @remarks Code provenance requires author verification. */
   const simulateJoin = (
     existing: typeof baseRoom,
     incoming: any,
@@ -178,6 +183,7 @@ export function runSecurityRulesSimulationTests(): {
     }
   };
 
+  /** Models whether a throw update is authorized for the active player.  @remarks Code provenance requires author verification. */
   const simulateThrow = (
     existing: typeof activeGameRoom,
     incoming: any,
@@ -288,6 +294,7 @@ export function runSecurityRulesSimulationTests(): {
     return authUid === targetUserId || isAdminUser;
   };
 
+  /** Models administrator-only access to the private user list.  @remarks Code provenance requires author verification. */
   const simulateListUsers = (isAdminUser: boolean): boolean => {
     // allow list: if isAdmin();
     return isAdminUser;
@@ -327,6 +334,7 @@ export function runSecurityRulesSimulationTests(): {
     true
   );
 
+  /** Models whether a user document deletion is authorized.  @remarks Code provenance requires author verification. */
   const simulateDeleteUserDoc = (targetUid: string, authUid: string, isAdminUser: boolean): boolean => {
     return authUid === targetUid || isAdminUser;
   };
@@ -427,7 +435,7 @@ export function runSecurityRulesSimulationTests(): {
   );
 
   // ---------------------------------------------------------------------------
-  // [AI] 6. Käyttäjäkohtaiset asetukset (users/{uid}.settings)
+  // [A] 6. Käyttäjäkohtaiset asetukset (users/{uid}.settings)
   // ---------------------------------------------------------------------------
   // Jäljittelee users/{userId}-lohkon update-sääntöä:
   // allow update: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
@@ -441,6 +449,7 @@ export function runSecurityRulesSimulationTests(): {
     return !Object.keys(incomingDoc).some((k) => k === 'role' || k === 'isAdmin');
   };
 
+  /** Creates a settings document fixture for access-rule tests.  @remarks Code provenance requires author verification. */
   const settingsDoc = (uid: string) => ({ id: uid, settings: { theme: 'light', leaderboardSize: 20 } });
 
   record(

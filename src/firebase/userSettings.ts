@@ -1,4 +1,6 @@
-// [AI] Kirjautuneen käyttäjän asetusten tallennus Firestoreen (users/{uid}.settings).
+/** @file Loads and saves the authenticated user settings in Firestore. Code provenance requires author verification. */
+
+// [A] Kirjautuneen käyttäjän asetusten tallennus Firestoreen (users/{uid}.settings).
 // Jokainen käyttäjä lukee ja kirjoittaa vain omaa dokumenttiaan; firestore.rules sallii tämän jo
 // (allow get/update: if isOwner(userId)), joten sääntöihin ei tarvita muutoksia.
 import { doc, getDoc, setDoc } from 'firebase/firestore';
@@ -6,7 +8,7 @@ import { db } from './config';
 import { AppSettings } from '../types/darts';
 import { sanitizeSettings } from '../engine/settings';
 
-/** [AI] Hakee käyttäjän tallennetut asetukset. Palauttaa null, jos niitä ei ole tai haku epäonnistuu. */
+/** [A] Hakee käyttäjän tallennetut asetukset. Palauttaa null, jos niitä ei ole tai haku epäonnistuu. */
 export async function fetchUserSettings(uid: string): Promise<AppSettings | null> {
   try {
     const snap = await getDoc(doc(db, 'users', uid));
@@ -19,7 +21,7 @@ export async function fetchUserSettings(uid: string): Promise<AppSettings | null
 }
 
 /**
- * [AI] Tallentaa asetukset käyttäjän omaan dokumenttiin.
+ * [A] Tallentaa asetukset käyttäjän omaan dokumenttiin.
  * merge: true säilyttää profiilin muut kentät; id vaaditaan säännöissä (incoming().id == userId).
  */
 export async function saveUserSettings(uid: string, settings: AppSettings): Promise<void> {

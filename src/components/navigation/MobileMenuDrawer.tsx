@@ -1,3 +1,5 @@
+/** @file Displays the mobile navigation menu and account actions. Code provenance requires author verification. */
+
 import React from 'react';
 import {
   X,
@@ -27,6 +29,7 @@ interface MobileMenuDrawerProps {
   language?: 'fi' | 'en';
 }
 
+/** Displays the mobile navigation menu and account actions.  @remarks Code provenance requires author verification. */
 export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
   isOpen,
   onClose,

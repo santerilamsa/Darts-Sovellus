@@ -1,3 +1,5 @@
+/** @file Displays player details and handles profile and account actions. Code provenance requires author verification. */
+
 import React, { useState } from 'react';
 import { UserProfile, PlayerStats } from '../../types/darts';
 import { getSkillLevel } from '../../engine/scoring';
@@ -13,12 +15,13 @@ interface ProfileViewProps {
   onLogin?: () => void;
   onLogout?: () => void;
   language?: 'fi' | 'en';
-  // [AI] Pääkäyttäjä-merkki näytetään vain oikeille ylläpitäjille.
+  // [A] Pääkäyttäjä-merkki näytetään vain oikeille ylläpitäjille.
   isAdmin?: boolean;
 }
 
 const COLOR_OPTIONS = ['#5DB283', '#3b82f6', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4'];
 
+/** Converts authentication errors into localized profile feedback.  @remarks Code provenance requires author verification. */
 function getAuthErrorMessage(err: unknown, isFi: boolean): string {
   const code = (err as { code?: string })?.code ?? '';
   switch (code) {
@@ -44,6 +47,7 @@ function getAuthErrorMessage(err: unknown, isFi: boolean): string {
   }
 }
 
+/** Displays player details and handles profile and account actions.  @remarks Code provenance requires author verification. */
 export const ProfileView: React.FC<ProfileViewProps> = ({
   profile,
   stats,
@@ -52,7 +56,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   onLogin,
   onLogout,
   language = 'fi',
-  isAdmin = false // [AI]
+  isAdmin = false // [A]
 }) => {
   const [isEditing, setIsEditing] = useState(false);
   const [nickname, setNickname] = useState(profile.nickname || profile.firstName);
@@ -83,6 +87,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     Boolean(currentUser?.providerData?.some((p) => p.providerId === 'google.com')) &&
     !Boolean(currentUser?.providerData?.some((p) => p.providerId === 'password'));
 
+  /** Submits the edited profile details.  @remarks Code provenance requires author verification. */
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const updated: UserProfile = {
@@ -98,6 +103,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     setTimeout(() => setSavedSuccess(false), 2500);
   };
 
+  /** Submits the password change and displays validation or service errors.  @remarks Code provenance requires author verification. */
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setPwdError(null);
@@ -135,6 +141,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     }
   };
 
+  /** Requests account deletion with the required reauthentication.  @remarks Code provenance requires author verification. */
   const handleDeleteAccount = async () => {
     setDeleteError(null);
     if (!isGoogleOnly && !deletePassword) {

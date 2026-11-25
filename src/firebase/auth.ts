@@ -1,4 +1,6 @@
-// [AI] Sähköposti/salasana-kirjautuminen ja tilinhallinta Firebase Authenticationilla.
+/** @file Handles registration, sign-in, password changes and account deletion. Code provenance requires author verification. */
+
+// [A] Sähköposti/salasana-kirjautuminen ja tilinhallinta Firebase Authenticationilla.
 import {
   createUserWithEmailAndPassword,
   signInWithEmailAndPassword,
@@ -29,17 +31,17 @@ export interface RegistrationInput {
  * kuuntelijaa, joka luo Firestore-profiilin. Kuuntelija ei tiedä etu- ja
  * sukunimeä, koska Firebase-tili sisältää vain sähköpostin ja näyttönimen.
  * Siksi nimet annetaan kuuntelijalle tämän "vihjeen" kautta.
- */
+  @remarks Code provenance requires author verification. */
 let registrationHint: Partial<UserProfile> | null = null;
 
-/** Hakee vihjeen ja tyhjentää sen, jotta sitä ei käytetä kahdesti. */
+/** Hakee vihjeen ja tyhjentää sen, jotta sitä ei käytetä kahdesti.  @remarks Code provenance requires author verification. */
 export function consumeRegistrationHint(): Partial<UserProfile> | null {
   const hint = registrationHint;
   registrationHint = null;
   return hint;
 }
 
-/** Luo uuden käyttäjätilin sähköpostilla ja salasanalla. */
+/** Luo uuden käyttäjätilin sähköpostilla ja salasanalla.  @remarks Code provenance requires author verification. */
 export async function registerWithEmail(input: RegistrationInput): Promise<User> {
   // Asetetaan vihje ENNEN tilin luontia, koska kuuntelija laukeaa heti sen jälkeen.
   registrationHint = {
@@ -58,7 +60,7 @@ export async function registerWithEmail(input: RegistrationInput): Promise<User>
   }
 }
 
-/** Kirjaa olemassa olevan käyttäjän sisään sähköpostilla ja salasanalla. */
+/** Kirjaa olemassa olevan käyttäjän sisään sähköpostilla ja salasanalla.  @remarks Code provenance requires author verification. */
 export async function loginWithEmail(email: string, password: string): Promise<User> {
   const credential = await signInWithEmailAndPassword(auth, email.trim(), password);
   return credential.user;
@@ -66,7 +68,7 @@ export async function loginWithEmail(email: string, password: string): Promise<U
 
 /**
  * Lähettää salasanan palautusviestin annettuun sähköpostiosoitteeseen.
- */
+  @remarks Code provenance requires author verification. */
 export async function sendPasswordReset(email: string): Promise<void> {
   await sendPasswordResetEmail(auth, email.trim());
 }
@@ -74,7 +76,7 @@ export async function sendPasswordReset(email: string): Promise<void> {
 /**
  * Vaihtaa kirjautuneen käyttäjän salasanan.
  * Todentaa ensin nykyisellä salasanalla tietoturvan takaamiseksi.
- */
+  @remarks Code provenance requires author verification. */
 export async function changeUserPassword(currentPassword: string, newPassword: string): Promise<void> {
   const user = auth.currentUser;
   if (!user) {
@@ -95,7 +97,7 @@ export async function changeUserPassword(currentPassword: string, newPassword: s
 /**
  * Poistaa kirjautuneen käyttäjän tilin ja Firestore-profiilitiedot.
  * Jos salasana on annettu (sähköpostikäyttäjät), todennetaan ensin.
- */
+  @remarks Code provenance requires author verification. */
 export async function deleteUserAccount(password?: string): Promise<void> {
   const user = auth.currentUser;
   if (!user) {

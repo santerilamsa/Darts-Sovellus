@@ -1,3 +1,5 @@
+/** @file Creates and joins online rooms and displays the synchronized match. Code provenance requires author verification. */
+
 import React, { useState, useEffect } from 'react';
 import { User } from 'firebase/auth';
 import { UserProfile, MatchState, GameMode, FinishRule } from '../../types/darts';
@@ -26,6 +28,7 @@ interface MultiplayerViewProps {
   preferredDouble?: number;
 }
 
+/** Creates and joins online rooms and displays the synchronized match.  @remarks Code provenance requires author verification. */
 export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   currentUser,
   profile,
@@ -63,6 +66,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     return () => unsubscribe();
   }, [currentRoom?.roomCode]);
 
+  /** Creates an online room for the signed-in player.  @remarks Code provenance requires author verification. */
   const handleCreateRoom = async () => {
     if (!currentUser) return;
     setErrorMsg(null);
@@ -122,6 +126,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     }
   };
 
+  /** Validates the room code and joins the waiting room.  @remarks Code provenance requires author verification. */
   const handleJoinRoom = async () => {
     if (!currentUser) return;
     const cleanCode = roomCodeInput.trim().toUpperCase();
@@ -155,6 +160,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     }
   };
 
+  /** Starts the hosted online match.  @remarks Code provenance requires author verification. */
   const handleStartRoomMatch = async () => {
     if (!currentRoom || !currentUser) return;
     if (currentRoom.hostUserId !== currentUser.uid) return;
@@ -170,6 +176,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     }
   };
 
+  /** Synchronizes the updated match with the online room.  @remarks Code provenance requires author verification. */
   const handleUpdateOnlineMatch = async (updated: MatchState) => {
     if (!currentRoom) return;
     try {
@@ -179,6 +186,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     }
   };
 
+  /** Copies the invitation code and updates copy feedback.  @remarks Code provenance requires author verification. */
   const copyRoomCode = () => {
     if (!currentRoom) return;
     navigator.clipboard.writeText(currentRoom.roomCode);
@@ -187,7 +195,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   };
 
   // If in active online match
-  if (currentRoom && currentRoom.status === 'playing' && currentRoom.matchState) {
+  if (currentRoom && (currentRoom.status === 'playing' || currentRoom.status === 'finished') && currentRoom.matchState) {
     return (
       <div className="w-full">
         {/* Banner with Room info */}

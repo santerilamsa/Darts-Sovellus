@@ -1,3 +1,5 @@
+/** @file Displays saved matches with expandable results and leg details. Code provenance requires author verification. */
+
 import React, { useState } from 'react';
 import { MatchState } from '../../types/darts';
 import { computePlayerStats } from '../../engine/scoring';
@@ -9,6 +11,7 @@ interface MatchHistoryViewProps {
   language?: 'fi' | 'en';
 }
 
+/** Displays saved matches with expandable results and leg details.  @remarks Code provenance requires author verification. */
 export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
   matches,
   onStartNewGame,
@@ -17,6 +20,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
   const [expandedMatchId, setExpandedMatchId] = useState<string | null>(null);
   const isFi = language === 'fi';
 
+  /** Opens or closes the selected match details.  @remarks Code provenance requires author verification. */
   const toggleExpand = (id: string) => {
     setExpandedMatchId((prev) => (prev === id ? null : id));
   };

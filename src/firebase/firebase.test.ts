@@ -1,3 +1,5 @@
+/** @file Checks Firebase configuration and local persistence and authorization scenarios. Code provenance requires author verification. */
+
 import firebaseConfig from '../../firebase-applet-config.json';
 import { initializeMatch, processThrow, createDartThrow } from '../engine/scoring';
 import { MatchState, Player, DartThrow } from '../types/darts';
@@ -11,6 +13,7 @@ export interface FirebaseTestReport {
   details?: string;
 }
 
+/** Runs the test cases and returns individual results and overall status.  @remarks Code provenance requires author verification. */
 export function runFirebaseIntegrationTests(): {
   allPassed: boolean;
   totalTests: number;
@@ -19,6 +22,7 @@ export function runFirebaseIntegrationTests(): {
 } {
   const reports: FirebaseTestReport[] = [];
 
+  /** Records a test result and its failure details.  @remarks Code provenance requires author verification. */
   const assert = (
     name: string,
     category: FirebaseTestReport['category'],

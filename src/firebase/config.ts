@@ -1,3 +1,5 @@
+/** @file Initializes Firebase and exposes authentication and database helpers. Code provenance requires author verification. */
+
 import { initializeApp, getApps } from 'firebase/app';
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
@@ -47,6 +49,7 @@ export interface FirestoreErrorInfo {
   };
 }
 
+/** Reports database failures with the operation and authentication context.  @remarks Code provenance requires author verification. */
 export function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null): never {
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -83,6 +86,7 @@ export async function validateFirestoreConnection(): Promise<boolean> {
   }
 }
 
+/** Starts Google sign-in using the configured popup provider.  @remarks Code provenance requires author verification. */
 export async function loginWithGoogle() {
   try {
     const result = await signInWithPopup(auth, googleProvider);
@@ -93,6 +97,7 @@ export async function loginWithGoogle() {
   }
 }
 
+/** Signs the current user out of Firebase Authentication.  @remarks Code provenance requires author verification. */
 export async function logoutUser() {
   await signOut(auth);
 }

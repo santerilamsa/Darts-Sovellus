@@ -1,3 +1,5 @@
+/** @file [B] Provisional classification. Provides Finnish and English interface text. Human edits to the wording have not been verified. */
+
 export type Language = 'fi' | 'en';
 
 export const TRANSLATIONS = {

@@ -1,4 +1,6 @@
-// [AI] Kirjautumis- ja rekisteröitymisnäkymä. Näytetään, kun käyttäjä ei ole kirjautunut.
+/** @file Provides sign-in, registration, password recovery and guest access. Code provenance requires author verification. */
+
+// [A] Kirjautumis- ja rekisteröitymisnäkymä. Näytetään, kun käyttäjä ei ole kirjautunut.
 import React, { useState } from 'react';
 import { LogIn, UserPlus, KeyRound, ArrowLeft } from 'lucide-react';
 import { BrandMark } from '../navigation/BrandMark';
@@ -62,6 +64,7 @@ function firebaseMessage(error: unknown, isFi: boolean): string {
   }
 }
 
+/** Provides sign-in, registration, password recovery and guest access.  @remarks Code provenance requires author verification. */
 export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, onContinueAsGuest }) => {
   const isFi = language === 'fi';
   const [mode, setMode] = useState<Mode>('login');
@@ -75,12 +78,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
   const [busy, setBusy] = useState(false);
   const [resetSent, setResetSent] = useState(false);
 
+  /** Changes the authentication form mode and clears outdated feedback.  @remarks Code provenance requires author verification. */
   const switchMode = (next: Mode) => {
     setMode(next);
     setError(null);
     setResetSent(false);
   };
 
+  /** Requests a password-reset email and displays the result.  @remarks Code provenance requires author verification. */
   const handleResetPassword = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
@@ -102,6 +107,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
     }
   };
 
+  /** Validates and submits the selected authentication form.  @remarks Code provenance requires author verification. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault(); // Estetään sivun uudelleenlataus lomakkeen lähetyksessä.
     setError(null);

@@ -1,3 +1,5 @@
+/** @file Collects players and rules before creating a match. Code provenance requires author verification. */
+
 import React, { useState } from 'react';
 import { GameMode, FinishRule, Player, GameType } from '../../types/darts';
 import { initializeMatch } from '../../engine/scoring';
@@ -26,6 +28,7 @@ const AVATAR_COLORS = [
   '#06b6d4'  // Cyan
 ];
 
+/** Collects players and rules before creating a match.  @remarks Code provenance requires author verification. */
 export const NewGameModal: React.FC<NewGameModalProps> = ({
   onStartMatch,
   onClose,
@@ -54,6 +57,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
 
   const isFi = language === 'fi';
 
+  /** Adds the entered player to the match setup.  @remarks Code provenance requires author verification. */
   const handleAddPlayer = () => {
     const trimmed = newPlayerName.trim();
     if (!trimmed) return;
@@ -70,11 +74,13 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
     setNewPlayerName('');
   };
 
+  /** Removes the selected player from the match setup.  @remarks Code provenance requires author verification. */
   const handleRemovePlayer = (id: string) => {
     if (players.length <= 1) return;
     setPlayers(players.filter((p) => p.id !== id));
   };
 
+  /** Builds a match using the selected players and rules.  @remarks Code provenance requires author verification. */
   const handleStart = () => {
     if (players.length === 0) return;
     const match = initializeMatch(

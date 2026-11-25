@@ -1,4 +1,6 @@
-// [AI] Legikohtaiset kehityssarjat pelaajan graafeja varten.
+/** @file Groups match turns into legs and calculates development chart data. Code provenance requires author verification. */
+
+// [A] Legikohtaiset kehityssarjat pelaajan graafeja varten.
 // Laskee jokaisesta päättyneestä legistä yhden arvon (katkaisuprosentti lasketaan otteluittain).
 import { MatchState, TurnRecord } from '../types/darts';
 
@@ -15,10 +17,11 @@ export interface LegTrends {
   checkoutRate: TrendPoint[]; // ottelun katkaisuprosentti (osumat / mahdollisuudet)
 }
 
+/** Rounds a calculated trend value to the requested decimal precision.  @remarks Code provenance requires author verification. */
 const round = (n: number, decimals = 1) => Number(n.toFixed(decimals));
 
 /**
- * [AI] Jakaa ottelun vuorot legeihin vuoronumeron (turnIndex) perusteella.
+ * [A] Jakaa ottelun vuorot legeihin vuoronumeron (turnIndex) perusteella.
  * Legin raja on sen viimeisen vuoron turnIndex. Näin toimitaan myös selaimen muistista
  * ladatulla datalla, jossa LegRecord.turns voi sisältää myös aiempien legien vuoroja.
  */
@@ -32,7 +35,7 @@ export function splitTurnsByLeg(match: MatchState): TurnRecord[][] {
   return legs;
 }
 
-/** [AI] Laskee pelaajan kehityssarjat. Ottelut järjestetään vanhimmasta uusimpaan. */
+/** [A] Laskee pelaajan kehityssarjat. Ottelut järjestetään vanhimmasta uusimpaan. */
 export function computeLegTrends(matches: MatchState[], playerId: string): LegTrends {
   const trends: LegTrends = { firstDart: [], firstThreeDarts: [], legAverage: [], checkoutDarts: [], checkoutRate: [] };
   const chronological = matches

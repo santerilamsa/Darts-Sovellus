@@ -1,4 +1,6 @@
-// [AI] Viisi legikohtaista kehitysgraafia. Kunkin graafin pituus (montako viimeisintä tulosta)
+/** @file Displays recent leg statistics using the configured chart lengths. Code provenance requires author verification. */
+
+// [A] Viisi legikohtaista kehitysgraafia. Kunkin graafin pituus (montako viimeisintä tulosta)
 // tulee käyttäjän asetuksista (AppSettings.chartLengths).
 import React from 'react';
 import { Activity } from 'lucide-react';
@@ -23,7 +25,7 @@ interface TrendChartProps {
   isFi: boolean;
 }
 
-// [AI] Yksinkertainen pylväsgraafi samalla tyylillä kuin tilastonäkymän olemassa oleva graafi.
+// [A] Yksinkertainen pylväsgraafi samalla tyylillä kuin tilastonäkymän olemassa oleva graafi.
 const TrendChart: React.FC<TrendChartProps> = ({ title, subtitle, points, limit, unit = '', lowerIsBetter, isFi }) => {
   const shown = points.slice(-limit);
   const max = Math.max(...shown.map((p) => p.value), 1);
@@ -76,6 +78,7 @@ const TrendChart: React.FC<TrendChartProps> = ({ title, subtitle, points, limit,
   );
 };
 
+/** Displays recent leg statistics using the configured chart lengths.  @remarks Code provenance requires author verification. */
 export const LegTrendCharts: React.FC<LegTrendChartsProps> = ({ matches, playerId, chartLengths, language = 'fi' }) => {
   const isFi = language === 'fi';
   const trends = computeLegTrends(matches, playerId);

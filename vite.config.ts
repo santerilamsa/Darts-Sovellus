@@ -1,3 +1,5 @@
+/** @file Configures React, Tailwind, import aliases and development hot reloading. Code provenance requires author verification. */
+
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { fileURLToPath, URL } from 'node:url';
