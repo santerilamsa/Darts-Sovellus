@@ -554,7 +554,8 @@ export function computePlayerStats(match: MatchState, playerId: string): PlayerS
 
   playerTurns.forEach((turn) => {
     totalDarts += turn.darts.length;
-    const scoreInTurn = turn.darts.reduce((sum, d) => sum + (d.isBust ? 0 : d.score), 0);
+    // [AI] Bust-vuoro tuottaa 0 pistettä, koska pisteet palautetaan vuoron alkuun.
+    const scoreInTurn = turn.isBust ? 0 : turn.darts.reduce((sum, d) => sum + d.score, 0);
     totalScored += scoreInTurn;
 
     if (scoreInTurn > highestTurn) highestTurn = scoreInTurn;
@@ -595,7 +596,7 @@ export function computePlayerStats(match: MatchState, playerId: string): PlayerS
         turn.darts.forEach((d) => {
           if (legDarts < 9) {
             first9DartsCount++;
-            first9DartsScored += d.score;
+            first9DartsScored += turn.isBust ? 0 : d.score; // [AI] bust-vuoro = 0
             legDarts++;
           }
         });
@@ -666,7 +667,8 @@ export function aggregatePlayerStats(matches: MatchState[], playerId: string, pl
       .filter((t) => t.playerId === playerId)
       .forEach((turn) => {
         totalDarts += turn.darts.length;
-        const turnScore = turn.darts.reduce((sum, d) => sum + (d.isBust ? 0 : d.score), 0);
+        // [AI] Bust-vuoro tuottaa 0 pistettä, koska pisteet palautetaan vuoron alkuun.
+        const turnScore = turn.isBust ? 0 : turn.darts.reduce((sum, d) => sum + d.score, 0);
         totalScored += turnScore;
 
         if (turnScore > highestTurn) highestTurn = turnScore;
@@ -702,7 +704,7 @@ export function aggregatePlayerStats(matches: MatchState[], playerId: string, pl
           turn.darts.forEach((d) => {
             if (legDarts < 9) {
               first9DartsCount++;
-              first9DartsScored += d.score;
+              first9DartsScored += turn.isBust ? 0 : d.score; // [AI] bust-vuoro = 0
               legDarts++;
             }
           });

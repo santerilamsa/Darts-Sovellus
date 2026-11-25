@@ -169,6 +169,14 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   assert('Darts per leg counts only that leg', twoLegs.completedLegs.length === 2 &&
     twoLegs.completedLegs[0].dartsCount[p1] === 4 && twoLegs.completedLegs[1].dartsCount[p1] === 4);
   assert('Average darts per leg is 4 for two 4-dart legs', computePlayerStats(twoLegs, p1).averageDartsPerLeg === 4);
+  // [AI] Bust-vuoron pisteet eivät saa nostaa keskiarvoa: 101 -> T20 (jää 41) -> T19 = 57 > 41 = bust.
+  let bustMatch = initializeMatch([testPlayers[0]], 101, 'double_out', 1, 1, 'solo');
+  bustMatch = processThrow(bustMatch, createDartThrow(20, 3)).nextState;
+  bustMatch = processThrow(bustMatch, createDartThrow(19, 3)).nextState;
+  const bustStats = computePlayerStats(bustMatch, testPlayers[0].id);
+  assert('Bust turn scores 0 points in live stats', bustStats.totalScored === 0 && bustStats.highestTurn === 0 && bustStats.threeDartAvg === 0);
+  const bustHistory = aggregatePlayerStats([bustMatch], testPlayers[0].id, testPlayers[0].name);
+  assert('Bust turn scores 0 points in history stats', bustHistory.totalScored === 0 && bustHistory.highestTurn === 0);
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };
 }
