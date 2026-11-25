@@ -10,6 +10,10 @@ export interface CheckoutRoute {
   darts: string[]; // e.g. ["T20", "T20", "Bull"]
   alternate?: string[]; // e.g. ["T20", "T18", "D18"]
   note?: string;
+  // [AI] Englanninkielinen huomautus (note on suomeksi).
+  noteEn?: string;
+  // [AI] Valmisteluehdotus: pistemäärä, joka vuoron jälkeen jää (esim. 32 = D16). Puuttuu, jos reitti lopettaa.
+  leave?: number;
 }
 
 // Canonical checkout table for scores 2 - 170
@@ -190,7 +194,7 @@ export const CHECKOUT_MAP: Record<number, CheckoutRoute> = {
   161: { score: 161, darts: ['T20', 'T17', 'Bull'] },
   164: { score: 164, darts: ['T20', 'T18', 'Bull'], alternate: ['T19', 'T19', 'Bull'] },
   167: { score: 167, darts: ['T20', 'T19', 'Bull'] },
-  170: { score: 170, darts: ['T20', 'T20', 'Bull'], note: 'Maksimicheckout ("The Big Fish")' }
+  170: { score: 170, darts: ['T20', 'T20', 'Bull'], note: 'Maksimicheckout ("The Big Fish")', noteEn: 'Maximum checkout ("The Big Fish")' }
 };
 
 // Bogey numbers (cannot checkout with 3 darts in Double Out)
@@ -223,46 +227,26 @@ export function getCheckoutRoute(
 
   // Straight Out checkouts
   if (finishRule === 'straight_out') {
-    if (score <= 20) {
-      return { score, darts: [`S${score}`] };
+    // [AI] Lyhin reitti oikeilla sektoreilla (aiemmin esim. 100 -> "S40", jota ei ole taululla).
+    for (let count = 1; count <= dartsRemaining; count++) {
+      const darts = findDartsSumming(score, count, SETUP_DARTS);
+      if (darts) return { score, darts };
     }
-    if (score <= 40 && score % 2 === 0) {
-      return { score, darts: [`D${score / 2}`] };
-    }
-    if (score <= 60 && score % 3 === 0) {
-      return { score, darts: [`T${score / 3}`] };
-    }
-    if (score === 25) return { score, darts: ['25'] };
-    if (score === 50) return { score, darts: ['Bull'] };
-    if (score <= 60) {
-      return { score, darts: ['S20', `S${score - 20}`] };
-    }
-    return {
-      score,
-      darts: ['T20', score - 60 <= 60 ? `S${score - 60}` : 'T20']
-    };
+    // Ei lopetusta näillä tikoilla: suurin tikka, joka ei mene yli.
+    const best = SETUP_DARTS.find((d) => d.value <= score);
+    return best ? { score, darts: [best.code] } : null;
   }
 
   // Double Out checkouts
   if (BOGEY_NUMBERS.includes(score)) {
-    // Provide a smart setup suggestion
-    return {
-      score,
-      darts: ['T20', 'T20', 'T20'],
-      note: 'Ei suoraa lopetusta (Bogey). Heitä T20 pedataksesi tuplan.'
-    };
+    // [AI] Bogey-luvusta ei voi lopettaa: petataan hyvä jättö (aiemmin T20-T20-T20, joka meni yli).
+    return getSetupRoute(score, dartsRemaining, preferredDouble);
   }
 
   const route = CHECKOUT_MAP[score];
   if (!route) {
-    if (score <= 180) {
-      return {
-        score,
-        darts: ['T20'],
-        note: 'Petaa heittämällä T20'
-      };
-    }
-    return null;
+    // [AI] Ei lopetusta (esim. 171-180): petataan hyvä jättö.
+    return getSetupRoute(score, dartsRemaining, preferredDouble);
   }
 
   // If player has fewer darts remaining than the full route, check if partial route is possible
@@ -275,7 +259,7 @@ export function getCheckoutRoute(
       if (score === 50) {
         return { score, darts: ['Bull'] };
       }
-      return null; // Not possible with 1 dart
+      return getSetupRoute(score, dartsRemaining, preferredDouble); // [AI] petaus, kun lopetus ei onnistu
     }
     if (dartsRemaining === 2) {
       // Scores <= 110 can be done in 2 darts
@@ -285,7 +269,7 @@ export function getCheckoutRoute(
       if (route.alternate && route.alternate.length <= 2) {
         return { score, darts: route.alternate };
       }
-      return null;
+      return getSetupRoute(score, dartsRemaining, preferredDouble); // [AI] petaus, kun lopetus ei onnistu
     }
   }
 
@@ -344,4 +328,49 @@ export function getRoutesToDouble(
   }
 
   return routes.slice(0, limit);
+}
+
+// [AI] Hyvät jätöt ammattilaisten suosimassa järjestyksessä: tuplat, joista hudin jälkeen jää vielä tupla
+// (esim. 32 -> S16 -> 16 = D8). Pelaajan suosikkitupla menee listan kärkeen.
+const PREFERRED_LEAVES = [32, 40, 36, 24, 16, 20, 8, 12, 28, 38, 34, 30, 26, 22, 18, 14, 10, 6, 4, 2, 50];
+
+// [AI] Petauksessa käytetään vain yksöisiä ja triploja (ei tuplia eikä bullia).
+const SETUP_ONLY_DARTS: SetupDart[] = SETUP_DARTS.filter((d) => d.code.startsWith('S') || d.code.startsWith('T'));
+
+/**
+ * [AI] Etsii täsmälleen `count` tikkaa, joiden summa on `target`. Tikat laskevassa järjestyksessä,
+ * joten ensimmäinen löydetty reitti käyttää suurimpia tikkoja (esim. T20 ensin).
+ */
+function findDartsSumming(target: number, count: number, pool: SetupDart[], start: number = 0): string[] | null {
+  if (count === 0) return target === 0 ? [] : null;
+  for (let i = start; i < pool.length; i++) {
+    const dart = pool[i];
+    if (dart.value > target) continue;
+    if (dart.value * count < target) break; // loput tikat ovat pienempiä eivätkä riitä
+    const rest = findDartsSumming(target - dart.value, count - 1, pool, i);
+    if (rest) return [dart.code, ...rest];
+  }
+  return null;
+}
+
+/**
+ * [AI] Petausreitti, kun lopetus ei onnistu tällä vuorolla (bogey-luvut, yli 170, liian vähän tikkoja).
+ * Reitti ei mene koskaan yli, ja se jättää hyvän tuplalopetuksen seuraavalle vuorolle.
+ */
+export function getSetupRoute(
+  score: number,
+  dartsRemaining: number,
+  preferredDouble?: number | null
+): CheckoutRoute | null {
+  const favourite =
+    preferredDouble != null && preferredDouble >= 1 && preferredDouble <= 20 ? preferredDouble * 2 : null;
+  const leaves = favourite ? [favourite, ...PREFERRED_LEAVES.filter((l) => l !== favourite)] : PREFERRED_LEAVES;
+
+  for (let count = dartsRemaining; count >= 1; count--) {
+    for (const leave of leaves) {
+      const darts = findDartsSumming(score - leave, count, SETUP_ONLY_DARTS);
+      if (darts) return { score, darts, leave };
+    }
+  }
+  return score - 60 >= 2 ? { score, darts: ['T20'] } : null;
 }

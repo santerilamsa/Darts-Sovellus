@@ -1,7 +1,7 @@
 /** @file Tests provides standard checkout routes and routes to a preferred finishing double. Code provenance requires author verification. */
 
 // [A] Yksikkötestit suosikkitupla-reiteille (ajetaan npm test -komennolla).
-import { getRoutesToDouble } from './checkouts'; 
+import { getRoutesToDouble, getCheckoutRoute, getSetupRoute, BOGEY_NUMBERS } from './checkouts'; 
  
 export interface CheckoutTestResult { 
   name: string; 
@@ -27,5 +27,32 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
   check('Vain kaksi tikkaa jäljellä: ei kolmen tikan reittejä', getRoutesToDouble(100, 16, 2).length === 0); 
   check('Raja (limit) rajaa reittien määrän', getRoutesToDouble(100, 16, 3, 1).length === 1); 
  
+  // [AI] Petaus: tikkakoodin pisteet ja kelvollisuus (vain taulun oikeat sektorit).
+  const dartValue = (code: string): number | null => {
+    if (code === 'Bull') return 50;
+    if (code === '25') return 25;
+    const m = /^([SDT])(\d+)$/.exec(code);
+    if (!m) return null;
+    const n = Number(m[2]);
+    if (n < 1 || n > 20) return null;
+    return n * (m[1] === 'S' ? 1 : m[1] === 'D' ? 2 : 3);
+  };
+  const sum = (darts: string[]) => darts.reduce((acc, d) => acc + (dartValue(d) ?? NaN), 0);
+  const isFinishingDouble = (n: number) => n === 50 || (n >= 2 && n <= 40 && n % 2 === 0);
+
+  check('Bogey-luvut: petaus ei mene yli ja jättää tuplan', BOGEY_NUMBERS.every((n) => {
+    const r = getCheckoutRoute(n, 3, 'double_out');
+    return !!r && r.leave !== undefined && isFinishingDouble(r.leave) && r.darts.length <= 3 && sum(r.darts) + r.leave === n;
+  }));
+  check('169: T20 + T20 + S17 jättää 32 (D16)', same(getCheckoutRoute(169, 3, 'double_out')?.darts, ['T20', 'T20', 'S17']) &&
+    getCheckoutRoute(169, 3, 'double_out')?.leave === 32);
+  check('Yli 170 (176) petataan suosikkituplaan D10', getCheckoutRoute(176, 3, 'double_out', 10)?.leave === 20);
+  check('Yksi tikka 100:sta: T20 jättää 40 (D20)', same(getSetupRoute(100, 1)?.darts, ['T20']) && getSetupRoute(100, 1)?.leave === 40);
+  check('Straight out 100: oikeat sektorit (T20 + D20)', same(getCheckoutRoute(100, 3, 'straight_out')?.darts, ['T20', 'D20']));
+  check('Straight out 21-60: kaikki tikat ovat taulun sektoreita', Array.from({ length: 40 }, (_, i) => i + 21).every((n) => {
+    const r = getCheckoutRoute(n, 3, 'straight_out');
+    return !!r && sum(r.darts) === n;
+  }));
+
   return { allPassed: results.every((r) => r.passed), results }; 
 } 
