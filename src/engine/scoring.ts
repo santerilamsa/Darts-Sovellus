@@ -268,18 +268,21 @@ export function processThrow(state: MatchState, dart: DartThrow): {
     const nextPlayerIndex = (state.activePlayerIndex + 1) % state.players.length;
     const nextPlayer = state.players[nextPlayerIndex];
 
+    const restoredScores = {
+      ...state.playerScores,
+      [activePlayer.id]: startScore // restored
+    };
+
     const nextState: MatchState = {
       ...state,
-      playerScores: {
-        ...state.playerScores,
-        [activePlayer.id]: startScore // restored
-      },
+      playerScores: restoredScores,
       currentTurnDarts: [],
       allTurns: [...state.allTurns, turnRecord],
       activePlayerIndex: nextPlayerIndex,
+      // [AI] Seuraavan pelaajan aloituspisteet päivitetyistä pisteistä (soolopelissä seuraava pelaaja on sama).
       turnStartScore: {
         ...state.turnStartScore,
-        [nextPlayer.id]: state.playerScores[nextPlayer.id]
+        [nextPlayer.id]: restoredScores[nextPlayer.id]
       },
       updatedAt: Date.now()
     };
@@ -444,18 +447,21 @@ export function processThrow(state: MatchState, dart: DartThrow): {
     const nextPlayerIndex = (state.activePlayerIndex + 1) % state.players.length;
     const nextPlayer = state.players[nextPlayerIndex];
 
+    const updatedScores = {
+      ...state.playerScores,
+      [activePlayer.id]: newScore
+    };
+
     const nextState: MatchState = {
       ...state,
-      playerScores: {
-        ...state.playerScores,
-        [activePlayer.id]: newScore
-      },
+      playerScores: updatedScores,
       currentTurnDarts: [],
       allTurns: [...state.allTurns, turnRecord],
       activePlayerIndex: nextPlayerIndex,
+      // [AI] Seuraavan pelaajan aloituspisteet päivitetyistä pisteistä (soolopelissä seuraava pelaaja on sama).
       turnStartScore: {
         ...state.turnStartScore,
-        [nextPlayer.id]: state.playerScores[nextPlayer.id]
+        [nextPlayer.id]: updatedScores[nextPlayer.id]
       },
       updatedAt: Date.now()
     };

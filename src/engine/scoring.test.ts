@@ -200,6 +200,14 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   assert('1 and 171 are not double-out opportunities', !isCheckoutOpportunity(1, 'double_out') && !isCheckoutOpportunity(171, 'double_out'));
   assert('Bull (50) and 2 are double-out opportunities', isCheckoutOpportunity(50, 'double_out') && isCheckoutOpportunity(2, 'double_out'));
   assert('Straight out allows 180 but not 179', isCheckoutOpportunity(180, 'straight_out') && !isCheckoutOpportunity(179, 'straight_out'));
+  // [AI] Soolopelissä uuden vuoron aloituspisteet ovat edellisen vuoron lopputulos, ja bust palauttaa ne.
+  let soloStart = initializeMatch([testPlayers[0]], 101, 'double_out', 1, 1, 'solo');
+  for (const dart of [createDartThrow(20, 3), createDartThrow(9, 1), createDartThrow(16, 1)]) {
+    soloStart = processThrow(soloStart, dart).nextState; // 101 -> 16
+  }
+  assert('Solo: next turn starts from the score after the previous turn', soloStart.turnStartScore[testPlayers[0].id] === 16);
+  soloStart = processThrow(soloStart, createDartThrow(20, 1)).nextState; // 20 > 16 = bust
+  assert('Solo: bust restores the correct turn start score', soloStart.playerScores[testPlayers[0].id] === 16);
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };
 }
