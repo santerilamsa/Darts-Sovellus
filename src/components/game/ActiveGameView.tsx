@@ -33,11 +33,7 @@ interface ActiveGameViewProps {
   celebrationsEnabled?: boolean;
   // [AI] Montako vaihtoehtoista reittiä näytetään optimaalisen lisäksi (0 = vain optimaalinen).
   checkoutAlternatives?: number;
-<<<<<<< HEAD
-  preferredDouble?: number;
-=======
   preferredDouble?: number | null;
->>>>>>> 12732f25c1297b1acaa149aa6044b953b0ce366d
 }
 
 export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
@@ -51,11 +47,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   language = 'fi',
   celebrationsEnabled = true,
   checkoutAlternatives = 1, // [AI]
-<<<<<<< HEAD
-  preferredDouble
-=======
   preferredDouble = null
->>>>>>> 12732f25c1297b1acaa149aa6044b953b0ce366d
 }) => {
   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
   const [lastBustMessage, setLastBustMessage] = useState<string | null>(null);

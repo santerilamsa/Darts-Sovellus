@@ -52,7 +52,7 @@ export const CHECKOUT_MAP: Record<number, CheckoutRoute> = {
   38: { score: 38, darts: ['D19'] },
   39: { score: 39, darts: ['S7', 'D16'], alternate: ['S19', 'D10'] },
   40: { score: 40, darts: ['D20'] },
-  
+
   // 41 - 60
   41: { score: 41, darts: ['S9', 'D16'], alternate: ['S1', 'D20'] },
   42: { score: 42, darts: ['S10', 'D16'], alternate: ['S6', 'D18'] },
@@ -197,14 +197,6 @@ export const BOGEY_NUMBERS = [159, 162, 163, 165, 166, 168, 169];
 /**
  * Returns the recommended checkout route for remaining score and darts left
  */
-<<<<<<< HEAD
-export function getCheckoutRoute(score: number, dartsRemaining: number, finishRule: 'double_out' | 'straight_out', preferredDouble?: number): CheckoutRoute | null {
-  if (finishRule === 'double_out' && preferredDouble && Number.isInteger(preferredDouble) && preferredDouble >= 1 && preferredDouble <= 20) {
-    const preferred = getPreferredCheckoutRoute(score, dartsRemaining, preferredDouble);
-    if (preferred) return preferred;
-  }
-  if (score <= 1) return null;
-=======
 export function getCheckoutRoute(
   score: number,
   dartsRemaining: number,
@@ -222,8 +214,9 @@ export function getCheckoutRoute(
     if (routes.length > 0) {
       return { score, darts: routes[0] };
     }
-  }  if (score <= 1) return null;
->>>>>>> 12732f25c1297b1acaa149aa6044b953b0ce366d
+  }
+
+  if (score <= 1) return null;
   if (score > 180) return null;
 
   // Straight Out checkouts
@@ -296,89 +289,57 @@ export function getCheckoutRoute(
 
   return route;
 }
-<<<<<<< HEAD
+// [AI] Suosikkitupla: laskee lopetusreitit, jotka päättyvät pelaajan valitsemaan tuplaan.
+interface SetupDart {
+  code: string;
+  value: number;
+}
 
-/** [A] AI-generated code. Finds the shortest route ending on the selected double. */
-export function getPreferredCheckoutRoute(score: number, dartsRemaining: number, double: number): CheckoutRoute | null {
-  if (!Number.isInteger(score) || !Number.isInteger(dartsRemaining) || dartsRemaining < 1 || dartsRemaining > 3 ||
-      !Number.isInteger(double) || double < 1 || double > 20) return null;
-  const target = double * 2;
-  const shots = [
-    ...Array.from({ length: 20 }, (_, i) => ({ code: `S${20 - i}`, points: 20 - i })),
-    ...Array.from({ length: 20 }, (_, i) => ({ code: `T${20 - i}`, points: (20 - i) * 3 })),
-    ...Array.from({ length: 20 }, (_, i) => ({ code: `D${20 - i}`, points: (20 - i) * 2 })),
-    { code: '25', points: 25 }, { code: 'Bull', points: 50 }
-  ];
-  let routes = [{ remaining: score, darts: [] as string[] }];
-  for (let used = 0; used < dartsRemaining; used++) {
-    const finish = routes.find((route) => route.remaining === target);
-    if (finish) return { score, darts: [...finish.darts, `D${double}`] };
-    const next = new Map<number, { remaining: number; darts: string[] }>();
-    for (const route of routes) {
-      for (const shot of shots) {
-        const remaining = route.remaining - shot.points;
-        if (remaining >= target && !next.has(remaining)) {
-          next.set(remaining, { remaining, darts: [...route.darts, shot.code] });
+// Valmistelutikat arvon mukaan suurimmasta pienimpään; samalla arvolla S ennen T ennen D.
+const SETUP_DARTS: SetupDart[] = (() => {
+  const darts: SetupDart[] = [{ code: 'Bull', value: 50 }, { code: '25', value: 25 }];
+  for (let n = 1; n <= 20; n++) {
+    darts.push({ code: `S${n}`, value: n }, { code: `T${n}`, value: n * 3 }, { code: `D${n}`, value: n * 2 });
+  }
+  const rank = (code: string) => (code.startsWith('S') ? 0 : code.startsWith('T') ? 1 : 2);
+  return darts.sort((a, b) => b.value - a.value || rank(a.code) - rank(b.code));
+})();
+
+/**
+* Palauttaa enintään `limit` reittiä, jotka päättyvät tuplaan `double` (1-20 tai 25 = Bull).
+* Lyhyet reitit tulevat ensin. Tyhjä lista, jos reittiä ei ole.
+*/
+export function getRoutesToDouble(
+  score: number,
+  double: number,
+  dartsRemaining: number = 3,
+  limit: number = 2
+): string[][] {
+  const validDouble = (Number.isInteger(double) && double >= 1 && double <= 20) || double === 25;
+  if (!validDouble || !Number.isInteger(score) || score < 2) return [];
+
+  const finishCode = double === 25 ? 'Bull' : `D${double}`;
+  const rest = score - double * 2;
+  if (rest < 0) return [];
+  if (rest === 0) return [[finishCode]];
+
+  const routes: string[][] = [];
+
+  if (dartsRemaining >= 2) {
+    for (const a of SETUP_DARTS) {
+      if (a.value === rest) routes.push([a.code, finishCode]);
+    }
+  }
+
+  if (dartsRemaining >= 3) {
+    for (let i = 0; i < SETUP_DARTS.length; i++) {
+      for (let j = i; j < SETUP_DARTS.length; j++) {
+        if (SETUP_DARTS[i].value + SETUP_DARTS[j].value === rest) {
+          routes.push([SETUP_DARTS[i].code, SETUP_DARTS[j].code, finishCode]);
         }
       }
     }
-    routes = [...next.values()];
   }
-  return null;
+
+  return routes.slice(0, limit);
 }
-=======
-// [AI] Suosikkitupla: laskee lopetusreitit, jotka päättyvät pelaajan valitsemaan tuplaan. 
-interface SetupDart { 
-  code: string; 
-  value: number; 
-} 
- 
-// Valmistelutikat arvon mukaan suurimmasta pienimpään; samalla arvolla S ennen T ennen D. 
-const SETUP_DARTS: SetupDart[] = (() => { 
-  const darts: SetupDart[] = [{ code: 'Bull', value: 50 }, { code: '25', value: 25 }]; 
-  for (let n = 1; n <= 20; n++) { 
-    darts.push({ code: `S${n}`, value: n }, { code: `T${n}`, value: n * 3 }, { code: `D${n}`, value: n * 2 }); 
-  } 
-  const rank = (code: string) => (code.startsWith('S') ? 0 : code.startsWith('T') ? 1 : 2); 
-  return darts.sort((a, b) => b.value - a.value || rank(a.code) - rank(b.code)); 
-})(); 
- 
-/** 
-* Palauttaa enintään `limit` reittiä, jotka päättyvät tuplaan `double` (1-20 tai 25 = Bull). 
-* Lyhyet reitit tulevat ensin. Tyhjä lista, jos reittiä ei ole. 
-*/ 
-export function getRoutesToDouble( 
-  score: number, 
-  double: number, 
-  dartsRemaining: number = 3, 
-  limit: number = 2 
-): string[][] { 
-  const validDouble = (Number.isInteger(double) && double >= 1 && double <= 20) || double === 25; 
-  if (!validDouble || !Number.isInteger(score) || score < 2) return []; 
- 
-  const finishCode = double === 25 ? 'Bull' : `D${double}`; 
-  const rest = score - double * 2; 
-  if (rest < 0) return []; 
-  if (rest === 0) return [[finishCode]]; 
- 
-  const routes: string[][] = []; 
- 
-  if (dartsRemaining >= 2) { 
-    for (const a of SETUP_DARTS) { 
-      if (a.value === rest) routes.push([a.code, finishCode]); 
-    } 
-  } 
- 
-  if (dartsRemaining >= 3) { 
-    for (let i = 0; i < SETUP_DARTS.length; i++) { 
-      for (let j = i; j < SETUP_DARTS.length; j++) { 
-        if (SETUP_DARTS[i].value + SETUP_DARTS[j].value === rest) { 
-          routes.push([SETUP_DARTS[i].code, SETUP_DARTS[j].code, finishCode]); 
-        } 
-      } 
-    } 
-  } 
- 
-  return routes.slice(0, limit); 
-} 
->>>>>>> 12732f25c1297b1acaa149aa6044b953b0ce366d
