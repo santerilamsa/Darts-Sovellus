@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from 'react';
+﻿import React, { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
   MatchState,
@@ -385,6 +385,7 @@ export default function App() {
             language={settings.language}
             celebrationsEnabled={settings.celebrationsEnabled !== false}
             checkoutAlternatives={settings.checkoutAlternatives} // [AI]
+            preferredDouble={settings.preferredDouble}
           />
         )}
 
@@ -489,3 +490,4 @@ export default function App() {
     </div>
   );
 }
+

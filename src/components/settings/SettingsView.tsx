@@ -312,6 +312,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
+        {/* Preferred checkout double */}
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-6 border-b border-line">
+          <div>
+            <label htmlFor="setting-preferred-double" className="text-sm font-medium text-chalk block">
+              {isFi ? 'Suosikkitupla' : 'Preferred checkout double'}
+            </label>
+            <div className="text-xs text-stone-400">
+              {isFi
+                ? 'Suosi valittua tuplaa Double Out -lopetusehdotuksissa'
+                : 'Prefer this double in Double Out checkout suggestions'}
+            </div>
+          </div>
+          <select
+            id="setting-preferred-double"
+            value={settings.preferredDouble ?? ''}
+            onChange={(e) =>
+              onUpdateSettings({
+                ...settings,
+                preferredDouble: e.target.value === '' ? null : Number(e.target.value)
+              })
+            }
+            className="w-full sm:w-40 bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-sm font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
+          >
+            <option value="">{isFi ? 'Ei suosikkia' : 'No preference'}</option>
+            {Array.from({ length: 20 }, (_, i) => i + 1).map((double) => (
+              <option key={double} value={double}>D{double}</option>
+            ))}
+          </select>
+        </div>
+
         {/* Default Game Rules */}
         <div className="space-y-4 pb-6 border-b border-line">
           <div className="text-sm font-medium text-chalk flex items-center gap-2">

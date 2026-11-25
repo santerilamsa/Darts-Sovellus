@@ -19,6 +19,7 @@ export const DEFAULT_CHART_LENGTHS: ChartLengths = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  preferredDouble: null,
   language: 'fi',
   preferredDouble: null,
   soundEnabled: true,
@@ -66,6 +67,13 @@ export function sanitizeSettings(raw: unknown): AppSettings {
     clampInt(charts[key], L.chartLength.min, L.chartLength.max, DEFAULT_CHART_LENGTHS[key]);
 
   return {
+    preferredDouble:
+      typeof r.preferredDouble === 'number' &&
+      Number.isInteger(r.preferredDouble) &&
+      r.preferredDouble >= 1 &&
+      r.preferredDouble <= 20
+        ? r.preferredDouble
+        : null,
     language: oneOf(r.language, ['fi', 'en'] as const, D.language),
     preferredDouble: typeof r.preferredDouble === 'number' && Number.isInteger(r.preferredDouble) &&
       r.preferredDouble >= 1 && r.preferredDouble <= 20 ? r.preferredDouble : null,

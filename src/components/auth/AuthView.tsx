@@ -1,9 +1,9 @@
 // [AI] Kirjautumis- ja rekisteröitymisnäkymä. Näytetään, kun käyttäjä ei ole kirjautunut.
 import React, { useState } from 'react';
-import { LogIn, UserPlus } from 'lucide-react';
+import { LogIn, UserPlus, KeyRound, ArrowLeft } from 'lucide-react';
 import { BrandMark } from '../navigation/BrandMark';
 import { HeroBoard } from '../dashboard/HeroBoard';
-import { registerWithEmail, loginWithEmail } from '../../firebase/auth';
+import { registerWithEmail, loginWithEmail, sendPasswordReset } from '../../firebase/auth';
 import {
   validateRegistration,
   RegistrationError,
@@ -17,7 +17,7 @@ interface AuthViewProps {
   onContinueAsGuest: () => void;
 }
 
-type Mode = 'login' | 'register';
+type Mode = 'login' | 'register' | 'forgot_password';
 
 // Muuttaa oman validoinnin virhekoodin käyttäjälle näytettäväksi tekstiksi.
 function validationMessage(code: RegistrationError, isFi: boolean): string {
@@ -73,10 +73,33 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
   const [passwordConfirm, setPasswordConfirm] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [resetSent, setResetSent] = useState(false);
 
   const switchMode = (next: Mode) => {
     setMode(next);
     setError(null);
+    setResetSent(false);
+  };
+
+  const handleResetPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setError(null);
+
+    const trimmed = email.trim();
+    if (!trimmed) {
+      setError(isFi ? 'Syötä sähköpostiosoite.' : 'Please enter your email address.');
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await sendPasswordReset(trimmed);
+      setResetSent(true);
+    } catch (err) {
+      setError(firebaseMessage(err, isFi));
+    } finally {
+      setBusy(false);
+    }
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -149,96 +172,182 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
         <h1 className="text-4xl font-display font-bold uppercase leading-none mb-2">
           {mode === 'login'
             ? isFi ? 'Kirjaudu sisään' : 'Sign in'
-            : isFi ? 'Luo tili' : 'Create account'}
+            : mode === 'register'
+              ? isFi ? 'Luo tili' : 'Create account'
+              : isFi ? 'Salasana unohtunut' : 'Forgot password'}
         </h1>
         <p className="text-sm text-stone-400 mb-6">
           {mode === 'login'
             ? isFi ? 'Tervetuloa takaisin pelaamaan.' : 'Welcome back, ready to play?'
-            : isFi ? 'Rekisteröidy aloittaaksesi pelaamisen.' : 'Register to start playing.'}
+            : mode === 'register'
+              ? isFi ? 'Rekisteröidy aloittaaksesi pelaamisen.' : 'Register to start playing.'
+              : isFi
+                ? 'Syötä sähköpostiosoitteesi, niin lähetämme sinulle linkin salasanan vaihtamiseksi.'
+                : 'Enter your email address and we will send you a reset link.'}
         </p>
 
-        <form onSubmit={handleSubmit} className="space-y-4" noValidate>
-          {mode === 'register' && (
-            <>
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className={labelClass} htmlFor="firstName">{isFi ? 'Etunimi' : 'First name'}</label>
-                  <input id="firstName" className={inputClass} value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" />
-                </div>
-                <div>
-                  <label className={labelClass} htmlFor="lastName">{isFi ? 'Sukunimi' : 'Last name'}</label>
-                  <input id="lastName" className={inputClass} value={lastName}
-                    onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" />
-                </div>
+        {mode === 'forgot_password' ? (
+          resetSent ? (
+            <div className="space-y-4">
+              <div className="p-4 bg-accent/15 border border-accent/40 rounded-lg text-sm text-stone-100">
+                <p className="font-semibold text-accent mb-1">
+                  {isFi ? 'Palautuslinkki lähetetty!' : 'Reset link sent!'}
+                </p>
+                <p className="text-stone-300 text-xs leading-relaxed">
+                  {isFi
+                    ? `Olemme lähettäneet salasanan palautuslinkin osoitteeseen ${email}. Tarkista sähköpostisi ja seuraa ohjeita.`
+                    : `We sent a password reset link to ${email}. Please check your inbox and follow the instructions.`}
+                </p>
               </div>
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="w-full flex items-center justify-center gap-2 bg-chalk text-black font-medium rounded-lg py-3 text-sm hover:bg-chalk-hi transition-colors"
+              >
+                <ArrowLeft className="w-4 h-4" />
+                {isFi ? 'Palaa kirjautumiseen' : 'Back to sign in'}
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={handleResetPassword} className="space-y-4" noValidate>
               <div>
-                <label className={labelClass} htmlFor="nickname">
-                  {isFi ? 'Lempinimi (näkyy pelissä)' : 'Nickname (shown in game)'}
-                </label>
-                <input id="nickname" className={inputClass} value={nickname}
-                  onChange={(e) => setNickname(e.target.value)} autoComplete="nickname" />
+                <label className={labelClass} htmlFor="resetEmail">{isFi ? 'Sähköposti' : 'Email'}</label>
+                <input
+                  id="resetEmail"
+                  type="email"
+                  className={inputClass}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  autoComplete="email"
+                  placeholder="name@example.com"
+                  required
+                />
               </div>
-            </>
-          )}
 
-          <div>
-            <label className={labelClass} htmlFor="email">{isFi ? 'Sähköposti' : 'Email'}</label>
-            <input id="email" type="email" className={inputClass} value={email}
-              onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
-          </div>
+              {error && (
+                <div role="alert" className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3">
+                  {error}
+                </div>
+              )}
 
-          <div>
-            <label className={labelClass} htmlFor="password">{isFi ? 'Salasana' : 'Password'}</label>
-            <input id="password" type="password" className={inputClass} value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
-          </div>
+              <button
+                type="submit"
+                disabled={busy}
+                className="w-full flex items-center justify-center gap-2 bg-chalk text-black font-medium rounded-lg py-3 text-sm disabled:opacity-60 hover:bg-chalk-hi transition-colors"
+              >
+                <KeyRound className="w-4 h-4" />
+                {busy
+                  ? isFi ? 'Lähetetään...' : 'Sending...'
+                  : isFi ? 'Lähetä palautuslinkki' : 'Send reset link'}
+              </button>
 
-          {mode === 'register' && (
+              <button
+                type="button"
+                onClick={() => switchMode('login')}
+                className="w-full flex items-center justify-center gap-2 text-stone-400 hover:text-stone-200 py-2 text-xs transition-colors"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                {isFi ? 'Takaisin kirjautumiseen' : 'Back to sign in'}
+              </button>
+            </form>
+          )
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
+            {mode === 'register' && (
+              <>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className={labelClass} htmlFor="firstName">{isFi ? 'Etunimi' : 'First name'}</label>
+                    <input id="firstName" className={inputClass} value={firstName}
+                      onChange={(e) => setFirstName(e.target.value)} autoComplete="given-name" />
+                  </div>
+                  <div>
+                    <label className={labelClass} htmlFor="lastName">{isFi ? 'Sukunimi' : 'Last name'}</label>
+                    <input id="lastName" className={inputClass} value={lastName}
+                      onChange={(e) => setLastName(e.target.value)} autoComplete="family-name" />
+                  </div>
+                </div>
+                <div>
+                  <label className={labelClass} htmlFor="nickname">
+                    {isFi ? 'Lempinimi (näkyy pelissä)' : 'Nickname (shown in game)'}
+                  </label>
+                  <input id="nickname" className={inputClass} value={nickname}
+                    onChange={(e) => setNickname(e.target.value)} autoComplete="nickname" />
+                </div>
+              </>
+            )}
+
             <div>
-              <label className={labelClass} htmlFor="passwordConfirm">
-                {isFi ? 'Salasana uudelleen' : 'Confirm password'}
-              </label>
-              <input id="passwordConfirm" type="password" className={inputClass} value={passwordConfirm}
-                onChange={(e) => setPasswordConfirm(e.target.value)} autoComplete="new-password" />
+              <label className={labelClass} htmlFor="email">{isFi ? 'Sähköposti' : 'Email'}</label>
+              <input id="email" type="email" className={inputClass} value={email}
+                onChange={(e) => setEmail(e.target.value)} autoComplete="email" />
             </div>
-          )}
 
-          {error && (
-            <div role="alert" className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3">
-              {error}
+            <div>
+              <label className={labelClass} htmlFor="password">{isFi ? 'Salasana' : 'Password'}</label>
+              <input id="password" type="password" className={inputClass} value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'} />
+              {mode === 'login' && (
+                <div className="flex justify-end pt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => switchMode('forgot_password')}
+                    className="text-xs text-stone-400 hover:text-accent transition-colors"
+                  >
+                    {isFi ? 'Salasana unohtunut?' : 'Forgot password?'}
+                  </button>
+                </div>
+              )}
             </div>
-          )}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full flex items-center justify-center gap-2 bg-chalk text-black font-medium rounded-lg py-3 disabled:opacity-60"
-          >
-            {mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
-            {busy
-              ? isFi ? 'Odota...' : 'Please wait...'
-              : mode === 'login'
-                ? isFi ? 'Kirjaudu' : 'Sign in'
-                : isFi ? 'Rekisteröidy' : 'Register'}
-          </button>
-        </form>
+            {mode === 'register' && (
+              <div>
+                <label className={labelClass} htmlFor="passwordConfirm">
+                  {isFi ? 'Salasana uudelleen' : 'Confirm password'}
+                </label>
+                <input id="passwordConfirm" type="password" className={inputClass} value={passwordConfirm}
+                  onChange={(e) => setPasswordConfirm(e.target.value)} autoComplete="new-password" />
+              </div>
+            )}
 
-        <p className="text-sm text-stone-400 mt-6 text-center">
-          {mode === 'login'
-            ? isFi ? 'Ei vielä tiliä?' : "Don't have an account?"
-            : isFi ? 'Onko sinulla jo tili?' : 'Already have an account?'}{' '}
-          <button
-            type="button"
-            onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
-            className="text-accent font-medium hover:underline"
-          >
+            {error && (
+              <div role="alert" className="text-sm text-red-400 bg-red-500/10 border border-red-500/30 rounded-lg px-4 py-3">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full flex items-center justify-center gap-2 bg-chalk text-black font-medium rounded-lg py-3 disabled:opacity-60"
+            >
+              {mode === 'login' ? <LogIn className="w-4 h-4" /> : <UserPlus className="w-4 h-4" />}
+              {busy
+                ? isFi ? 'Odota...' : 'Please wait...'
+                : mode === 'login'
+                  ? isFi ? 'Kirjaudu' : 'Sign in'
+                  : isFi ? 'Rekisteröidy' : 'Register'}
+            </button>
+          </form>
+        )}
+
+        {mode !== 'forgot_password' && (
+          <p className="text-sm text-stone-400 mt-6 text-center">
             {mode === 'login'
-              ? isFi ? 'Rekisteröidy' : 'Register'
-              : isFi ? 'Kirjaudu' : 'Sign in'}
-          </button>
-        </p>
+              ? isFi ? 'Ei vielä tiliä?' : "Don't have an account?"
+              : isFi ? 'Onko sinulla jo tili?' : 'Already have an account?'}{' '}
+            <button
+              type="button"
+              onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
+              className="text-accent font-medium hover:underline"
+            >
+              {mode === 'login'
+                ? isFi ? 'Rekisteröidy' : 'Register'
+                : isFi ? 'Kirjaudu' : 'Sign in'}
+            </button>
+          </p>
+        )}
 
         {/* Vierailijatila: pelaaminen ilman tiliä */}
         <div className="mt-6 pt-6 border-t border-line text-center">

@@ -45,7 +45,9 @@ service cloud.firestore {
     // Vain pääkäyttäjät voivat myöntää tai poistaa ylläpitorooleja.
     // Tavalliset käyttäjät eivät voi korottaa omia oikeuksiaan.
     match /admins/{adminId} {
-      allow read: if isSignedIn();
+      // Käyttäjä voi tarkistaa vain oman roolinsa; ylläpitäjälista näkyy vain ylläpitäjille.
+      allow get: if isOwner(adminId) || isAdmin();
+      allow list: if isAdmin();
       allow write: if isAdmin();
     }
 
@@ -59,7 +61,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
       allow update: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
-      allow delete: if isAdmin();
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     // -------------------------------------------------------------------------
@@ -72,7 +74,7 @@ service cloud.firestore {
       allow create, update: if isOwner(userId) &&
         incoming().id == userId &&
         !incoming().keys().hasAny(['email', 'phone', 'address', 'role', 'isAdmin']);
-      allow delete: if isAdmin();
+      allow delete: if isOwner(userId) || isAdmin();
     }
 
     // -------------------------------------------------------------------------
