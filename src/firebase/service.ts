@@ -217,15 +217,26 @@ export class FirestoreService {
           }
         ];
 
+        // [AI] Uusi pelaaja tarvitsee alkupisteet kaikkiin pelaajakohtaisiin kenttiin,
+        // muuten pistelaskenta tuottaa undefined-arvoja, joita Firestore ei hyväksy.
+        const startScore = data.matchState.mode;
         await updateDoc(roomRef, {
           connectedPlayers: updatedPlayers,
           'matchState.players': updatedMatchPlayers,
+          [`matchState.playerScores.${user.id}`]: startScore,
+          [`matchState.turnStartScore.${user.id}`]: startScore,
+          [`matchState.legsWon.${user.id}`]: 0,
+          [`matchState.setsWon.${user.id}`]: 0,
           version: (data.version || 1) + 1,
           updatedAt: Date.now()
         });
 
         data.connectedPlayers = updatedPlayers;
         data.matchState.players = updatedMatchPlayers;
+        data.matchState.playerScores = { ...data.matchState.playerScores, [user.id]: startScore };
+        data.matchState.turnStartScore = { ...data.matchState.turnStartScore, [user.id]: startScore };
+        data.matchState.legsWon = { ...data.matchState.legsWon, [user.id]: 0 };
+        data.matchState.setsWon = { ...data.matchState.setsWon, [user.id]: 0 };
       }
 
       return data;
