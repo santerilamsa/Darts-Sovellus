@@ -11,6 +11,7 @@ import {
   limit,
   onSnapshot,
   updateDoc,
+  deleteDoc,
   runTransaction
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
@@ -181,6 +182,31 @@ export class FirestoreService {
   }
 
   /**
+   * [AI] Tarkistaa, onko huonekoodi vapaa (huonetta ei ole vielä olemassa).
+   */
+  static async isRoomCodeFree(roomCode: string): Promise<boolean> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      const snap = await getDoc(doc(db, 'onlineRooms', roomCode));
+      return !snap.exists();
+    } catch (error) {
+      handleFirestoreError(error, OperationType.GET, roomPath);
+    }
+  }
+
+  /**
+   * [AI] Poistaa huoneen (säännöt sallivat vain isännälle tai ylläpitäjälle).
+   */
+  static async deleteRoom(roomCode: string): Promise<void> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      await deleteDoc(doc(db, 'onlineRooms', roomCode));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, roomPath);
+    }
+  }
+
+  /**
    * Joins an existing room
     @remarks Code provenance requires author verification. */
   static async joinRoom(roomCode: string, user: UserProfile): Promise<OnlineRoomData | null> {
@@ -297,8 +323,8 @@ export class FirestoreService {
         const currentMatch = roomData.matchState;
         const activePlayer = currentMatch.players[currentMatch.activePlayerIndex];
 
-        // Authorization check: Only current active player or host can submit throws
-        if (activePlayer.id !== userId && roomData.hostUserId !== userId) {
+        // [AI] Vain vuorossa oleva pelaaja voi heittää (sama ehto kuin Firestore-säännöissä).
+        if (activePlayer.id !== userId) {
           throw new Error('Ei ole sinun vuorosi heittää!');
         }
 
