@@ -453,9 +453,17 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                   {isFi ? 'Vaihtoehto:' : 'Alt:'} {checkoutSuggestion.alternate.join(' - ')}
                 </span>
               )}
+              {/* [AI] Petausohje kielen mukaan: mihin pistemäärään vuoro kannattaa jättää */}
+              {checkoutSuggestion.leave !== undefined && (
+                <span className="text-[11px] text-amber-400 font-medium">
+                  {isFi
+                    ? `Ei lopetusta tällä vuorolla. Jätä ${checkoutSuggestion.leave} (${checkoutSuggestion.leave === 50 ? 'Bull' : `D${checkoutSuggestion.leave / 2}`}).`
+                    : `No finish this visit. Leave ${checkoutSuggestion.leave} (${checkoutSuggestion.leave === 50 ? 'Bull' : `D${checkoutSuggestion.leave / 2}`}).`}
+                </span>
+              )}
               {checkoutSuggestion.note && (
                 <span className="text-[11px] text-amber-400 font-medium">
-                  {checkoutSuggestion.note}
+                  {isFi ? checkoutSuggestion.note : checkoutSuggestion.noteEn ?? checkoutSuggestion.note}
                 </span>
               )}
             </div>
