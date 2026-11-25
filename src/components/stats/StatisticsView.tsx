@@ -52,7 +52,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
       const pTurns = m.allTurns.filter((t) => t.playerId === selectedPlayerId);
       const totalDarts = pTurns.reduce((sum, t) => sum + t.darts.length, 0);
       const totalScore = pTurns.reduce(
-        (sum, t) => sum + t.darts.reduce((dSum, d) => dSum + (d.isBust ? 0 : d.score), 0),
+        // [AI] Bust-vuoro = 0 pistettä (pisteet palautetaan vuoron alkuun).
+        (sum, t) => sum + (t.isBust ? 0 : t.darts.reduce((dSum, d) => dSum + d.score, 0)),
         0
       );
       const avg = totalDarts > 0 ? Number(((totalScore / totalDarts) * 3).toFixed(1)) : 0;
@@ -70,7 +71,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
     m.allTurns
       .filter((t) => t.playerId === selectedPlayerId)
       .forEach((t) => {
-        const score = t.darts.reduce((sum, d) => sum + (d.isBust ? 0 : d.score), 0);
+        // [AI] Bust-vuoro = 0 pistettä (pisteet palautetaan vuoron alkuun).
+        const score = t.isBust ? 0 : t.darts.reduce((sum, d) => sum + d.score, 0);
         if (score === 180) count180++;
         else if (score >= 140) count140to179++;
         else if (score >= 100) count100to139++;
