@@ -249,7 +249,7 @@ export function getCheckoutRoute(
     return {
       score,
       darts: ['T20', 'T20', 'T20'],
-      note: 'Ei suoraa lopetusta (Bogey). Heit├ñ T20 pedataksesi tuplan.'
+      note: 'Ei suoraa lopetusta (Bogey). Heitä T20 pedataksesi tuplan.'
     };
   }
 
@@ -259,7 +259,7 @@ export function getCheckoutRoute(
       return {
         score,
         darts: ['T20'],
-        note: 'Petaa heitt├ñm├ñll├ñ T20'
+        note: 'Petaa heittämällä T20'
       };
     }
     return null;
