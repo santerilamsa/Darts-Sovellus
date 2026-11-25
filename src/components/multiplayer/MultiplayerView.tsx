@@ -79,6 +79,25 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     return () => unsubscribe();
   }, [currentRoom?.roomCode]);
 
+  // [AI] Poistuminen huoneesta. Isäntä poistaa päättyneen huoneen tai odottavan huoneen,
+  // jossa ei ole muita pelaajia, jotta vanhat huoneet eivät jää tietokantaan.
+  const handleLeaveRoom = async () => {
+    const room = currentRoom;
+    setCurrentRoom(null);
+    const canDelete =
+      !!room &&
+      !!currentUser &&
+      room.hostUserId === currentUser.uid &&
+      (room.status === 'finished' || (room.status === 'waiting' && room.connectedPlayers.length <= 1));
+    if (room && canDelete) {
+      try {
+        await FirestoreService.deleteRoom(room.roomCode);
+      } catch (err) {
+        console.warn('Huoneen poisto epäonnistui:', err);
+      }
+    }
+  };
+
   /** Creates an online room for the signed-in player.  @remarks Code provenance requires author verification. */
   const handleCreateRoom = async () => {
     if (!currentUser) return;
@@ -86,7 +105,13 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     setIsCreating(true);
 
     try {
-      const code = `DART-${Math.floor(1000 + Math.random() * 9000)}`;
+      // [AI] Arvotaan vapaa huonekoodi, jottei uusi huone törmää olemassa olevaan.
+      let code = '';
+      for (let attempt = 0; attempt < 5 && !code; attempt++) {
+        const candidate = `DART-${Math.floor(1000 + Math.random() * 9000)}`;
+        if (await FirestoreService.isRoomCodeFree(candidate)) code = candidate;
+      }
+      if (!code) throw new Error('No free room code found');
       const hostUser: UserProfile = {
         ...profile,
         id: currentUser.uid
@@ -219,7 +244,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => setCurrentRoom(null)}
+            onClick={handleLeaveRoom}
             className="text-stone-400 hover:text-chalk font-medium"
           >
             {isFi ? 'Poistu huoneesta' : 'Leave Room'}
@@ -234,7 +259,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
             handleUpdateOnlineMatch(completed);
             saveFinishedMatchOnce(completed);
           }}
-          onExit={() => setCurrentRoom(null)}
+          onExit={handleLeaveRoom}
           currentUserId={currentUser?.uid}
           isOnlineGame={true}
           onOnlineThrow={async (dart) => {
@@ -344,7 +369,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
 
             <button
               type="button"
-              onClick={() => setCurrentRoom(null)}
+              onClick={handleLeaveRoom}
               className="px-4 py-2.5 rounded-lg text-xs font-medium bg-raised text-stone-400 hover:text-chalk min-h-[44px]"
             >
               {isFi ? 'Poistu' : 'Exit'}
