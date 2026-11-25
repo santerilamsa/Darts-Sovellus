@@ -6,6 +6,7 @@ import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
 import { ChartLengths } from '../../types/darts'; // [A]
 import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [A]
 import { LegTrendCharts } from './LegTrendCharts'; // [A]
+import { computeDoubleStats } from '../../engine/doubleStats'; // [AI]
 import {
   TrendingUp,
   BarChart2,
@@ -40,6 +41,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   );
 
   const skill = getSkillLevel(stats.threeDartAvg);
+  // [AI] Tuplakohtaiset yritykset ja osumat (Double Out -peleistä).
+  const doubleStats = computeDoubleStats(matches, selectedPlayerId);
 
   // Compute trend data: 3-dart average in chronological match order
   const matchAverages = matches
@@ -309,6 +312,44 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             </ul>
           </div>
         </div>
+      </div>
+
+      {/* [AI] Tuplakohtainen onnistumisprosentti */}
+      <div className="bg-panel border border-line rounded-lg p-4 sm:p-5 shadow-sm">
+        <div className="text-sm font-medium text-chalk mb-1">
+          {isFi ? 'Tuplat: onnistumisprosentti' : 'Doubles: hit rate'}
+        </div>
+        <p className="text-xs text-stone-400 mb-3">
+          {isFi
+            ? 'Yritys = tikka, kun jäljellä oli tuplalla lopetettava luku (esim. 32 = D16). Vain Double Out -pelit.'
+            : 'Attempt = a dart thrown when the remaining score was a one-dart double finish (e.g. 32 = D16). Double Out games only.'}
+        </p>
+        {doubleStats.length === 0 ? (
+          <p className="text-xs text-stone-500">{isFi ? 'Ei vielä tuplayrityksiä.' : 'No double attempts yet.'}</p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-xs text-stone-400">
+                  <th scope="col" className="py-1.5 pr-3 font-medium">{isFi ? 'Tupla' : 'Double'}</th>
+                  <th scope="col" className="py-1.5 pr-3 font-medium text-right">{isFi ? 'Yritykset' : 'Attempts'}</th>
+                  <th scope="col" className="py-1.5 pr-3 font-medium text-right">{isFi ? 'Osumat' : 'Hits'}</th>
+                  <th scope="col" className="py-1.5 font-medium text-right">%</th>
+                </tr>
+              </thead>
+              <tbody>
+                {doubleStats.map((d) => (
+                  <tr key={d.double} className="border-t border-line">
+                    <td className="py-1.5 pr-3 font-mono text-chalk">{d.double === 25 ? 'Bull' : `D${d.double}`}</td>
+                    <td className="py-1.5 pr-3 font-mono text-right text-stone-300">{d.attempts}</td>
+                    <td className="py-1.5 pr-3 font-mono text-right text-stone-300">{d.hits}</td>
+                    <td className="py-1.5 font-mono text-right text-chalk">{d.percentage}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
 
       {/* [A] Legikohtaiset kehitysgraafit; pituudet käyttäjän asetuksista. */}
