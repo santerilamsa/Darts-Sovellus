@@ -21,7 +21,8 @@ import {
   VolumeX,
   Sparkles,
   Zap,
-  AlertTriangle
+  AlertTriangle,
+  Flag
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -38,6 +39,8 @@ interface ActiveGameViewProps {
   // [A] Montako vaihtoehtoista reittiä näytetään optimaalisen lisäksi (0 = vain optimaalinen).
   checkoutAlternatives?: number;
   preferredDouble?: number | null;
+  // [AI] Lopettaa keskeneräisen paikallisen pelin tallentamatta sitä. Puuttuu verkkopelissä.
+  onAbandon?: () => void;
 }
 
 /** Displays the current score, turn darts, checkout suggestions and scoring controls.  @remarks Code provenance requires author verification. */
@@ -52,9 +55,12 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   language = 'fi',
   celebrationsEnabled = true,
   checkoutAlternatives = 1, // [A]
-  preferredDouble = null
+  preferredDouble = null,
+  onAbandon // [AI]
 }) => {
   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
+  // [AI] Lopeta peli -vahvistusikkunan näkyvyys.
+  const [showAbandonConfirm, setShowAbandonConfirm] = useState(false);
   const [lastBustMessage, setLastBustMessage] = useState<string | null>(null);
   const [legNotification, setLegNotification] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(sounds.enabled);
@@ -219,6 +225,47 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         />
       )}
 
+      {/* [AI] Lopeta peli -vahvistus (sovelluksen oma ikkuna, ei selaimen confirm-ponnahdusikkunaa) */}
+      {showAbandonConfirm && onAbandon && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="abandon-title"
+        >
+          <div className="bg-panel border border-line rounded-xl max-w-sm w-full p-5 space-y-4">
+            <h2 id="abandon-title" className="text-lg font-semibold text-chalk">
+              {isFi ? 'Lopetetaanko peli?' : 'End this game?'}
+            </h2>
+            <p className="text-sm text-stone-400">
+              {isFi
+                ? 'Keskeneräistä peliä ei tallenneta historiaan eikä tilastoihin.'
+                : 'Unfinished games are not saved to history or statistics.'}
+            </p>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setShowAbandonConfirm(false)}
+                className="px-4 py-2.5 rounded-lg text-sm font-medium bg-raised text-stone-300 hover:text-chalk min-h-[44px]"
+                autoFocus
+              >
+                {isFi ? 'Peruuta' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowAbandonConfirm(false);
+                  onAbandon();
+                }}
+                className="px-4 py-2.5 rounded-lg text-sm font-semibold bg-red-950/60 text-red-200 border border-red-500/40 hover:bg-red-900/60 min-h-[44px]"
+              >
+                {isFi ? 'Lopeta peli' : 'End game'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Top Header Bar */}
       <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-3 py-1 lg:col-span-2">
         <div className="flex items-center gap-3">
@@ -249,6 +296,19 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
+          {/* [AI] Lopeta peli: vain paikallisessa, keskeneräisessä pelissä */}
+          {onAbandon && !isOnlineGame && !match.isFinished && (
+            <button
+              type="button"
+              onClick={() => setShowAbandonConfirm(true)}
+              className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center gap-1.5 text-xs font-medium"
+              title={isFi ? 'Lopeta peli' : 'End game'}
+              aria-label={isFi ? 'Lopeta peli' : 'End game'}
+            >
+              <Flag className="w-4 h-4" />
+              <span className="hidden sm:inline">{isFi ? 'Lopeta peli' : 'End game'}</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={toggleSound}

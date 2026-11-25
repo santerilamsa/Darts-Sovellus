@@ -322,6 +322,13 @@ export default function App() {
     }
   };
 
+  // [AI] Lopettaa keskeneräisen pelin tallentamatta sitä historiaan ja palaa etusivulle.
+  const handleAbandonMatch = () => {
+    StorageService.saveActiveMatch(null);
+    setActiveMatch(null);
+    setCurrentPage('dashboard');
+  };
+
   /** Clears the locally saved match history.  @remarks Code provenance requires author verification. */
   const handleClearData = () => {
     StorageService.clearHistory();
@@ -391,6 +398,7 @@ export default function App() {
             onUpdateMatch={handleUpdateActiveMatch}
             onFinishMatch={handleFinishMatch}
             onExit={() => setCurrentPage('dashboard')}
+            onAbandon={handleAbandonMatch} // [AI]
             language={settings.language}
             celebrationsEnabled={settings.celebrationsEnabled !== false}
             checkoutAlternatives={settings.checkoutAlternatives} // [A]
