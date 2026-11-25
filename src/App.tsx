@@ -474,6 +474,7 @@ export default function App() {
           onClose={() => setIsNewGameModalOpen(false)}
           defaultPlayers={players}
           language={settings.language}
+          defaultPreferredDouble={settings.preferredDouble ?? null} // [AI]
         />
       )}
 

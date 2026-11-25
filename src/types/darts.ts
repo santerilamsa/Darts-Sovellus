@@ -95,6 +95,8 @@ export interface MatchState {
   
   isFinished: boolean;
   winnerPlayerId?: string;
+  // [AI] Ennen peliä valittu suosikkitupla (1-20). Puuttuu tai null = käytetään asetusten oletusta.
+  preferredDouble?: number | null;
   createdAt: number;
   updatedAt: number;
 }
