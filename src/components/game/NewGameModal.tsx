@@ -17,6 +17,8 @@ interface NewGameModalProps {
   onClose: () => void;
   defaultPlayers: Player[];
   language?: 'fi' | 'en';
+  // [AI] Asetuksissa valittu suosikkitupla, joka on valmiiksi valittuna uudessa pelissä.
+  defaultPreferredDouble?: number | null;
 }
 
 const AVATAR_COLORS = [
@@ -33,13 +35,16 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   onStartMatch,
   onClose,
   defaultPlayers,
-  language = 'fi'
+  language = 'fi',
+  defaultPreferredDouble = null
 }) => {
   const [mode, setMode] = useState<GameMode>(501);
   const [finishRule, setFinishRule] = useState<FinishRule>('double_out');
   const [gameType] = useState<GameType>('local');
   const [setsToWin, setSetsToWin] = useState<number>(1);
   const [legsToWin, setLegsToWin] = useState<number>(2);
+  // [AI] Suosikkitupla tälle pelille (vain Double Out).
+  const [preferredDouble, setPreferredDouble] = useState<number | null>(defaultPreferredDouble);
 
   const [players, setPlayers] = useState<Player[]>(
     defaultPlayers.length > 0
@@ -91,7 +96,8 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
       legsToWin,
       players.length === 1 ? 'solo' : gameType
     );
-    onStartMatch(match);
+    // [AI] Suosikkitupla tallennetaan otteluun, jolloin checkout-ehdotukset päättyvät siihen.
+    onStartMatch({ ...match, preferredDouble: finishRule === 'double_out' ? preferredDouble : null });
   };
 
   return (
@@ -179,6 +185,33 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                 </div>
               </button>
             </div>
+
+            {/* [AI] Suosikkitupla ennen pelin alkua (vain Double Out) */}
+            {finishRule === 'double_out' && (
+              <div className="mt-3">
+                <label htmlFor="new-game-preferred-double" className="eyebrow block mb-1.5">
+                  {isFi ? 'Suosikkitupla' : 'Preferred double'}
+                </label>
+                <select
+                  id="new-game-preferred-double"
+                  value={preferredDouble ?? ''}
+                  onChange={(e) => setPreferredDouble(e.target.value === '' ? null : Number(e.target.value))}
+                  className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-sm font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
+                >
+                  <option value="">{isFi ? 'Ei suosikkia' : 'No preference'}</option>
+                  {Array.from({ length: 20 }, (_, i) => i + 1).map((double) => (
+                    <option key={double} value={double}>
+                      D{double} ({double * 2})
+                    </option>
+                  ))}
+                </select>
+                <p className="text-[11px] text-stone-400 mt-1">
+                  {isFi
+                    ? 'Lopetusehdotukset päättyvät tähän tuplaan, kun se on mahdollista.'
+                    : 'Checkout suggestions end on this double when possible.'}
+                </p>
+              </div>
+            )}
           </div>
 
           {/* Sets and Legs */}

@@ -87,7 +87,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     currentScore,
     dartsRemainingThisTurn,
     match.finishRule,
-    preferredDouble
+    // [AI] Pelin alussa valittu tupla ohittaa asetusten oletuksen.
+    match.preferredDouble !== undefined ? match.preferredDouble : preferredDouble
   );
 
   // Current turn total
