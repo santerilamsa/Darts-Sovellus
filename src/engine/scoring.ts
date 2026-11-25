@@ -166,6 +166,16 @@ export function initializeMatch(
  * [AI] Palauttaa käynnissä olevan legin vuorot. Vuorot erotellaan turnIndexin perusteella:
  * legin viimeinen vuoro on aina legin lopettanut vuoro, joten sitä myöhemmät kuuluvat nykyiseen legiin.
  */
+/**
+ * [AI] Palauttaa legin omat vuorot. Vanhoissa tallennetuissa peleissä LegRecord.turns voi sisältää
+ * myös aiempien legien vuoroja, joten ne rajataan edellisen legin viimeisen vuoron jälkeisiin.
+ */
+function getLegOwnTurns(legs: LegRecord[], legIdx: number): TurnRecord[] {
+  const prev = legs[legIdx - 1];
+  const prevEnd = prev ? prev.turns[prev.turns.length - 1]?.turnIndex ?? 0 : 0;
+  return legs[legIdx].turns.filter((t) => t.turnIndex > prevEnd);
+}
+
 function getCurrentLegTurns(state: MatchState): TurnRecord[] {
   const lastLeg = state.completedLegs[state.completedLegs.length - 1];
   const lastTurnIndex = lastLeg?.turns[lastLeg.turns.length - 1]?.turnIndex ?? 0;
@@ -284,7 +294,8 @@ export function processThrow(state: MatchState, dart: DartThrow): {
       setIndex: state.completedSets.length + 1,
       startingScore: state.mode,
       winnerPlayerId: activePlayer.id,
-      turns: [...state.allTurns.filter((t) => !state.completedLegs.some((l) => l.turns.includes(t))), turnRecord],
+      // [AI] Vuorot erotellaan turnIndexin perusteella; olio-vertailu (includes) ei toimi ladatulla datalla.
+      turns: [...getCurrentLegTurns(state), turnRecord],
       completedAt: Date.now(),
       dartsCount: legDartsCount
     };
@@ -588,9 +599,9 @@ export function computePlayerStats(match: MatchState, playerId: string): PlayerS
   }
 
   // Calculate First 9 Darts average
-  match.completedLegs.forEach((leg) => {
+  match.completedLegs.forEach((_leg, legIdx) => {
     let legDarts = 0;
-    leg.turns
+    getLegOwnTurns(match.completedLegs, legIdx) // [AI] vain tämän legin vuorot
       .filter((t) => t.playerId === playerId)
       .forEach((turn) => {
         turn.darts.forEach((d) => {
@@ -688,7 +699,7 @@ export function aggregatePlayerStats(matches: MatchState[], playerId: string, pl
         });
       });
 
-    match.completedLegs.forEach((leg) => {
+    match.completedLegs.forEach((leg, legIdx) => {
       if (leg.winnerPlayerId === playerId) {
         legsWon++;
         if (leg.dartsCount[playerId]) {
@@ -698,7 +709,7 @@ export function aggregatePlayerStats(matches: MatchState[], playerId: string, pl
       }
 
       let legDarts = 0;
-      leg.turns
+      getLegOwnTurns(match.completedLegs, legIdx) // [AI] vain tämän legin vuorot
         .filter((t) => t.playerId === playerId)
         .forEach((turn) => {
           turn.darts.forEach((d) => {

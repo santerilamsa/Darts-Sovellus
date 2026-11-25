@@ -177,6 +177,22 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   assert('Bust turn scores 0 points in live stats', bustStats.totalScored === 0 && bustStats.highestTurn === 0 && bustStats.threeDartAvg === 0);
   const bustHistory = aggregatePlayerStats([bustMatch], testPlayers[0].id, testPlayers[0].name);
   assert('Bust turn scores 0 points in history stats', bustHistory.totalScored === 0 && bustHistory.highestTurn === 0);
+  // [AI] Ladatussa pelissä (JSON) uuden legin vuorot eivät saa sisältää edellisen legin vuoroja.
+  let reloaded = initializeMatch([testPlayers[0]], 101, 'straight_out', 1, 2, 'solo');
+  for (const dart of [createDartThrow(20, 3), createDartThrow(20, 1), createDartThrow(1, 1), createDartThrow(20, 1)]) {
+    reloaded = processThrow(JSON.parse(JSON.stringify(reloaded)), dart).nextState;
+  }
+  // Toinen legi eri tikoilla (S1, S1, S1 | T20, S19, S19), jotta legien sekoittuminen näkyy keskiarvossa.
+  for (const dart of [createDartThrow(1, 1), createDartThrow(1, 1), createDartThrow(1, 1), createDartThrow(20, 3), createDartThrow(19, 1), createDartThrow(19, 1)]) {
+    reloaded = processThrow(JSON.parse(JSON.stringify(reloaded)), dart).nextState;
+  }
+  assert('Leg turns contain only that leg after reload', reloaded.completedLegs.length === 2 &&
+    reloaded.completedLegs[0].turns.length === 2 && reloaded.completedLegs[1].turns.length === 2);
+  // [AI] Vanha data, jossa toisen legin turns sisältää myös ensimmäisen legin vuorot: first 9 lasketaan silti oikein.
+  const legacy = JSON.parse(JSON.stringify(reloaded));
+  legacy.completedLegs[1].turns = [...legacy.completedLegs[0].turns, ...legacy.completedLegs[1].turns];
+  assert('First 9 average ignores earlier legs in old saved data',
+    computePlayerStats(legacy, testPlayers[0].id).first9Avg === computePlayerStats(reloaded, testPlayers[0].id).first9Avg);
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };
 }
