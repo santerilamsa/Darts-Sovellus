@@ -385,7 +385,6 @@ export default function App() {
             language={settings.language}
             celebrationsEnabled={settings.celebrationsEnabled !== false}
             checkoutAlternatives={settings.checkoutAlternatives} // [AI]
-            preferredDouble={settings.preferredDouble}
           />
         )}
 
