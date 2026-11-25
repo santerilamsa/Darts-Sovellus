@@ -13,6 +13,40 @@ import {
   PlayerStats
 } from '../types/darts';
 
+// [AI] Lopetusmahdollisuus: pistemäärä, josta voi lopettaa jäljellä olevilla kolmella tikalla.
+// Lasketaan kaikista tikkojen yhdistelmistä, joten esim. double outissa 169 tai yli 170 ei ole mahdollisuus.
+const DART_VALUES: number[] = [
+  ...Array.from({ length: 20 }, (_, i) => i + 1),
+  ...Array.from({ length: 20 }, (_, i) => (i + 1) * 2),
+  ...Array.from({ length: 20 }, (_, i) => (i + 1) * 3),
+  25,
+  50
+];
+const FINISHING_DOUBLES: number[] = [...Array.from({ length: 20 }, (_, i) => (i + 1) * 2), 50];
+
+function sumsOfUpTo(maxDarts: number): Set<number> {
+  let current = new Set<number>([0]);
+  const all = new Set<number>([0]);
+  for (let n = 0; n < maxDarts; n++) {
+    const next = new Set<number>();
+    current.forEach((sum) => DART_VALUES.forEach((v) => next.add(sum + v)));
+    next.forEach((sum) => all.add(sum));
+    current = next;
+  }
+  return all;
+}
+
+const SETUP_SUMS = sumsOfUpTo(2);
+const DOUBLE_OUT_FINISHES = new Set<number>();
+SETUP_SUMS.forEach((setup) => FINISHING_DOUBLES.forEach((d) => DOUBLE_OUT_FINISHES.add(setup + d)));
+const STRAIGHT_OUT_FINISHES = sumsOfUpTo(3);
+STRAIGHT_OUT_FINISHES.delete(0);
+
+/** [AI] Kertoo, voiko pelaaja lopettaa vuoron alun pistemäärästä (enintään kolmella tikalla). */
+export function isCheckoutOpportunity(startScore: number, finishRule: FinishRule): boolean {
+  return finishRule === 'double_out' ? DOUBLE_OUT_FINISHES.has(startScore) : STRAIGHT_OUT_FINISHES.has(startScore);
+}
+
 /**
  * Creates a DartThrow object with proper flags and score calculation
   @remarks Code provenance requires author verification. */
@@ -226,7 +260,7 @@ export function processThrow(state: MatchState, dart: DartThrow): {
       darts: updatedTurnDarts,
       turnScore: 0,
       isBust: true,
-      checkoutOpportunity: startScore <= 170,
+      checkoutOpportunity: isCheckoutOpportunity(startScore, state.finishRule), // [AI]
       checkoutHit: false
     };
 
@@ -403,7 +437,7 @@ export function processThrow(state: MatchState, dart: DartThrow): {
       darts: updatedTurnDarts,
       turnScore,
       isBust: false,
-      checkoutOpportunity: startScore <= 170,
+      checkoutOpportunity: isCheckoutOpportunity(startScore, state.finishRule), // [AI]
       checkoutHit: false
     };
 
@@ -574,7 +608,8 @@ export function computePlayerStats(match: MatchState, playerId: string): PlayerS
     else if (scoreInTurn >= 140) count140Plus++;
     else if (scoreInTurn >= 100) count100Plus++;
 
-    if (turn.checkoutOpportunity) {
+    // [AI] Lasketaan aloituspisteestä (ei tallennetusta lipusta), jotta vanhatkin pelit korjautuvat.
+    if (turn.checkoutHit || isCheckoutOpportunity(turn.startScore, match.finishRule)) {
       checkoutAttempts++;
     }
     if (turn.checkoutHit) {
@@ -687,7 +722,7 @@ export function aggregatePlayerStats(matches: MatchState[], playerId: string, pl
         else if (turnScore >= 140) count140Plus++;
         else if (turnScore >= 100) count100Plus++;
 
-        if (turn.checkoutOpportunity) checkoutAttempts++;
+        if (turn.checkoutHit || isCheckoutOpportunity(turn.startScore, match.finishRule)) checkoutAttempts++; // [AI]
         if (turn.checkoutHit) {
           checkoutSuccesses++;
           if (turnScore > bestCheckout) bestCheckout = turnScore;
