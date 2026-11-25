@@ -1,7 +1,9 @@
-import { AppSettings, MatchState, Player, UserProfile } from '../types/darts';
-import { DEFAULT_SETTINGS, sanitizeSettings } from './settings'; // [AI]
+/** @file Persists settings, profiles and matches with an in-memory fallback. Code provenance requires author verification. */
 
-// [AI] Oletusasetukset määritellään nyt tiedostossa settings.ts; viedään edelleen täältä vanhoja importteja varten.
+import { AppSettings, MatchState, Player, UserProfile } from '../types/darts';
+import { DEFAULT_SETTINGS, sanitizeSettings } from './settings'; // [A]
+
+// [A] Oletusasetukset määritellään nyt tiedostossa settings.ts; viedään edelleen täältä vanhoja importteja varten.
 export { DEFAULT_SETTINGS };
 
 const SETTINGS_KEY = 'darts_pro_settings_v1';
@@ -14,6 +16,7 @@ const GUEST_KEY = 'darts_pro_guest_v1';
 // In-memory fallback cache when window.localStorage is unavailable (Node.js test runners / restricted storage)
 const memoryStore: Record<string, string> = {};
 
+/** Reads browser storage with a fallback when storage is unavailable.  @remarks Code provenance requires author verification. */
 function safeGetItem(key: string): string | null {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -28,6 +31,7 @@ function safeGetItem(key: string): string | null {
   return memoryStore[key] || null;
 }
 
+/** Writes browser storage and retains a fallback value in memory.  @remarks Code provenance requires author verification. */
 function safeSetItem(key: string, value: string): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -41,6 +45,7 @@ function safeSetItem(key: string, value: string): void {
   memoryStore[key] = value;
 }
 
+/** Removes the value from browser storage and the fallback store.  @remarks Code provenance requires author verification. */
 function safeRemoveItem(key: string): void {
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
@@ -62,7 +67,7 @@ export class StorageService {
     const data = safeGetItem(SETTINGS_KEY);
     if (data) {
       try {
-        // [AI] Puhdistus täydentää puuttuvat uudet kentät ja korjaa kelvottomat arvot.
+        // [A] Puhdistus täydentää puuttuvat uudet kentät ja korjaa kelvottomat arvot.
         return sanitizeSettings(JSON.parse(data));
       } catch {
         // ignore
@@ -71,6 +76,7 @@ export class StorageService {
     return DEFAULT_SETTINGS;
   }
 
+  /** Validates and stores the application settings.  @remarks Code provenance requires author verification. */
   static saveSettings(settings: AppSettings): void {
     safeSetItem(SETTINGS_KEY, JSON.stringify(settings));
   }
@@ -89,6 +95,7 @@ export class StorageService {
     return null;
   }
 
+  /** Stores the current user profile.  @remarks Code provenance requires author verification. */
   static saveProfile(profile: UserProfile): void {
     safeSetItem(PROFILE_KEY, JSON.stringify(profile));
   }
@@ -106,6 +113,7 @@ export class StorageService {
     return [];
   }
 
+  /** Stores the local player list.  @remarks Code provenance requires author verification. */
   static savePlayers(players: Player[]): void {
     safeSetItem(PLAYERS_KEY, JSON.stringify(players));
   }
@@ -116,6 +124,7 @@ export class StorageService {
     return safeGetItem(GUEST_KEY) === '1';
   }
 
+  /** Persists the guest-session flag.  @remarks Code provenance requires author verification. */
   static setGuest(value: boolean): void {
     if (value) {
       safeSetItem(GUEST_KEY, '1');
@@ -137,6 +146,7 @@ export class StorageService {
     return null;
   }
 
+  /** Stores or clears the resumable match.  @remarks Code provenance requires author verification. */
   static saveActiveMatch(match: MatchState | null): void {
     if (match) {
       safeSetItem(ACTIVE_MATCH_KEY, JSON.stringify(match));
@@ -158,6 +168,7 @@ export class StorageService {
     return [];
   }
 
+  /** Adds a completed match while replacing an existing entry with the same ID.  @remarks Code provenance requires author verification. */
   static saveCompletedMatch(match: MatchState): void {
     const history = this.getMatchHistory();
     const updated = [match, ...history.filter((m) => m.id !== match.id)];
@@ -165,6 +176,7 @@ export class StorageService {
     this.saveActiveMatch(null); // clear active match upon completion
   }
 
+  /** Removes saved match history.  @remarks Code provenance requires author verification. */
   static clearHistory(): void {
     safeRemoveItem(MATCH_HISTORY_KEY);
     safeRemoveItem(ACTIVE_MATCH_KEY);

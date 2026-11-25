@@ -1,3 +1,5 @@
+/** @file Provides the fixed mobile navigation controls. Code provenance requires author verification. */
+
 import React from 'react';
 import {
   LayoutDashboard,
@@ -15,6 +17,7 @@ interface MobileNavProps {
   language?: 'fi' | 'en';
 }
 
+/** Provides the fixed mobile navigation controls.  @remarks Code provenance requires author verification. */
 export const MobileNav: React.FC<MobileNavProps> = ({
   currentPage,
   onNavigate,

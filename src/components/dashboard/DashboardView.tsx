@@ -1,3 +1,5 @@
+/** @file Displays the player overview and shortcuts to recent or active games. Code provenance requires author verification. */
+
 import React from 'react';
 import { MatchState, PlayerStats, UserProfile } from '../../types/darts';
 import { getSkillLevel } from '../../engine/scoring';
@@ -27,6 +29,7 @@ interface DashboardViewProps {
   language?: 'fi' | 'en';
 }
 
+/** Displays the player overview and shortcuts to recent or active games.  @remarks Code provenance requires author verification. */
 export const DashboardView: React.FC<DashboardViewProps> = ({
   profile,
   stats,

@@ -1,3 +1,5 @@
+/** @file Stores profiles and matches and synchronizes online game rooms. Code provenance requires author verification. */
+
 import {
   collection,
   doc,
@@ -36,7 +38,7 @@ export interface OnlineRoomData {
 export class FirestoreService {
   /**
    * Syncs user profile with Firestore users collection
-   */
+    @remarks Code provenance requires author verification. */
   static async syncUserProfile(user: User, currentProfile?: Partial<UserProfile>): Promise<UserProfile> {
     const userPath = `users/${user.uid}`;
     // Varanimi, jos käyttäjällä ei ole nimeä: sähköpostin alkuosa (ei kenenkään oikeaa nimeä).
@@ -97,7 +99,7 @@ export class FirestoreService {
 
   /**
    * Fetches public sanitized profile without exposing private PII
-   */
+    @remarks Code provenance requires author verification. */
   static async getPublicProfile(userId: string) {
     try {
       const snap = await getDoc(doc(db, 'publicProfiles', userId));
@@ -110,7 +112,7 @@ export class FirestoreService {
 
   /**
    * Saves completed match to Firestore
-   */
+    @remarks Code provenance requires author verification. */
   static async saveMatch(match: MatchState, userId: string): Promise<void> {
     const matchPath = `matches/${match.id}`;
     try {
@@ -127,7 +129,7 @@ export class FirestoreService {
 
   /**
    * Loads matches from Firestore
-   */
+    @remarks Code provenance requires author verification. */
   static async getMatches(): Promise<MatchState[]> {
     const matchesPath = 'matches';
     try {
@@ -145,7 +147,7 @@ export class FirestoreService {
 
   /**
    * Creates an online multiplayer room
-   */
+    @remarks Code provenance requires author verification. */
   static async createRoom(
     roomCode: string,
     hostUser: UserProfile,
@@ -180,7 +182,7 @@ export class FirestoreService {
 
   /**
    * Joins an existing room
-   */
+    @remarks Code provenance requires author verification. */
   static async joinRoom(roomCode: string, user: UserProfile): Promise<OnlineRoomData | null> {
     const roomPath = `onlineRooms/${roomCode}`;
     try {
@@ -217,7 +219,7 @@ export class FirestoreService {
           }
         ];
 
-        // [AI] Uusi pelaaja tarvitsee alkupisteet kaikkiin pelaajakohtaisiin kenttiin,
+        // [A] Uusi pelaaja tarvitsee alkupisteet kaikkiin pelaajakohtaisiin kenttiin,
         // muuten pistelaskenta tuottaa undefined-arvoja, joita Firestore ei hyväksy.
         const startScore = data.matchState.mode;
         await updateDoc(roomRef, {
@@ -247,7 +249,7 @@ export class FirestoreService {
 
   /**
    * Real-time room listener
-   */
+    @remarks Code provenance requires author verification. */
   static subscribeToRoom(
     roomCode: string,
     onUpdate: (room: OnlineRoomData) => void
@@ -271,7 +273,7 @@ export class FirestoreService {
   /**
    * Submits a dart throw inside an online room using a Firestore Transaction.
    * Prevents unauthorized scoring updates, race conditions, and duplicate throws.
-   */
+    @remarks Code provenance requires author verification. */
   static async submitDartToRoom(
     roomCode: string,
     dart: DartThrow,
@@ -324,7 +326,7 @@ export class FirestoreService {
 
   /**
    * Updates match state inside an online room (e.g. host starts match)
-   */
+    @remarks Code provenance requires author verification. */
   static async updateRoomMatch(roomCode: string, matchState: MatchState): Promise<void> {
     const roomPath = `onlineRooms/${roomCode}`;
     try {

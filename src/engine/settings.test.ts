@@ -1,4 +1,6 @@
-// [AI] Yksikkötestit asetusten puhdistukselle (ajetaan npm test -komennolla).
+/** @file Tests defines defaults and validates settings loaded from storage or forms. Code provenance requires author verification. */
+
+// [A] Yksikkötestit asetusten puhdistukselle (ajetaan npm test -komennolla).
 import { sanitizeSettings, DEFAULT_SETTINGS } from './settings';
 
 export interface SettingsTestResult {
@@ -6,9 +8,12 @@ export interface SettingsTestResult {
   passed: boolean;
 }
 
+/** Runs the test cases and returns individual results and overall status.  @remarks Code provenance requires author verification. */
 export function runSettingsTests(): { allPassed: boolean; results: SettingsTestResult[] } {
   const results: SettingsTestResult[] = [];
+  /** Records whether the named test condition passed.  @remarks Code provenance requires author verification. */
   const check = (name: string, passed: boolean) => results.push({ name, passed });
+  /** Compares serialized test values for structural equality.  @remarks Code provenance requires author verification. */
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
   check('Tyhjä syöte palauttaa oletukset', same(sanitizeSettings(undefined), DEFAULT_SETTINGS));

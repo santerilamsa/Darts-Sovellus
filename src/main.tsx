@@ -1,3 +1,5 @@
+/** @file Mounts the React application in the HTML root element. Code provenance requires author verification. */
+
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
 import './index.css';

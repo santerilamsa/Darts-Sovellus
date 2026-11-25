@@ -1,3 +1,5 @@
+/** @file Ranks player statistics by the selected performance measure. Code provenance requires author verification. */
+
 import React, { useState } from 'react';
 import { MatchState, Player, PlayerStats } from '../../types/darts';
 import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
@@ -7,17 +9,18 @@ interface LeaderboardViewProps {
   matches: MatchState[];
   players: Player[];
   language?: 'fi' | 'en';
-  // [AI] Käyttäjän asettama tulostaulun koko (montako pelaajaa näytetään).
+  // [A] Käyttäjän asettama tulostaulun koko (montako pelaajaa näytetään).
   leaderboardSize?: number;
 }
 
 type TabType = 'average' | 'wins' | 'checkout' | 'max180';
 
+/** Ranks player statistics by the selected performance measure.  @remarks Code provenance requires author verification. */
 export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   matches,
   players,
   language = 'fi',
-  leaderboardSize = 10 // [AI]
+  leaderboardSize = 10 // [A]
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('average');
   const isFi = language === 'fi';
@@ -108,7 +111,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
       {/* Leaderboard Table / Cards */}
       <div className="bg-panel border border-line rounded-xl p-6">
         <div className="space-y-3">
-          {sortedStats.slice(0, leaderboardSize).map((item, idx) => { // [AI] rajattu admin-asetuksella
+          {sortedStats.slice(0, leaderboardSize).map((item, idx) => { // [A] rajattu admin-asetuksella
             const skill = getSkillLevel(item.threeDartAvg);
             const isFirst = idx === 0;
             const isSecond = idx === 1;

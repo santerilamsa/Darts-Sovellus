@@ -1,3 +1,5 @@
+/** @file Verifies Firestore access permissions against the Firebase emulator. Code provenance requires author verification. */
+
 /**
  * Official Firebase Emulator Rules Unit Tests for Darts Pro (old-project)
  * Uses @firebase/rules-unit-testing to assert ALLOW / DENY permissions.
@@ -5,7 +7,7 @@
  * Local execution instructions (requires Java 11+ and Firebase Emulator):
  *   npm install -g firebase-tools
  *   npx firebase emulators:exec --project old-project "npx tsx test/firestore-rules.spec.ts"
- */
+  @remarks Code provenance requires author verification. */
 
 import { initializeTestEnvironment, assertFails, assertSucceeds, RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import * as fs from 'fs';
@@ -14,6 +16,7 @@ import * as path from 'path';
 const PROJECT_ID = 'old-project';
 const RULES_PATH = path.resolve(process.cwd(), 'firestore.rules');
 
+/** Runs the test cases and returns individual results and overall status.  @remarks Code provenance requires author verification. */
 export async function runEmulatorRulesTests() {
   console.log('--- Initializing Firebase Rules Unit Testing Environment ---');
   let testEnv: RulesTestEnvironment | null = null;

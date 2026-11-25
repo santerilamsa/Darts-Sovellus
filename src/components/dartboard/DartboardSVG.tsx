@@ -1,3 +1,5 @@
+/** @file Draws dartboard sectors for throw input and sector hit visualization. Code provenance requires author verification. */
+
 import React from 'react';
 import { Multiplier } from '../../types/darts';
 import { getHeatmapColor, getMaxSectorHits } from './heatmapColors';
@@ -14,6 +16,7 @@ interface DartboardSVGProps {
   showHitLabels?: boolean;
 }
 
+/** Draws dartboard sectors for throw input and sector hit visualization.  @remarks Code provenance requires author verification. */
 export const DartboardSVG: React.FC<DartboardSVGProps> = ({
   onThrow,
   heatmapHits,
@@ -36,9 +39,11 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
   const rBoardEdge = 220;
 
   const maxHits = heatmapHits ? getMaxSectorHits(heatmapHits) : 1;
+  /** Chooses heatmap colors when hit data is present, otherwise board colors.  @remarks Code provenance requires author verification. */
   const getSegmentColor = (key: string, baseColor: string) =>
     heatmapHits ? getHeatmapColor(heatmapHits[key] ?? 0, maxHits) : baseColor;
 
+  /** Formats the sector and multiplier as a dart label.  @remarks Code provenance requires author verification. */
   const getSectorCode = (sector: number, mult: Multiplier) => {
     if (sector === 25) return mult === 2 ? 'BULL' : '25';
     if (mult === 3) return `T${sector}`;
@@ -54,6 +59,7 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
     startAngleDeg: number,
     endAngleDeg: number
   ) => {
+    /** Converts degrees to radians for sector geometry.  @remarks Code provenance requires author verification. */
     const toRad = (deg: number) => (deg * Math.PI) / 180;
     const a1 = toRad(startAngleDeg);
     const a2 = toRad(endAngleDeg);
@@ -71,12 +77,14 @@ export const DartboardSVG: React.FC<DartboardSVGProps> = ({
     return `M ${x1} ${y1} A ${rOuter} ${rOuter} 0 0 1 ${x2} ${y2} L ${x3} ${y3} A ${rInner} ${rInner} 0 0 0 ${x4} ${y4} Z`;
   };
 
+  /** Sends a clicked sector to the throw handler when input is enabled.  @remarks Code provenance requires author verification. */
   const handleSegmentClick = (sector: number, multiplier: Multiplier) => {
     if (interactive && onThrow) {
       onThrow(sector, multiplier);
     }
   };
 
+  /** Checks whether this segment matches the selected dart target.  @remarks Code provenance requires author verification. */
   const isSelected = (sector: number, mult: Multiplier) => {
     return selectedSector?.sector === sector && selectedSector?.multiplier === mult;
   };

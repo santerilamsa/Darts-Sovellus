@@ -1,4 +1,6 @@
-// [AI] Rekisteröitymislomakkeen validointi. Puhdas funktio ilman Firebasea,
+/** @file Validates registration fields before authentication requests. Code provenance requires author verification. */
+
+// [A] Rekisteröitymislomakkeen validointi. Puhdas funktio ilman Firebasea,
 // joten sen voi testata yksikkötestillä ilman verkkoyhteyttä.
 
 export type RegistrationError =
@@ -24,7 +26,7 @@ const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 /**
  * Palauttaa virhekoodin, tai null jos kaikki kentät ovat kunnossa.
  * Virhekoodit muutetaan käyttäjälle näytettäviksi teksteiksi AuthView:ssä.
- */
+  @remarks Code provenance requires author verification. */
 export function validateRegistration(fields: RegistrationFields): RegistrationError | null {
   if (
     !fields.firstName.trim() ||

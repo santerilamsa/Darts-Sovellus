@@ -1,11 +1,14 @@
+/** @file Synthesizes dart, bust and celebration sounds with the Web Audio API. Code provenance requires author verification. */
+
 /**
  * Web Audio API synthesizer for realistic darts sound effects
- */
+  @remarks Code provenance requires author verification. */
 
 class SoundController {
   private ctx: AudioContext | null = null;
   public enabled: boolean = true;
 
+  /** Creates or resumes the audio context when sound playback needs it.  @remarks Code provenance requires author verification. */
   private initCtx() {
     if (!this.ctx && typeof window !== 'undefined') {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;

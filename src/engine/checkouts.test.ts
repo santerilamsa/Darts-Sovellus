@@ -1,4 +1,6 @@
-// [AI] Yksikkötestit suosikkitupla-reiteille (ajetaan npm test -komennolla). 
+/** @file Tests provides standard checkout routes and routes to a preferred finishing double. Code provenance requires author verification. */
+
+// [A] Yksikkötestit suosikkitupla-reiteille (ajetaan npm test -komennolla).
 import { getRoutesToDouble } from './checkouts'; 
  
 export interface CheckoutTestResult { 
@@ -6,9 +8,12 @@ export interface CheckoutTestResult {
   passed: boolean; 
 } 
  
+/** Runs the test cases and returns individual results and overall status.  @remarks Code provenance requires author verification. */
 export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestResult[] } { 
   const results: CheckoutTestResult[] = []; 
+  /** Records whether the named test condition passed.  @remarks Code provenance requires author verification. */
   const check = (name: string, passed: boolean) => results.push({ name, passed }); 
+  /** Compares serialized test values for structural equality.  @remarks Code provenance requires author verification. */
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b); 
  
   check('32 tuplaan 16: yksi tikka D16', same(getRoutesToDouble(32, 16), [['D16']])); 

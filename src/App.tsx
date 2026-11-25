@@ -1,3 +1,5 @@
+/** @file Coordinates authentication, navigation, settings and the active match. Code provenance requires author verification. */
+
 ﻿import React, { useState, useEffect, useRef } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import {
@@ -29,11 +31,12 @@ import { LeaderboardView } from './components/leaderboard/LeaderboardView';
 import { MatchHistoryView } from './components/history/MatchHistoryView';
 import { ProfileView } from './components/profile/ProfileView';
 import { SettingsView } from './components/settings/SettingsView';
-import { fetchIsAdmin } from './firebase/roles'; // [AI]
-import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; // [AI]
+import { fetchIsAdmin } from './firebase/roles'; // [A]
+import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; // [A]
 import { MultiplayerView } from './components/multiplayer/MultiplayerView';
 import { sounds } from './engine/audio';
 
+/** Coordinates authentication, navigation, settings and the active match.  @remarks Code provenance requires author verification. */
 export default function App() {
   const [currentPage, setCurrentPage] = useState<string>('dashboard');
   const [currentUser, setCurrentUser] = useState<User | null>(null);
@@ -49,9 +52,9 @@ export default function App() {
   const [matchHistory, setMatchHistory] = useState<MatchState[]>(StorageService.getMatchHistory());
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
-  // [AI] Onko kirjautunut käyttäjä ylläpitäjä (/admins/{uid} olemassa).
+  // [A] Onko kirjautunut käyttäjä ylläpitäjä (/admins/{uid} olemassa).
   const [isAdmin, setIsAdmin] = useState(false);
-  // [AI] Ajastin, jolla asetusten pilvitallennusta viivästetään (ei tallennusta joka näppäilyllä).
+  // [A] Ajastin, jolla asetusten pilvitallennusta viivästetään (ei tallennusta joka näppäilyllä).
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Synchronize audio setting
@@ -59,14 +62,14 @@ export default function App() {
     sounds.enabled = settings.soundEnabled;
   }, [settings.soundEnabled]);
 
-  // [AI] Teema: vaalea tila lisää <html>-elementtiin luokan theme-light (värit index.css:ssä).
+  // [A] Teema: vaalea tila lisää <html>-elementtiin luokan theme-light (värit index.css:ssä).
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle('theme-light', settings.theme === 'light');
     root.classList.toggle('dark', settings.theme !== 'light');
   }, [settings.theme]);
 
-  // [AI] Sivun kieli seuraa kieliasetusta (ruudunlukijat ja selaimen käännöstyökalut).
+  // [A] Sivun kieli seuraa kieliasetusta (ruudunlukijat ja selaimen käännöstyökalut).
   useEffect(() => {
     document.documentElement.lang = settings.language;
   }, [settings.language]);
@@ -86,7 +89,7 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
-      // [AI] Admin-tila nollataan aina ensin; oikeus haetaan vain kirjautuneelle.
+      // [A] Admin-tila nollataan aina ensin; oikeus haetaan vain kirjautuneelle.
       setIsAdmin(false);
       if (user) {
         fetchIsAdmin(user.uid).then(setIsAdmin);
@@ -124,7 +127,7 @@ export default function App() {
         setProfile(syncedProfile);
         StorageService.saveProfile(syncedProfile);
 
-        // [AI] Käyttäjän omat asetukset pilvestä: ne seuraavat käyttäjää laitteelta toiselle.
+        // [A] Käyttäjän omat asetukset pilvestä: ne seuraavat käyttäjää laitteelta toiselle.
         // Jos pilvessä ei vielä ole asetuksia, tallennetaan sinne tämän selaimen asetukset.
         fetchUserSettings(user.uid).then((cloudSettings) => {
           if (cloudSettings) {
@@ -266,11 +269,13 @@ export default function App() {
     setCurrentPage('active_game');
   };
 
+  /** Updates the active match in state and local storage.  @remarks Code provenance requires author verification. */
   const handleUpdateActiveMatch = (updated: MatchState) => {
     setActiveMatch(updated);
     StorageService.saveActiveMatch(updated);
   };
 
+  /** Archives the completed match locally and synchronizes it when signed in.  @remarks Code provenance requires author verification. */
   const handleFinishMatch = async (completedMatch: MatchState) => {
     setActiveMatch(completedMatch);
     StorageService.saveCompletedMatch(completedMatch);
@@ -286,6 +291,7 @@ export default function App() {
     }
   };
 
+  /** Updates the player profile and its saved representation.  @remarks Code provenance requires author verification. */
   const handleUpdateProfile = (updated: UserProfile) => {
     setProfile(updated);
     StorageService.saveProfile(updated);
@@ -300,11 +306,12 @@ export default function App() {
     StorageService.savePlayers(updatedPlayers);
   };
 
+  /** Applies settings and persists them for the current user.  @remarks Code provenance requires author verification. */
   const handleUpdateSettings = (updated: AppSettings) => {
     setSettings(updated);
     StorageService.saveSettings(updated);
 
-    // [AI] Kirjautuneen käyttäjän asetukset tallennetaan myös Firestoreen (users/{uid}.settings).
+    // [A] Kirjautuneen käyttäjän asetukset tallennetaan myös Firestoreen (users/{uid}.settings).
     // Viive 800 ms: numerokenttien näppäily ei aiheuta kirjoitusta jokaisesta merkistä.
     if (currentUser) {
       const uid = currentUser.uid;
@@ -315,15 +322,17 @@ export default function App() {
     }
   };
 
+  /** Clears the locally saved match history.  @remarks Code provenance requires author verification. */
   const handleClearData = () => {
     StorageService.clearHistory();
     setMatchHistory([]);
     setActiveMatch(null);
   };
 
+  /** Signs out and clears the local user session.  @remarks Code provenance requires author verification. */
   const handleLogout = async () => {
     await logoutUser();
-    setIsAdmin(false); // [AI]
+    setIsAdmin(false); // [A]
     // Tyhjennetään kirjautuneen käyttäjän tiedot muistista, jotta seuraava kirjautuja ei näe niitä.
     StorageService.clearUserData();
     setProfile(null);
@@ -333,6 +342,7 @@ export default function App() {
     setCurrentPage('dashboard');
   };
 
+  /** Routes menu actions to a page or the new-game dialog.  @remarks Code provenance requires author verification. */
   const handleNavigate = (page: string) => {
     if (page === 'new_game') {
       setIsNewGameModalOpen(true);
@@ -377,14 +387,14 @@ export default function App() {
 
         {currentPage === 'active_game' && activeMatch && (
           <ActiveGameView
-            preferredDouble={settings.preferredDouble ?? undefined}
             match={activeMatch}
             onUpdateMatch={handleUpdateActiveMatch}
             onFinishMatch={handleFinishMatch}
             onExit={() => setCurrentPage('dashboard')}
             language={settings.language}
             celebrationsEnabled={settings.celebrationsEnabled !== false}
-            checkoutAlternatives={settings.checkoutAlternatives} // [AI]
+            checkoutAlternatives={settings.checkoutAlternatives} // [A]
+            preferredDouble={settings.preferredDouble}
           />
         )}
 
@@ -404,7 +414,7 @@ export default function App() {
             matches={matchHistory}
             players={players}
             language={settings.language}
-            chartLengths={settings.chartLengths} // [AI]
+            chartLengths={settings.chartLengths} // [A]
           />
         )}
 
@@ -421,7 +431,7 @@ export default function App() {
             matches={matchHistory}
             players={players}
             language={settings.language}
-            leaderboardSize={settings.leaderboardSize} // [AI]
+            leaderboardSize={settings.leaderboardSize} // [A]
           />
         )}
 
@@ -442,7 +452,7 @@ export default function App() {
             onLogin={handleLeaveGuest}
             onLogout={handleLogout}
             language={settings.language}
-            isAdmin={isAdmin} // [AI]
+            isAdmin={isAdmin} // [A]
           />
         )}
 

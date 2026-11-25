@@ -1,3 +1,5 @@
+/** @file [B] Provisional classification. Maps sector hit counts to the heatmap color scale. Human edits to the palette have not been verified. */
+
 export const HEATMAP_COLORS = ['#2B2824', '#5DB283', '#E3B04B', '#DB4B3C'] as const;
 
 /** [A] AI-generated code. */

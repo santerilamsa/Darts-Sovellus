@@ -1,3 +1,5 @@
+/** @file Displays and dismisses the maximum-score celebration. Code provenance requires author verification. */
+
 import React, { useEffect, useState } from 'react';
 import { Sparkles, Trophy, X } from 'lucide-react';
 import confetti from 'canvas-confetti';
@@ -8,6 +10,7 @@ interface Celebration180Props {
   language?: 'fi' | 'en';
 }
 
+/** Displays and dismisses the maximum-score celebration.  @remarks Code provenance requires author verification. */
 export const Celebration180: React.FC<Celebration180Props> = ({
   playerName,
   onDismiss,
@@ -63,6 +66,7 @@ export const Celebration180: React.FC<Celebration180Props> = ({
     }
   }, [onDismiss]);
 
+  /** Dismisses the celebration through its close control.  @remarks Code provenance requires author verification. */
   const handleManualClose = () => {
     setVisible(false);
     setTimeout(onDismiss, 150);
@@ -76,7 +80,7 @@ export const Celebration180: React.FC<Celebration180Props> = ({
       }`}
       role="dialog"
       aria-label="180 Celebration"
-      data-keep-dark // [AI] pysyy tummana myös vaaleassa teemassa (ks. index.css)
+      data-keep-dark // [A] pysyy tummana myös vaaleassa teemassa (ks. index.css)
     >
       <div className="rays" aria-hidden="true" />
       <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 w-[36rem] h-[36rem] rounded-full bg-signal/25 blur-[120px] pointer-events-none" aria-hidden="true" />

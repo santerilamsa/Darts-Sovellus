@@ -1,3 +1,5 @@
+/** @file Aggregates player throws and displays their distribution on the board. Code provenance requires author verification. */
+
 import React, { useState, useMemo } from 'react';
 import { MatchState, Player } from '../../types/darts';
 import { formatDartThrow } from '../../engine/scoring';
@@ -11,6 +13,7 @@ interface HeatmapViewProps {
   language?: 'fi' | 'en';
 }
 
+/** Aggregates player throws and displays their distribution on the board.  @remarks Code provenance requires author verification. */
 export const HeatmapView: React.FC<HeatmapViewProps> = ({
   matches,
   players,

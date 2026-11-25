@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from 'react';
+/** @file Displays the current score, turn darts, checkout suggestions and scoring controls. Code provenance requires author verification. */
+
+import React, { useState, useEffect, useRef } from 'react';
 import { MatchState, DartThrow } from '../../types/darts';
 import {
   processThrow,
@@ -9,6 +11,8 @@ import { getCheckoutRoute } from '../../engine/checkouts';
 import { sounds } from '../../engine/audio';
 import { ScoringKeypad } from './ScoringKeypad';
 import { Celebration180 } from './Celebration180';
+import { NineDarterCelebration } from './NineDarterCelebration';
+import { isNineDarter } from '../../engine/nineDarter';
 import {
   RotateCcw,
   Trophy,
@@ -31,11 +35,12 @@ interface ActiveGameViewProps {
   onOnlineThrow?: (dart: DartThrow) => Promise<void>;
   language?: 'fi' | 'en';
   celebrationsEnabled?: boolean;
-  // [AI] Montako vaihtoehtoista reittiä näytetään optimaalisen lisäksi (0 = vain optimaalinen).
+  // [A] Montako vaihtoehtoista reittiä näytetään optimaalisen lisäksi (0 = vain optimaalinen).
   checkoutAlternatives?: number;
   preferredDouble?: number | null;
 }
 
+/** Displays the current score, turn darts, checkout suggestions and scoring controls.  @remarks Code provenance requires author verification. */
 export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   match,
   onUpdateMatch,
@@ -46,7 +51,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   onOnlineThrow,
   language = 'fi',
   celebrationsEnabled = true,
-  checkoutAlternatives = 1, // [AI]
+  checkoutAlternatives = 1, // [A]
   preferredDouble = null
 }) => {
   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
@@ -54,6 +59,22 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   const [legNotification, setLegNotification] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(sounds.enabled);
   const [show180Celebration, setShow180Celebration] = useState(false);
+  const [nineDarterPlayer, setNineDarterPlayer] = useState<string | null>(null);
+  const observedLegs = useRef({ matchId: match.id, count: match.completedLegs.length });
+
+  // [A] Observe newly completed legs for local and online players; ignore historical legs on mount.
+  useEffect(() => {
+    const previous = observedLegs.current;
+    observedLegs.current = { matchId: match.id, count: match.completedLegs.length };
+    if (previous.matchId !== match.id || !celebrationsEnabled) return;
+    for (let index = previous.count; index < match.completedLegs.length; index++) {
+      if (isNineDarter(match, index)) {
+        const winner = match.players.find(player => player.id === match.completedLegs[index].winnerPlayerId);
+        setShow180Celebration(false);
+        setNineDarterPlayer(winner?.name ?? '');
+      }
+    }
+  }, [match, celebrationsEnabled]);
 
   const isFi = language === 'fi';
   const activePlayer = match.players[match.activePlayerIndex] || match.players[0];
@@ -83,6 +104,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     return total === 180;
   };
 
+  /** Starts the visual and audio celebration for a 180-point turn.  @remarks Code provenance requires author verification. */
   const celebrate180 = () => {
     sounds.play180Call();
     if (celebrationsEnabled) {
@@ -92,6 +114,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
   const isMyTurn = !isOnlineGame || !currentUserId || activePlayer.id === currentUserId;
 
+  /** Processes dart input and updates the game state.  @remarks Code provenance requires author verification. */
   const handleThrow = async (dart: DartThrow) => {
     if (isOnlineGame && onOnlineThrow) {
       if (!isMyTurn) {
@@ -164,6 +187,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     onUpdateMatch(result.nextState);
   };
 
+  /** Restores the match state from before the latest local dart.  @remarks Code provenance requires author verification. */
   const handleUndo = () => {
     if (historyStack.length === 0) return;
     const previousState = historyStack[historyStack.length - 1];
@@ -171,8 +195,10 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     onUpdateMatch(previousState);
     setLastBustMessage(null);
     setLegNotification(null);
+    setNineDarterPlayer(null);
   };
 
+  /** Toggles sound playback for the current game view.  @remarks Code provenance requires author verification. */
   const toggleSound = () => {
     sounds.enabled = !soundEnabled;
     setSoundEnabled(!soundEnabled);
@@ -180,6 +206,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
   return (
     <div className="w-full max-w-6xl mx-auto grid gap-2 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)] lg:gap-4">
+      {nineDarterPlayer !== null && (
+        <NineDarterCelebration playerName={nineDarterPlayer} language={language} onDismiss={() => setNineDarterPlayer(null)} />
+      )}
       {/* 180 Celebration Modal Overlay */}
       {show180Celebration && (
         <Celebration180
@@ -358,7 +387,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                 </div>
               </div>
 
-              {checkoutAlternatives >= 1 && checkoutSuggestion.alternate && ( // [AI] vaihtoehto vain, jos käyttäjä on sallinut
+              {checkoutAlternatives >= 1 && checkoutSuggestion.alternate && ( // [A] vaihtoehto vain, jos käyttäjä on sallinut
                 <span className="text-[11px] text-stone-300 font-mono">
                   {isFi ? 'Vaihtoehto:' : 'Alt:'} {checkoutSuggestion.alternate.join(' - ')}
                 </span>

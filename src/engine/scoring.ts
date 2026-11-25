@@ -1,3 +1,5 @@
+/** @file Applies darts rules, advances matches and computes player statistics. Code provenance requires author verification. */
+
 import {
   DartThrow,
   FinishRule,
@@ -13,7 +15,7 @@ import {
 
 /**
  * Creates a DartThrow object with proper flags and score calculation
- */
+  @remarks Code provenance requires author verification. */
 export function createDartThrow(sector: number, multiplier: Multiplier): DartThrow {
   const id = `throw_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`;
   let score = sector * multiplier;
@@ -50,7 +52,7 @@ export function createDartThrow(sector: number, multiplier: Multiplier): DartThr
 
 /**
  * Formats a dart throw into standard darts notation (e.g. "T20", "D16", "S5", "Bull", "Miss")
- */
+  @remarks Code provenance requires author verification. */
 export function formatDartThrow(dart: DartThrow): string {
   if (dart.score === 0 || dart.multiplier === 0 || dart.sector === 0) {
     return 'Huti';
@@ -62,6 +64,7 @@ export function formatDartThrow(dart: DartThrow): string {
   return `S${dart.sector}`;
 }
 
+/** Formats a dart label using English names for misses and bull hits.  @remarks Code provenance requires author verification. */
 export function formatDartThrowEn(dart: DartThrow): string {
   if (dart.score === 0 || dart.multiplier === 0 || dart.sector === 0) {
     return 'Miss';
@@ -75,7 +78,7 @@ export function formatDartThrowEn(dart: DartThrow): string {
 
 /**
  * Evaluates whether a throw results in Bust or Leg Win under specified finish rules
- */
+  @remarks Code provenance requires author verification. */
 export function evaluateThrow(
   currentScore: number,
   dart: DartThrow,
@@ -115,7 +118,7 @@ export function evaluateThrow(
 
 /**
  * Initializes a new match
- */
+  @remarks Code provenance requires author verification. */
 export function initializeMatch(
   players: Player[],
   mode: GameMode = 501,
@@ -161,7 +164,7 @@ export function initializeMatch(
 
 /**
  * Processes a single dart throw and returns an updated MatchState
- */
+  @remarks Code provenance requires author verification. */
 export function processThrow(state: MatchState, dart: DartThrow): {
   nextState: MatchState;
   isBust: boolean;
@@ -434,7 +437,7 @@ export function processThrow(state: MatchState, dart: DartThrow): {
 
 /**
  * Reverts the last throw from MatchState history
- */
+  @remarks Code provenance requires author verification. */
 export function undoLastThrow(state: MatchState, historyStack: MatchState[]): MatchState {
   if (historyStack.length === 0) return state;
   const previousState = historyStack[historyStack.length - 1];
@@ -464,6 +467,7 @@ function computeAdditionalStats(matches: MatchState[], playerId: string) {
     let remainingAtVisitStart: number = match.mode;
     const legEndTurns = match.completedLegs.map((leg) => leg.turns.at(-1)?.turnIndex ?? 0);
 
+    /** Collects opening-dart samples while the remaining score exceeds 180.  @remarks Code provenance requires author verification. */
     const recordDarts = (darts: DartThrow[], startScore: number, isBust: boolean) => {
       let remaining = startScore;
       for (const dart of darts) {
@@ -516,7 +520,7 @@ function computeAdditionalStats(matches: MatchState[], playerId: string) {
 
 /**
  * Computes live and post-game player statistics from match state
- */
+  @remarks Code provenance requires author verification. */
 export function computePlayerStats(match: MatchState, playerId: string): PlayerStats {
   const player = match.players.find((p) => p.id === playerId);
   const playerName = player ? player.name : 'Pelaaja';
@@ -622,7 +626,7 @@ export function computePlayerStats(match: MatchState, playerId: string): PlayerS
 
 /**
  * Calculates aggregate stats across multiple stored matches
- */
+  @remarks Code provenance requires author verification. */
 export function aggregatePlayerStats(matches: MatchState[], playerId: string, playerName: string): PlayerStats {
   const sectorHits: Record<string, number> = {};
   let matchesPlayed = 0;
@@ -725,7 +729,7 @@ export function aggregatePlayerStats(matches: MatchState[], playerId: string, pl
 
 /**
  * Categorizes a player into skill tiers based on 3-dart average and checkout efficiency
- */
+  @remarks Code provenance requires author verification. */
 export function getSkillLevel(avg: number): { titleFi: string; titleEn: string; rank: number; color: string; nextThreshold?: number } {
   if (avg >= 85) return { titleFi: 'Mestari (Pro)', titleEn: 'Professional', rank: 6, color: 'text-amber-400 bg-amber-400/10 border-amber-500/30' };
   if (avg >= 70) return { titleFi: 'Kilpapelaaja', titleEn: 'Competitive', rank: 5, color: 'text-purple-400 bg-purple-400/10 border-purple-500/30', nextThreshold: 85 };

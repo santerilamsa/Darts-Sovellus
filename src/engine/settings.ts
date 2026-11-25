@@ -1,8 +1,10 @@
-// [AI] Käyttäjän asetusten oletusarvot, sallitut rajat ja puhdistus.
+/** @file Defines defaults and validates settings loaded from storage or forms. Code provenance requires author verification. */
+
+// [A] Käyttäjän asetusten oletusarvot, sallitut rajat ja puhdistus.
 // Puhdasta logiikkaa ilman Firebasea tai selainta, joten tämän voi testata suoraan.
 import { AppSettings, ChartLengths, FinishRule, GameMode } from '../types/darts';
 
-// [AI] Numeeristen asetusten sallitut rajat. Käyttöliittymä ja puhdistus käyttävät samoja arvoja.
+// [A] Numeeristen asetusten sallitut rajat. Käyttöliittymä ja puhdistus käyttävät samoja arvoja.
 export const SETTINGS_LIMITS = {
   chartLength: { min: 3, max: 50 },
   checkoutAlternatives: { min: 0, max: 2 },
@@ -19,7 +21,6 @@ export const DEFAULT_CHART_LENGTHS: ChartLengths = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
-  preferredDouble: null,
   language: 'fi',
   soundEnabled: true,
   defaultMode: 501,
@@ -37,7 +38,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 const GAME_MODES: GameMode[] = [101, 301, 501];
 const FINISH_RULES: FinishRule[] = ['double_out', 'straight_out'];
 
-// [AI] Muuttaa arvon kokonaisluvuksi rajojen sisälle. Kelvoton arvo -> oletus.
+// [A] Muuttaa arvon kokonaisluvuksi rajojen sisälle. Kelvoton arvo -> oletus.
 export function clampInt(value: unknown, min: number, max: number, fallback: number): number {
   if (value === null || value === undefined || value === '') return fallback;
   const n = typeof value === 'number' ? value : Number(value);
@@ -45,16 +46,18 @@ export function clampInt(value: unknown, min: number, max: number, fallback: num
   return Math.min(max, Math.max(min, Math.round(n)));
 }
 
+/** Accepts a boolean value or returns the supplied fallback.  @remarks Code provenance requires author verification. */
 function bool(value: unknown, fallback: boolean): boolean {
   return typeof value === 'boolean' ? value : fallback;
 }
 
+/** Accepts a value from the allowed options or returns the fallback.  @remarks Code provenance requires author verification. */
 function oneOf<T>(value: unknown, allowed: readonly T[], fallback: T): T {
   return allowed.includes(value as T) ? (value as T) : fallback;
 }
 
 /**
- * [AI] Muuttaa minkä tahansa syötteen (selaimen muisti, Firestore, lomake) kelvollisiksi asetuksiksi.
+ * [A] Muuttaa minkä tahansa syötteen (selaimen muisti, Firestore, lomake) kelvollisiksi asetuksiksi.
  * Puuttuvat kentät saavat oletusarvon, liian isot/pienet luvut rajataan ja ylimääräiset kentät pudotetaan.
  */
 export function sanitizeSettings(raw: unknown): AppSettings {
@@ -62,17 +65,11 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   const D = DEFAULT_SETTINGS;
   const L = SETTINGS_LIMITS;
   const charts = (r.chartLengths && typeof r.chartLengths === 'object' ? r.chartLengths : {}) as Record<string, unknown>;
+  /** Validates one chart length against its bounds and default.  @remarks Code provenance requires author verification. */
   const chart = (key: keyof ChartLengths) =>
     clampInt(charts[key], L.chartLength.min, L.chartLength.max, DEFAULT_CHART_LENGTHS[key]);
 
   return {
-    preferredDouble:
-      typeof r.preferredDouble === 'number' &&
-      Number.isInteger(r.preferredDouble) &&
-      r.preferredDouble >= 1 &&
-      r.preferredDouble <= 20
-        ? r.preferredDouble
-        : null,
     language: oneOf(r.language, ['fi', 'en'] as const, D.language),
     soundEnabled: bool(r.soundEnabled, D.soundEnabled),
     defaultMode: oneOf(Number(r.defaultMode) as GameMode, GAME_MODES, D.defaultMode),

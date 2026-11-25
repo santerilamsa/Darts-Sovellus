@@ -1,7 +1,9 @@
+/** @file [B] Provisional classification. Provides controls for language, audio, display and default game settings. Human edits to the interface have not been verified. */
+
 import React, { useState } from 'react';
 import { AppSettings, ChartLengths, FinishRule, GameMode, ThemeMode } from '../../types/darts';
-import { SETTINGS_LIMITS } from '../../engine/settings'; // [AI]
-import { NumberSettingRow } from './NumberSettingRow'; // [AI]
+import { SETTINGS_LIMITS } from '../../engine/settings'; // [A]
+import { NumberSettingRow } from './NumberSettingRow'; // [A]
 import { sounds } from '../../engine/audio';
 import { Celebration180 } from '../game/Celebration180';
 import {
@@ -25,6 +27,7 @@ interface SettingsViewProps {
   language?: 'fi' | 'en';
 }
 
+/** Provides controls for language, audio, display and default game settings.  @remarks Code provenance requires author verification. */
 export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   onUpdateSettings,
@@ -36,32 +39,35 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [showCelebrationPreview, setShowCelebrationPreview] = useState(false);
   const isFi = language === 'fi';
 
+  /** Saves the selected interface language.  @remarks Code provenance requires author verification. */
   const handleLanguageChange = (lang: 'fi' | 'en') => {
     onUpdateSettings({ ...settings, language: lang });
   };
 
+  /** Updates the sound setting and the audio controller.  @remarks Code provenance requires author verification. */
   const handleSoundToggle = () => {
     const nextState = !settings.soundEnabled;
     sounds.enabled = nextState;
     onUpdateSettings({ ...settings, soundEnabled: nextState });
   };
 
+  /** Toggles the maximum-score celebration setting.  @remarks Code provenance requires author verification. */
   const handleCelebrationsToggle = () => {
     const current = settings.celebrationsEnabled !== false;
     onUpdateSettings({ ...settings, celebrationsEnabled: !current });
   };
 
-  // [AI] Teeman vaihto (tumma/vaalea).
+  // [A] Teeman vaihto (tumma/vaalea).
   const handleThemeChange = (theme: ThemeMode) => {
     onUpdateSettings({ ...settings, theme });
   };
 
-  // [AI] Yhden kehitysgraafin pituuden muutos.
+  // [A] Yhden kehitysgraafin pituuden muutos.
   const handleChartLengthChange = (key: keyof ChartLengths, value: number) => {
     onUpdateSettings({ ...settings, chartLengths: { ...settings.chartLengths, [key]: value } });
   };
 
-  // [AI] Graafien pituuskentät taulukkona: yksi rivi per graafi.
+  // [A] Graafien pituuskentät taulukkona: yksi rivi per graafi.
   const chartFields: { key: keyof ChartLengths; fi: string; en: string }[] = [
     { key: 'firstDart', fi: 'Ensimmäisen tikan graafi', en: 'First dart chart' },
     { key: 'firstThreeDarts', fi: 'Kolmen ensimmäisen tikan graafi', en: 'First three darts chart' },
@@ -70,10 +76,12 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { key: 'checkoutRate', fi: 'Katkaisuprosentin graafi', en: 'Checkout rate chart' }
   ];
 
+  /** Plays the maximum-score audio preview.  @remarks Code provenance requires author verification. */
   const handleTestSound = () => {
     sounds.play180Call();
   };
 
+  /** Opens the celebration preview with its sound.  @remarks Code provenance requires author verification. */
   const handlePreviewCelebration = () => {
     sounds.play180Call();
     setShowCelebrationPreview(true);
@@ -149,7 +157,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* [AI] Theme selector */}
+        {/* [A] Theme selector */}
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-6 border-b border-line">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-lg bg-raised text-stone-300 flex items-center justify-center">
@@ -268,7 +276,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* [AI] Game view, leaderboard and chart settings */}
+        {/* [A] Game view, leaderboard and chart settings */}
         <div className="pb-6 border-b border-line">
           <div className="text-sm font-medium text-chalk flex items-center gap-2 mb-1">
             <BarChart2 className="w-4 h-4 text-stone-500" />

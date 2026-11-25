@@ -1,3 +1,5 @@
+/** @file Provides desktop navigation and account actions. Code provenance requires author verification. */
+
 import React from 'react';
 import {
   LayoutDashboard,
@@ -40,6 +42,7 @@ interface NavSection {
   items: NavItem[];
 }
 
+/** Provides desktop navigation and account actions.  @remarks Code provenance requires author verification. */
 export const Sidebar: React.FC<SidebarProps> = ({
   currentPage,
   onNavigate,

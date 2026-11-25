@@ -1,3 +1,5 @@
+/** @file Accepts dart input through number buttons or an interactive dartboard. Code provenance requires author verification. */
+
 import React, { useState } from 'react';
 import { Multiplier, DartThrow } from '../../types/darts';
 import { createDartThrow } from '../../engine/scoring';
@@ -11,6 +13,7 @@ interface ScoringKeypadProps {
   language?: 'fi' | 'en';
 }
 
+/** Accepts dart input through number buttons or an interactive dartboard.  @remarks Code provenance requires author verification. */
 export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
   onThrow,
   disabled = false,
@@ -19,6 +22,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
   const [inputMode, setInputMode] = useState<'keypad' | 'board'>('keypad');
 
+  /** Processes dart input and updates the game state.  @remarks Code provenance requires author verification. */
   const handleThrow = (sector: number, mult: Multiplier) => {
     if (disabled) return;
     const dart = createDartThrow(sector, mult);
@@ -34,6 +38,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
     }
   };
 
+  /** Applies the selected multiplier to the pressed sector number.  @remarks Code provenance requires author verification. */
   const handleKeypadNumber = (number: number) => {
     handleThrow(number, multiplier);
   };
@@ -117,7 +122,8 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
           <p className="text-xs text-stone-400 mb-2 font-medium">
             {isFi ? 'Napauta sektoria taulusta heittääksesi:' : 'Tap sector on the board to throw:'}
           </p>
-          <div className="w-full max-w-[min(340px,42dvh)] aspect-square">
+          {/* [A] Use the scoring column width so narrow double and triple beds are easier to tap. */}
+          <div className="w-full max-w-[min(620px,65dvh)] aspect-square">
             <DartboardSVG
               interactive={!disabled}
               onThrow={(sector, mult) => handleThrow(sector, mult)}

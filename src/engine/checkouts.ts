@@ -1,3 +1,5 @@
+/** @file Provides standard checkout routes and routes to a preferred finishing double. Code provenance requires author verification. */
+
 ﻿/**
  * Deterministic Checkout routes for Darts Double-Out
  * Standard professional checkout combinations (1 to 3 darts)
@@ -289,7 +291,7 @@ export function getCheckoutRoute(
 
   return route;
 }
-// [AI] Suosikkitupla: laskee lopetusreitit, jotka päättyvät pelaajan valitsemaan tuplaan.
+// [A] Suosikkitupla: laskee lopetusreitit, jotka päättyvät pelaajan valitsemaan tuplaan.
 interface SetupDart {
   code: string;
   value: number;

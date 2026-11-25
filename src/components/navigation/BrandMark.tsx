@@ -1,3 +1,5 @@
+/** @file Draws the application logo and brand text. Code provenance requires author verification. */
+
 import React from 'react';
 
 // Sovelluksen tunnus: pelkistetty tikkataulu (rengas, vihreä/punainen kehä ja bull) sekä nimi.
@@ -17,6 +19,7 @@ interface BrandMarkProps {
   size?: 'sm' | 'md';
 }
 
+/** Draws the application logo and brand text.  @remarks Code provenance requires author verification. */
 export const BrandMark: React.FC<BrandMarkProps> = ({ subtitle, size = 'md' }) => (
   <div className="flex items-center gap-2.5">
     <div className="relative">
