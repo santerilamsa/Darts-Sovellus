@@ -3,6 +3,7 @@
 // [A] Legikohtaiset kehityssarjat pelaajan graafeja varten.
 // Laskee jokaisesta päättyneestä legistä yhden arvon (katkaisuprosentti lasketaan otteluittain).
 import { MatchState, TurnRecord } from '../types/darts';
+import { isCheckoutOpportunity } from './scoring';
 
 export interface TrendPoint {
   label: string; // lyhyt tunniste x-akselille, esim. "3.2" = 3. ottelu, 2. legi
@@ -72,7 +73,8 @@ export function computeLegTrends(matches: MatchState[], playerId: string): LegTr
 
     // Katkaisuprosentti otteluittain: vuorot, joissa pelaajalla oli mahdollisuus lopettaa.
     const playerTurns = match.allTurns.filter((t) => t.playerId === playerId);
-    const attempts = playerTurns.filter((t) => t.checkoutOpportunity).length;
+    // [AI] Mahdollisuus lasketaan aloituspisteestä, jotta myös vanhat tallennetut pelit korjautuvat.
+    const attempts = playerTurns.filter((t) => t.checkoutHit || isCheckoutOpportunity(t.startScore, match.finishRule)).length;
     if (attempts > 0) {
       const hits = playerTurns.filter((t) => t.checkoutHit).length;
       trends.checkoutRate.push({ label: `${matchNo}`, value: round((hits / attempts) * 100) });

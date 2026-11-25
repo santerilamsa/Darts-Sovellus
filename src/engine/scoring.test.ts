@@ -7,6 +7,7 @@ import {
   processThrow,
   computePlayerStats,
   aggregatePlayerStats,
+  isCheckoutOpportunity,
   formatDartThrow
 } from './scoring';
 import { getCheckoutRoute, CHECKOUT_MAP } from './checkouts';
@@ -193,6 +194,12 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   legacy.completedLegs[1].turns = [...legacy.completedLegs[0].turns, ...legacy.completedLegs[1].turns];
   assert('First 9 average ignores earlier legs in old saved data',
     computePlayerStats(legacy, testPlayers[0].id).first9Avg === computePlayerStats(reloaded, testPlayers[0].id).first9Avg);
+  // [AI] Lopetusmahdollisuudet: bogey-luvut ja yli 170 eivät ole mahdollisuuksia double outissa.
+  assert('170 is a double-out checkout opportunity', isCheckoutOpportunity(170, 'double_out'));
+  assert('Bogey numbers are not checkout opportunities', [159, 162, 163, 165, 166, 168, 169].every((n) => !isCheckoutOpportunity(n, 'double_out')));
+  assert('1 and 171 are not double-out opportunities', !isCheckoutOpportunity(1, 'double_out') && !isCheckoutOpportunity(171, 'double_out'));
+  assert('Bull (50) and 2 are double-out opportunities', isCheckoutOpportunity(50, 'double_out') && isCheckoutOpportunity(2, 'double_out'));
+  assert('Straight out allows 180 but not 179', isCheckoutOpportunity(180, 'straight_out') && !isCheckoutOpportunity(179, 'straight_out'));
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };
 }
