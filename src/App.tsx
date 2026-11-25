@@ -377,6 +377,7 @@ export default function App() {
 
         {currentPage === 'active_game' && activeMatch && (
           <ActiveGameView
+            preferredDouble={settings.preferredDouble ?? undefined}
             match={activeMatch}
             onUpdateMatch={handleUpdateActiveMatch}
             onFinishMatch={handleFinishMatch}
@@ -389,6 +390,7 @@ export default function App() {
 
         {currentPage === 'multiplayer' && (
           <MultiplayerView
+            preferredDouble={settings.preferredDouble ?? undefined}
             currentUser={currentUser}
             profile={profile}
             onFinishMatch={handleFinishMatch}

@@ -1,0 +1,221 @@
+diff --git a/src/App.tsx b/src/App.tsx
+index 06a0530..d6c7888 100644
+--- a/src/App.tsx
++++ b/src/App.tsx
+@@ -377,6 +377,7 @@ export default function App() {
+ 
+         {currentPage === 'active_game' && activeMatch && (
+           <ActiveGameView
++            preferredDouble={settings.preferredDouble ?? undefined}
+             match={activeMatch}
+             onUpdateMatch={handleUpdateActiveMatch}
+             onFinishMatch={handleFinishMatch}
+@@ -389,6 +390,7 @@ export default function App() {
+ 
+         {currentPage === 'multiplayer' && (
+           <MultiplayerView
++            preferredDouble={settings.preferredDouble ?? undefined}
+             currentUser={currentUser}
+             profile={profile}
+             onFinishMatch={handleFinishMatch}
+diff --git a/src/components/game/ActiveGameView.tsx b/src/components/game/ActiveGameView.tsx
+index 12fd514..739de1b 100644
+--- a/src/components/game/ActiveGameView.tsx
++++ b/src/components/game/ActiveGameView.tsx
+@@ -33,6 +33,7 @@ interface ActiveGameViewProps {
+   celebrationsEnabled?: boolean;
+   // [AI] Montako vaihtoehtoista reittiä näytetään optimaalisen lisäksi (0 = vain optimaalinen).
+   checkoutAlternatives?: number;
++  preferredDouble?: number;
+ }
+ 
+ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
+@@ -45,7 +46,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
+   onOnlineThrow,
+   language = 'fi',
+   celebrationsEnabled = true,
+-  checkoutAlternatives = 1 // [AI]
++  checkoutAlternatives = 1, // [AI]
++  preferredDouble
+ }) => {
+   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
+   const [lastBustMessage, setLastBustMessage] = useState<string | null>(null);
+@@ -63,7 +65,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
+   const checkoutSuggestion = getCheckoutRoute(
+     currentScore,
+     dartsRemainingThisTurn,
+-    match.finishRule
++    match.finishRule,
++    preferredDouble
+   );
+ 
+   // Current turn total
+diff --git a/src/components/multiplayer/MultiplayerView.tsx b/src/components/multiplayer/MultiplayerView.tsx
+index d91f999..a659c31 100644
+--- a/src/components/multiplayer/MultiplayerView.tsx
++++ b/src/components/multiplayer/MultiplayerView.tsx
+@@ -23,6 +23,7 @@ interface MultiplayerViewProps {
+   onFinishMatch: (match: MatchState) => void;
+   language?: 'fi' | 'en';
+   onLogin?: () => void;
++  preferredDouble?: number;
+ }
+ 
+ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
+@@ -30,7 +31,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
+   profile,
+   onFinishMatch,
+   language = 'fi',
+-  onLogin
++  onLogin,
++  preferredDouble
+ }) => {
+   const [roomCodeInput, setRoomCodeInput] = useState('');
+   const [currentRoom, setCurrentRoom] = useState<OnlineRoomData | null>(null);
+@@ -204,6 +206,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
+         </div>
+ 
+         <ActiveGameView
++          preferredDouble={preferredDouble}
+           match={currentRoom.matchState}
+           onUpdateMatch={handleUpdateOnlineMatch}
+           onFinishMatch={(completed) => {
+@@ -477,4 +480,4 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
+       )}
+     </div>
+   );
+-};
+\ No newline at end of file
++};
+diff --git a/src/components/settings/SettingsView.tsx b/src/components/settings/SettingsView.tsx
+index 6aaed32..0cad2c5 100644
+--- a/src/components/settings/SettingsView.tsx
++++ b/src/components/settings/SettingsView.tsx
+@@ -363,6 +363,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
+ 
+         {/* Data Management */}
+         <div className="space-y-3">
++          <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-4">
++            <span className="text-sm text-chalk">
++              {isFi ? 'Suosikkitupla' : 'Preferred finishing double'}
++              <span className="mt-1 block text-xs text-zinc-400">
++                {isFi ? 'Ehdottaa reittiä valitulle tuplalle, kun se on mahdollinen jäljellä olevilla tikoilla.' : 'Suggests a route to this double when reachable with the darts left.'}
++              </span>
++            </span>
++            <select
++              value={settings.preferredDouble ?? ''}
++              onChange={(event) => onUpdateSettings({
++                ...settings,
++                preferredDouble: event.target.value ? Number(event.target.value) : null
++              })}
++              className="min-h-11 rounded-lg border border-white/20 bg-[#182030] px-3 text-white"
++            >
++              <option value="">{isFi ? 'Ei suosikkia' : 'No preference'}</option>
++              {Array.from({ length: 20 }, (_, index) => index + 1).map((double) => (
++                <option key={double} value={double}>D{double} ({double * 2})</option>
++              ))}
++            </select>
++          </label>
+           <div className="text-sm font-medium text-chalk">
+             {isFi ? 'Tietojen hallinta' : 'Data Management'}
+           </div>
+diff --git a/src/engine/checkouts.ts b/src/engine/checkouts.ts
+index de315cb..eb62a28 100644
+--- a/src/engine/checkouts.ts
++++ b/src/engine/checkouts.ts
+@@ -197,7 +197,11 @@ export const BOGEY_NUMBERS = [159, 162, 163, 165, 166, 168, 169];
+ /**
+  * Returns the recommended checkout route for remaining score and darts left
+  */
+-export function getCheckoutRoute(score: number, dartsRemaining: number, finishRule: 'double_out' | 'straight_out'): CheckoutRoute | null {
++export function getCheckoutRoute(score: number, dartsRemaining: number, finishRule: 'double_out' | 'straight_out', preferredDouble?: number): CheckoutRoute | null {
++  if (finishRule === 'double_out' && preferredDouble && Number.isInteger(preferredDouble) && preferredDouble >= 1 && preferredDouble <= 20) {
++    const preferred = getPreferredCheckoutRoute(score, dartsRemaining, preferredDouble);
++    if (preferred) return preferred;
++  }
+   if (score <= 1) return null;
+   if (score > 180) return null;
+ 
+@@ -271,3 +275,32 @@ export function getCheckoutRoute(score: number, dartsRemaining: number, finishRu
+ 
+   return route;
+ }
++
++/** [A] AI-generated code. Finds the shortest route ending on the selected double. */
++export function getPreferredCheckoutRoute(score: number, dartsRemaining: number, double: number): CheckoutRoute | null {
++  if (!Number.isInteger(score) || !Number.isInteger(dartsRemaining) || dartsRemaining < 1 || dartsRemaining > 3 ||
++      !Number.isInteger(double) || double < 1 || double > 20) return null;
++  const target = double * 2;
++  const shots = [
++    ...Array.from({ length: 20 }, (_, i) => ({ code: `S${20 - i}`, points: 20 - i })),
++    ...Array.from({ length: 20 }, (_, i) => ({ code: `T${20 - i}`, points: (20 - i) * 3 })),
++    ...Array.from({ length: 20 }, (_, i) => ({ code: `D${20 - i}`, points: (20 - i) * 2 })),
++    { code: '25', points: 25 }, { code: 'Bull', points: 50 }
++  ];
++  let routes = [{ remaining: score, darts: [] as string[] }];
++  for (let used = 0; used < dartsRemaining; used++) {
++    const finish = routes.find((route) => route.remaining === target);
++    if (finish) return { score, darts: [...finish.darts, `D${double}`] };
++    const next = new Map<number, { remaining: number; darts: string[] }>();
++    for (const route of routes) {
++      for (const shot of shots) {
++        const remaining = route.remaining - shot.points;
++        if (remaining >= target && !next.has(remaining)) {
++          next.set(remaining, { remaining, darts: [...route.darts, shot.code] });
++        }
++      }
++    }
++    routes = [...next.values()];
++  }
++  return null;
++}
+diff --git a/src/engine/scoring.test.ts b/src/engine/scoring.test.ts
+index 02d8e1e..7b14071 100644
+--- a/src/engine/scoring.test.ts
++++ b/src/engine/scoring.test.ts
+@@ -134,6 +134,12 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
+   assert('Win rate uses only finished multiplayer matches', history.matchesWon === 1 && history.competitiveMatchesPlayed === 2 && history.winPercentage === 50);
+   assert('A completed multiplayer win has a 100 percent match win rate', computePlayerStats(won, 'p1').winPercentage === 100);
+ 
++  assert('[A] Preferred D16 route for 52', getCheckoutRoute(52, 3, 'double_out', 16)?.darts.join(',') === 'S20,D16');
++  assert('[A] Preferred double works directly', getCheckoutRoute(32, 1, 'double_out', 16)?.darts.join(',') === 'D16');
++  assert('[A] Preferred double respects darts remaining', getCheckoutRoute(52, 1, 'double_out', 16) === null);
++  assert('[A] Unreachable preferred double uses normal checkout', getCheckoutRoute(40, 1, 'double_out', 16)?.darts.join(',') === 'D20');
++  assert('[A] Straight out ignores preferred double', getCheckoutRoute(20, 3, 'straight_out', 16)?.darts.join(',') === 'S20');
++  assert('[A] Three-dart preferred route', getCheckoutRoute(152, 3, 'double_out', 16)?.darts.join(',') === 'T20,T20,D16');
+   const allPassed = results.every((r) => r.passed);
+   return { allPassed, results };
+ }
+diff --git a/src/engine/settings.ts b/src/engine/settings.ts
+index a6d1b39..16361e2 100644
+--- a/src/engine/settings.ts
++++ b/src/engine/settings.ts
+@@ -20,6 +20,7 @@ export const DEFAULT_CHART_LENGTHS: ChartLengths = {
+ 
+ export const DEFAULT_SETTINGS: AppSettings = {
+   language: 'fi',
++  preferredDouble: null,
+   soundEnabled: true,
+   defaultMode: 501,
+   defaultFinishRule: 'double_out',
+@@ -66,6 +67,8 @@ export function sanitizeSettings(raw: unknown): AppSettings {
+ 
+   return {
+     language: oneOf(r.language, ['fi', 'en'] as const, D.language),
++    preferredDouble: typeof r.preferredDouble === 'number' && Number.isInteger(r.preferredDouble) &&
++      r.preferredDouble >= 1 && r.preferredDouble <= 20 ? r.preferredDouble : null,
+     soundEnabled: bool(r.soundEnabled, D.soundEnabled),
+     defaultMode: oneOf(Number(r.defaultMode) as GameMode, GAME_MODES, D.defaultMode),
+     defaultFinishRule: oneOf(r.defaultFinishRule, FINISH_RULES, D.defaultFinishRule),
+diff --git a/src/types/darts.ts b/src/types/darts.ts
+index 2e313a2..a1503e1 100644
+--- a/src/types/darts.ts
++++ b/src/types/darts.ts
+@@ -135,6 +135,7 @@ export interface PlayerStats {
+ export type SkillLevel = 'Aloittelija' | 'Harrastaja' | 'Klubipelaaja' | 'Edistynyt' | 'Kilpapelaaja' | 'Mestari';
+ 
+ export interface AppSettings {
++  preferredDouble?: number | null;
+   language: 'fi' | 'en';
+   soundEnabled: boolean;
+   defaultMode: GameMode;

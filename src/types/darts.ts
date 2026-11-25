@@ -135,6 +135,7 @@ export interface PlayerStats {
 export type SkillLevel = 'Aloittelija' | 'Harrastaja' | 'Klubipelaaja' | 'Edistynyt' | 'Kilpapelaaja' | 'Mestari';
 
 export interface AppSettings {
+  preferredDouble?: number | null;
   language: 'fi' | 'en';
   soundEnabled: boolean;
   defaultMode: GameMode;

@@ -197,7 +197,11 @@ export const BOGEY_NUMBERS = [159, 162, 163, 165, 166, 168, 169];
 /**
  * Returns the recommended checkout route for remaining score and darts left
  */
-export function getCheckoutRoute(score: number, dartsRemaining: number, finishRule: 'double_out' | 'straight_out'): CheckoutRoute | null {
+export function getCheckoutRoute(score: number, dartsRemaining: number, finishRule: 'double_out' | 'straight_out', preferredDouble?: number): CheckoutRoute | null {
+  if (finishRule === 'double_out' && preferredDouble && Number.isInteger(preferredDouble) && preferredDouble >= 1 && preferredDouble <= 20) {
+    const preferred = getPreferredCheckoutRoute(score, dartsRemaining, preferredDouble);
+    if (preferred) return preferred;
+  }
   if (score <= 1) return null;
   if (score > 180) return null;
 
@@ -270,4 +274,33 @@ export function getCheckoutRoute(score: number, dartsRemaining: number, finishRu
   }
 
   return route;
+}
+
+/** [A] AI-generated code. Finds the shortest route ending on the selected double. */
+export function getPreferredCheckoutRoute(score: number, dartsRemaining: number, double: number): CheckoutRoute | null {
+  if (!Number.isInteger(score) || !Number.isInteger(dartsRemaining) || dartsRemaining < 1 || dartsRemaining > 3 ||
+      !Number.isInteger(double) || double < 1 || double > 20) return null;
+  const target = double * 2;
+  const shots = [
+    ...Array.from({ length: 20 }, (_, i) => ({ code: `S${20 - i}`, points: 20 - i })),
+    ...Array.from({ length: 20 }, (_, i) => ({ code: `T${20 - i}`, points: (20 - i) * 3 })),
+    ...Array.from({ length: 20 }, (_, i) => ({ code: `D${20 - i}`, points: (20 - i) * 2 })),
+    { code: '25', points: 25 }, { code: 'Bull', points: 50 }
+  ];
+  let routes = [{ remaining: score, darts: [] as string[] }];
+  for (let used = 0; used < dartsRemaining; used++) {
+    const finish = routes.find((route) => route.remaining === target);
+    if (finish) return { score, darts: [...finish.darts, `D${double}`] };
+    const next = new Map<number, { remaining: number; darts: string[] }>();
+    for (const route of routes) {
+      for (const shot of shots) {
+        const remaining = route.remaining - shot.points;
+        if (remaining >= target && !next.has(remaining)) {
+          next.set(remaining, { remaining, darts: [...route.darts, shot.code] });
+        }
+      }
+    }
+    routes = [...next.values()];
+  }
+  return null;
 }

@@ -363,6 +363,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
         {/* Data Management */}
         <div className="space-y-3">
+          <label className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 p-4">
+            <span className="text-sm text-chalk">
+              {isFi ? 'Suosikkitupla' : 'Preferred finishing double'}
+              <span className="mt-1 block text-xs text-zinc-400">
+                {isFi ? 'Ehdottaa reittiä valitulle tuplalle, kun se on mahdollinen jäljellä olevilla tikoilla.' : 'Suggests a route to this double when reachable with the darts left.'}
+              </span>
+            </span>
+            <select
+              value={settings.preferredDouble ?? ''}
+              onChange={(event) => onUpdateSettings({
+                ...settings,
+                preferredDouble: event.target.value ? Number(event.target.value) : null
+              })}
+              className="min-h-11 rounded-lg border border-white/20 bg-[#182030] px-3 text-white"
+            >
+              <option value="">{isFi ? 'Ei suosikkia' : 'No preference'}</option>
+              {Array.from({ length: 20 }, (_, index) => index + 1).map((double) => (
+                <option key={double} value={double}>D{double} ({double * 2})</option>
+              ))}
+            </select>
+          </label>
           <div className="text-sm font-medium text-chalk">
             {isFi ? 'Tietojen hallinta' : 'Data Management'}
           </div>

@@ -23,6 +23,7 @@ interface MultiplayerViewProps {
   onFinishMatch: (match: MatchState) => void;
   language?: 'fi' | 'en';
   onLogin?: () => void;
+  preferredDouble?: number;
 }
 
 export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
@@ -30,7 +31,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   profile,
   onFinishMatch,
   language = 'fi',
-  onLogin
+  onLogin,
+  preferredDouble
 }) => {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [currentRoom, setCurrentRoom] = useState<OnlineRoomData | null>(null);
@@ -204,6 +206,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         </div>
 
         <ActiveGameView
+          preferredDouble={preferredDouble}
           match={currentRoom.matchState}
           onUpdateMatch={handleUpdateOnlineMatch}
           onFinishMatch={(completed) => {

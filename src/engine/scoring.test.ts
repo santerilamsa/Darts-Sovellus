@@ -134,6 +134,12 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   assert('Win rate uses only finished multiplayer matches', history.matchesWon === 1 && history.competitiveMatchesPlayed === 2 && history.winPercentage === 50);
   assert('A completed multiplayer win has a 100 percent match win rate', computePlayerStats(won, 'p1').winPercentage === 100);
 
+  assert('[A] Preferred D16 route for 52', getCheckoutRoute(52, 3, 'double_out', 16)?.darts.join(',') === 'S20,D16');
+  assert('[A] Preferred double works directly', getCheckoutRoute(32, 1, 'double_out', 16)?.darts.join(',') === 'D16');
+  assert('[A] Preferred double respects darts remaining', getCheckoutRoute(52, 1, 'double_out', 16) === null);
+  assert('[A] Unreachable preferred double uses normal checkout', getCheckoutRoute(40, 1, 'double_out', 16)?.darts.join(',') === 'D20');
+  assert('[A] Straight out ignores preferred double', getCheckoutRoute(20, 3, 'straight_out', 16)?.darts.join(',') === 'S20');
+  assert('[A] Three-dart preferred route', getCheckoutRoute(152, 3, 'double_out', 16)?.darts.join(',') === 'T20,T20,D16');
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };
 }

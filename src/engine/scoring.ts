@@ -441,6 +441,7 @@ export function undoLastThrow(state: MatchState, historyStack: MatchState[]): Ma
   return previousState;
 }
 
+/** [A] AI-generated code. */
 function computeAdditionalStats(matches: MatchState[], playerId: string) {
   let firstDartPoints = 0;
   let firstDartCount = 0;

@@ -20,6 +20,7 @@ export const DEFAULT_CHART_LENGTHS: ChartLengths = {
 
 export const DEFAULT_SETTINGS: AppSettings = {
   language: 'fi',
+  preferredDouble: null,
   soundEnabled: true,
   defaultMode: 501,
   defaultFinishRule: 'double_out',
@@ -66,6 +67,8 @@ export function sanitizeSettings(raw: unknown): AppSettings {
 
   return {
     language: oneOf(r.language, ['fi', 'en'] as const, D.language),
+    preferredDouble: typeof r.preferredDouble === 'number' && Number.isInteger(r.preferredDouble) &&
+      r.preferredDouble >= 1 && r.preferredDouble <= 20 ? r.preferredDouble : null,
     soundEnabled: bool(r.soundEnabled, D.soundEnabled),
     defaultMode: oneOf(Number(r.defaultMode) as GameMode, GAME_MODES, D.defaultMode),
     defaultFinishRule: oneOf(r.defaultFinishRule, FINISH_RULES, D.defaultFinishRule),

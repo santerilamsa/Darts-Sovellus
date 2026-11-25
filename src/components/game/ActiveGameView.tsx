@@ -33,6 +33,7 @@ interface ActiveGameViewProps {
   celebrationsEnabled?: boolean;
   // [AI] Montako vaihtoehtoista reittiä näytetään optimaalisen lisäksi (0 = vain optimaalinen).
   checkoutAlternatives?: number;
+  preferredDouble?: number;
 }
 
 export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
@@ -45,7 +46,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   onOnlineThrow,
   language = 'fi',
   celebrationsEnabled = true,
-  checkoutAlternatives = 1 // [AI]
+  checkoutAlternatives = 1, // [AI]
+  preferredDouble
 }) => {
   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
   const [lastBustMessage, setLastBustMessage] = useState<string | null>(null);
@@ -63,7 +65,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   const checkoutSuggestion = getCheckoutRoute(
     currentScore,
     dartsRemainingThisTurn,
-    match.finishRule
+    match.finishRule,
+    preferredDouble
   );
 
   // Current turn total
