@@ -1,6 +1,6 @@
 /** @file Creates and joins online rooms and displays the synchronized match. Code provenance requires author verification. */
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { User } from 'firebase/auth';
 import { UserProfile, MatchState, GameMode, FinishRule } from '../../types/darts';
 import { FirestoreService, OnlineRoomData } from '../../firebase/service';
@@ -52,6 +52,17 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
 
   const isFi = language === 'fi';
 
+  // [AI] Päättynyt verkkopeli tallennetaan jokaiselle pelaajalle (myös häviäjille) täsmälleen kerran.
+  // Ref pitää uusimman onFinishMatch-funktion, koska huonekuuntelija luodaan vain kerran per huone.
+  const onFinishMatchRef = useRef(onFinishMatch);
+  onFinishMatchRef.current = onFinishMatch;
+  const savedMatchIdsRef = useRef<Set<string>>(new Set());
+  const saveFinishedMatchOnce = (match: MatchState) => {
+    if (!match.isFinished || savedMatchIdsRef.current.has(match.id)) return;
+    savedMatchIdsRef.current.add(match.id);
+    onFinishMatchRef.current(match);
+  };
+
   // Listen to room updates
   useEffect(() => {
     if (!currentRoom?.roomCode) return;
@@ -60,6 +71,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       currentRoom.roomCode,
       (updatedRoom) => {
         setCurrentRoom(updatedRoom);
+        // [AI] Kaikki pelaajat saavat päättyneen ottelun historiaansa, ei vain voittavan heiton tekijä.
+        if (updatedRoom.matchState) saveFinishedMatchOnce(updatedRoom.matchState);
       }
     );
 
@@ -219,7 +232,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           onUpdateMatch={handleUpdateOnlineMatch}
           onFinishMatch={(completed) => {
             handleUpdateOnlineMatch(completed);
-            onFinishMatch(completed);
+            saveFinishedMatchOnce(completed);
           }}
           onExit={() => setCurrentRoom(null)}
           currentUserId={currentUser?.uid}
@@ -232,7 +245,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               currentUser.uid
             );
             if (res.isFinished) {
-              onFinishMatch(res.matchState);
+              saveFinishedMatchOnce(res.matchState); // [AI] ei tuplatallennusta huonekuuntelijan kanssa
             }
           }}
           language={language}
