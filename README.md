@@ -42,3 +42,13 @@ Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (pro
 | `npm run build` | Tekee tuotantobuildin (`dist/`) |
 | `npm run lint` | Tyyppitarkistus |
 | `npm test` | Ajaa yksikkötestit |
+
+## Jatkokehitysehdotukset
+
+- Around the Clock -harjoituspeli
+- Useampi suosikkitupla ja useampi reittivaihtoehto
+- Ylläpitäjän näkymä ja järjestelmäasetukset
+- Pistelaskennan tarkistus palvelimella (Cloud Functions) ja Firebase App Check
+- Sähköpostivahvistus rekisteröitymisessä
+- E2E-testit (Playwright) ja emulaattoritestit CI:hin
+- PWA
