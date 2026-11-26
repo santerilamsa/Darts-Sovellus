@@ -189,19 +189,30 @@ export function runSecurityRulesSimulationTests(): {
     incoming: any,
     authUid: string
   ): boolean => {
-    const pLen = existing.matchState.players.length;
+    // [AI] Peilaa firestore.rules-tiedoston isThrowingDart-säännön (polut A ja B).
+    const ex = existing.matchState as any;
+    const inc = (incoming.matchState || {}) as any;
+    const pList = existing.matchState.players;
     const actIdx = existing.matchState.activePlayerIndex;
-    const pScores = existing.matchState.playerScores as Record<string, number>;
-    const inScores = (incoming.matchState?.playerScores || {}) as Record<string, number>;
-    const opponentScoreUnchanged = pLen !== 2 || (
-      actIdx === 0
-        ? inScores[existing.matchState.players[1].id] === pScores[existing.matchState.players[1].id]
-        : (actIdx === 1
-            ? inScores[existing.matchState.players[0].id] === pScores[existing.matchState.players[0].id]
-            : true)
-    );
+    const pScores = ex.playerScores as Record<string, number>;
+    const inScores = (inc.playerScores || {}) as Record<string, number>;
+    const exLegs = (ex.completedLegs ?? []).length;
+    const inLegs = (inc.completedLegs ?? []).length;
+    const indexes = [0, 1, 2, 3, 4, 5];
+    const untouched = (i: number) => i >= pList.length || i === actIdx || inScores[pList[i].id] === pScores[pList[i].id];
+    const reset = (i: number) => i >= pList.length || inScores[pList[i].id] === ex.mode;
+    const before = pScores[authUid];
+    const after = inScores[authUid];
+    const turnStart = (ex.turnStartScore ?? {})[authUid] ?? before;
+    const ownValid = after >= 0 && before - after <= 60 && after <= turnStart;
+    const pathA =
+      ((inLegs === exLegs && inc.isFinished !== true) || (inc.isFinished === true && inLegs === exLegs + 1)) &&
+      indexes.every(untouched) &&
+      ownValid;
+    const pathB = inc.isFinished !== true && inLegs === exLegs + 1 && before <= 60 && indexes.every(reset);
+    const opponentScoreUnchanged = pathA || pathB;
 
-    const winnerValid = !incoming.matchState.isFinished || incoming.matchState.winnerPlayerId === authUid;
+    const winnerValid = !inc.isFinished || (inc.winnerPlayerId === authUid && after === 0);
 
     return (
       existing.status === 'playing' &&
@@ -285,6 +296,39 @@ export function runSecurityRulesSimulationTests(): {
     false,
     'Blocked by winnerPlayerId ownership check'
   );
+
+  // [AI] Omien pisteiden huijausyritykset ja legin vaihtuminen
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const withState = (patch: Record<string, unknown>): any => ({
+    ...activeGameRoom,
+    matchState: { ...activeGameRoom.matchState, ...patch }
+  });
+  const nearFinish = withState({ playerScores: { player_1: 40, player_2: 300 }, turnStartScore: { player_1: 100 }, completedLegs: [] });
+
+  record('TURN-05', 'Attack: Active player sets own score to 0 and declares a win from 501', 'Turn Enforcement',
+    simulateThrow(activeGameRoom, withState({ playerScores: { player_1: 0, player_2: 501 }, isFinished: true, winnerPlayerId: 'player_1', completedLegs: [{}] }), 'player_1'),
+    false, 'Blocked: one dart can lower the score by at most 60');
+  record('TURN-06', 'Attack: Active player lowers own score by more than one dart (501 -> 300)', 'Turn Enforcement',
+    simulateThrow(activeGameRoom, withState({ playerScores: { player_1: 300, player_2: 501 } }), 'player_1'),
+    false, 'Blocked: score change larger than 60');
+  record('TURN-07', 'Attack: Active player sets own score negative', 'Turn Enforcement',
+    simulateThrow(nearFinish, withState({ playerScores: { player_1: -10, player_2: 300 }, completedLegs: [] }), 'player_1'),
+    false, 'Blocked: score cannot be negative');
+  record('TURN-08', 'Bust restores the score to the start of the turn', 'Turn Enforcement',
+    simulateThrow(nearFinish, withState({ playerScores: { player_1: 100, player_2: 300 }, completedLegs: [] }), 'player_1'),
+    true);
+  record('TURN-09', 'Attack: Active player raises own score above the turn start', 'Turn Enforcement',
+    simulateThrow(nearFinish, withState({ playerScores: { player_1: 501, player_2: 300 }, completedLegs: [] }), 'player_1'),
+    false, 'Blocked: score cannot exceed the turn start score');
+  record('TURN-10', 'Leg won, match continues: all scores reset to 501', 'Turn Enforcement',
+    simulateThrow(nearFinish, withState({ playerScores: { player_1: 501, player_2: 501 }, completedLegs: [{}] }), 'player_1'),
+    true, 'Previously blocked by the opponent score check, which broke multi-leg online games');
+  record('TURN-11', 'Attack: Leg reset claimed when the score could not be finished (300)', 'Turn Enforcement',
+    simulateThrow(withState({ playerScores: { player_1: 300, player_2: 40 }, completedLegs: [] }), withState({ playerScores: { player_1: 501, player_2: 501 }, completedLegs: [{}] }), 'player_1'),
+    false, 'Blocked: finishing player must have at most 60 left');
+  record('TURN-12', 'Match won legitimately from 40 with one dart', 'Turn Enforcement',
+    simulateThrow(nearFinish, withState({ playerScores: { player_1: 0, player_2: 300 }, isFinished: true, winnerPlayerId: 'player_1', completedLegs: [{}] }), 'player_1'),
+    true);
 
   // ---------------------------------------------------------------------------
   // 3. PII & User Privacy Protection Tests
