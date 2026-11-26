@@ -105,10 +105,11 @@ service cloud.firestore {
         (existing().createdBy == request.auth.uid || isAdmin()) &&
         // Estää päättyneen ottelun tulosten väärentämisen jälkikäteen
         (existing().isFinished != true || isAdmin());
-      // Päättyneitä otteluita EI voi poistaa tavallinen käyttäjä häviöiden hävittämiseksi
+      // [AI] Omistaja voi poistaa oman kopionsa (myös tilin poiston yhteydessä). Koska jokaisella pelaajalla
+      // on oma kopio, poisto vaikuttaa vain omaan historiaan eikä muiden pelaajien tilastoihin.
       allow delete: if isSignedIn() && (
         isAdmin() ||
-        (existing().createdBy == request.auth.uid && existing().isFinished != true)
+        existing().createdBy == request.auth.uid
       );
     }
 

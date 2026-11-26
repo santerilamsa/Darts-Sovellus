@@ -553,6 +553,14 @@ export function runSecurityRulesSimulationTests(): {
   record('MATCH-11', 'Attack: pushing a match into another users history is DENIED', 'Match Integrity',
     simulateMatchCreate('user_2_match_1', validNewMatch, 'user_1'), false, 'Document id must start with the creators uid');
 
+  // [AI] Ottelun poisto: omistaja voi poistaa oman kopionsa (tilin poisto), muut eivät
+  const simulateMatchDelete = (stored: { createdBy: string }, authUid: string, isAdminUser: boolean): boolean =>
+    isAdminUser || stored.createdBy === authUid;
+  record('MATCH-12', 'Owner can delete own finished match copy (account deletion)', 'Match Integrity',
+    simulateMatchDelete({ createdBy: 'user_1' }, 'user_1', false), true);
+  record('MATCH-13', 'Attack: another user is DENIED deleting someone elses match', 'Match Integrity',
+    simulateMatchDelete({ createdBy: 'user_1' }, 'user_2', false), false);
+
   // ---------------------------------------------------------------------------
   // 5. Privilege Escalation Guards
   // ---------------------------------------------------------------------------
