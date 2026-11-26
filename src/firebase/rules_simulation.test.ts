@@ -76,6 +76,15 @@ export function runSecurityRulesSimulationTests(): {
     const validKeys = ['connectedPlayers', 'matchState', 'version', 'updatedAt', 'roomCode', 'hostUserId', 'status'];
     const keysValid = affectedKeys.every((k) => validKeys.includes(k));
 
+    // [AI] Liittyjä saa lisätä karttoihin vain oman avaimensa alkuarvolla (peilaa onlyOwnKeyAdded-sääntöä).
+    const ownKeyOnly = (field: string, startValue: number): boolean => {
+      const before = ((existing.matchState as Record<string, unknown>)[field] ?? {}) as Record<string, number>;
+      const after = ((incoming.matchState as Record<string, unknown>)[field] ?? {}) as Record<string, number>;
+      const keys = new Set([...Object.keys(before), ...Object.keys(after)]);
+      const changed = [...keys].filter((k) => before[k] !== after[k]);
+      return changed.every((k) => k === authUid) && (after[authUid] ?? startValue) === startValue;
+    };
+
     return (
       keysValid &&
       existing.status === 'waiting' &&
@@ -93,7 +102,11 @@ export function runSecurityRulesSimulationTests(): {
       incoming.matchState.activePlayerIndex === existing.matchState.activePlayerIndex &&
       incoming.matchState.isFinished === existing.matchState.isFinished &&
       incoming.matchState.players.length === existing.matchState.players.length + 1 &&
-      incoming.matchState.players[existing.matchState.players.length]?.id === authUid
+      incoming.matchState.players[existing.matchState.players.length]?.id === authUid &&
+      ownKeyOnly('playerScores', existing.matchState.mode) &&
+      ownKeyOnly('turnStartScore', existing.matchState.mode) &&
+      ownKeyOnly('legsWon', 0) &&
+      ownKeyOnly('setsWon', 0)
     );
   };
 
@@ -159,6 +172,21 @@ export function runSecurityRulesSimulationTests(): {
     false,
     'Blocked by request.auth.uid ownership check'
   );
+
+  // [AI] Liittyjä yrittää muuttaa isännän pisteitä tai antaa itselleen etumatkaa
+  const joinWithScores = (scores: Record<string, number>) => ({
+    ...validIncomingJoin,
+    matchState: { ...validIncomingJoin.matchState, playerScores: scores }
+  });
+  const roomWithScores = { ...baseRoom, matchState: { ...baseRoom.matchState, playerScores: { host_user_1: 501 } } };
+  record('JOIN-05', 'Joining player adds only own starting score', 'Join Gate',
+    simulateJoin(roomWithScores, joinWithScores({ host_user_1: 501, player_2_uid: 501 }), 'player_2_uid'), true);
+  record('JOIN-06', 'Attack: Joining player changes the hosts score', 'Join Gate',
+    simulateJoin(roomWithScores, joinWithScores({ host_user_1: 0, player_2_uid: 501 }), 'player_2_uid'), false,
+    'Blocked: only the joiners own key may change');
+  record('JOIN-07', 'Attack: Joining player starts with a lower score (head start)', 'Join Gate',
+    simulateJoin(roomWithScores, joinWithScores({ host_user_1: 501, player_2_uid: 100 }), 'player_2_uid'), false,
+    'Blocked: joiner must start from the game mode score');
 
   // ---------------------------------------------------------------------------
   // 2. Turn Enforcement Gate Tests (isThrowingDart)

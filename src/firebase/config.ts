@@ -67,8 +67,10 @@ export function handleFirestoreError(error: unknown, operationType: OperationTyp
     operationType,
     path,
   };
-  console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  // [AI] Konsoliin vain käyttäjätunnus ilman sähköpostia, ja käyttäjälle näytetään pelkkä virheteksti
+  // (aiemmin virheilmoitus sisälsi sähköpostin ja UID:n ja näkyi käyttöliittymässä).
+  console.error('Firestore Error: ', JSON.stringify({ ...errInfo, authInfo: { userId: errInfo.authInfo.userId } }));
+  throw new Error(errInfo.error);
 }
 
 // Validate connection on boot

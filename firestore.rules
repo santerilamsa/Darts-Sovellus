@@ -116,7 +116,9 @@ service cloud.firestore {
     // 5. Reaaliaikaiset verkkopelihuoneet (onlineRooms/{roomCode})
     // -------------------------------------------------------------------------
     match /onlineRooms/{roomCode} {
-      allow get, list: if isSignedIn();
+      // [AI] Huoneen voi hakea vain koodilla. Listaus on estetty, jottei kaikkia huoneita (ja koodeja) voi luetella.
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
       allow create: if isSignedIn() && isValidId(roomCode) && incoming().hostUserId == request.auth.uid;
 
       // Päivitykset jaettu tarkasti kolmeen todennettuun toimenpiteeseen:
@@ -155,7 +157,13 @@ service cloud.firestore {
           incoming().matchState.isFinished == existing().matchState.isFinished &&
           incoming().matchState.players.size() == existing().matchState.players.size() + 1 &&
           incoming().matchState.players.hasAll(existing().matchState.players) &&
-          incoming().matchState.players[existing().matchState.players.size()].id == request.auth.uid;
+          incoming().matchState.players[existing().matchState.players.size()].id == request.auth.uid &&
+          // [AI] Liittyjä lisää vain omat alkupisteensä: muiden pisteet, legit ja historia pysyvät ennallaan.
+          onlyOwnKeyAdded('playerScores', existing().matchState.mode) &&
+          onlyOwnKeyAdded('turnStartScore', existing().matchState.mode) &&
+          onlyOwnKeyAdded('legsWon', 0) &&
+          onlyOwnKeyAdded('setsWon', 0) &&
+          historyUnchanged();
       }
 
       // Helper: Isäntä käynnistää pelin
@@ -166,7 +174,26 @@ service cloud.firestore {
           incoming().hostUserId == existing().hostUserId &&
           incoming().roomCode == existing().roomCode &&
           incoming().connectedPlayers == existing().connectedPlayers &&
-          incoming().matchState.players == existing().matchState.players;
+          incoming().matchState.players == existing().matchState.players &&
+          // [AI] Pelin käynnistys ei saa muuttaa pisteitä, legejä tai historiaa.
+          incoming().matchState.playerScores == existing().matchState.playerScores &&
+          incoming().matchState.get('legsWon', {}) == existing().matchState.get('legsWon', {}) &&
+          incoming().matchState.get('setsWon', {}) == existing().matchState.get('setsWon', {}) &&
+          incoming().matchState.activePlayerIndex == existing().matchState.activePlayerIndex &&
+          historyUnchanged();
+      }
+
+      // [AI] Helper: kartassa (esim. playerScores) muuttuu vain liittyjän oma avain, ja sen arvo on alkuarvo.
+      function onlyOwnKeyAdded(field, startValue) {
+        return incoming().matchState.get(field, {}).diff(existing().matchState.get(field, {})).affectedKeys().hasOnly([request.auth.uid]) &&
+          incoming().matchState.get(field, {}).get(request.auth.uid, startValue) == startValue;
+      }
+
+      // [AI] Helper: heitto- ja legihistoria eivät muutu.
+      function historyUnchanged() {
+        return incoming().matchState.get('allTurns', []) == existing().matchState.get('allTurns', []) &&
+          incoming().matchState.get('completedLegs', []) == existing().matchState.get('completedLegs', []) &&
+          incoming().matchState.get('currentTurnDarts', []) == existing().matchState.get('currentTurnDarts', []);
       }
 
       // Helper: pelaajan i pisteet pysyvät samoina, ellei i ole vuorossa oleva pelaaja
