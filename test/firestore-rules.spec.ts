@@ -225,8 +225,8 @@ export async function runEmulatorRulesTests() {
     console.log('PASS 12: Active player submitting throw allowed.');
 
     // 7. Match finishing & Winner integrity
-    // Alice completes checkout and wins
-    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
+    // [AI] Alice yrittää julistaa itsensä voittajaksi 441 pisteestä (yli yhden tikan muutos) -> fails
+    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
       status: 'finished',
       matchState: {
         mode: 501,
@@ -240,12 +240,90 @@ export async function runEmulatorRulesTests() {
           { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
           { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
         ],
-        playerScores: { alice: 0, bob: 501 }
+        playerScores: { alice: 0, bob: 501 },
+        completedLegs: [{ legIndex: 1 }]
       },
       version: 4,
       updatedAt: Date.now()
     }));
-    console.log('PASS 13: Legitimate match finishing allowed with winning active player.');
+    console.log('PASS 13: Faked win (own score set to 0) blocked.');
+
+    // [AI] Valmistellaan huone, jossa Alicella on 40 jäljellä ja vuoro (säännöt ohitetaan alustuksessa)
+    const nearFinishState = (legsToWin: number) => ({
+      roomCode: 'ROOM-202',
+      hostUserId: 'alice',
+      status: 'playing',
+      version: 10,
+      connectedPlayers: [
+        { userId: 'alice', name: 'Alice' },
+        { userId: 'bob', name: 'Bob' }
+      ],
+      matchState: {
+        mode: 501,
+        finishRule: 'double_out',
+        setsToWin: 1,
+        legsToWin,
+        activePlayerIndex: 0,
+        isFinished: false,
+        players: [
+          { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
+          { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
+        ],
+        playerScores: { alice: 40, bob: 300 },
+        turnStartScore: { alice: 100, bob: 300 },
+        completedLegs: []
+      }
+    });
+    const resetRoom = async (legsToWin: number) => {
+      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+        await ctx.firestore().collection('onlineRooms').doc('ROOM-202').set(nearFinishState(legsToWin));
+      });
+    };
+
+    // [AI] Oma pistemäärä negatiiviseksi -> fails
+    await resetRoom(2);
+    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
+      'matchState.playerScores.alice': -10,
+      version: 11,
+      updatedAt: Date.now()
+    }));
+    console.log('PASS 14: Negative own score blocked.');
+
+    // [AI] Bust palauttaa vuoron alun pisteet (100) -> succeeds; nousu yli vuoron alun -> fails
+    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
+      'matchState.playerScores.alice': 501,
+      version: 11,
+      updatedAt: Date.now()
+    }));
+    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
+      'matchState.playerScores.alice': 100,
+      version: 11,
+      updatedAt: Date.now()
+    }));
+    console.log('PASS 15: Bust restore allowed, raising score above turn start blocked.');
+
+    // [AI] Legi päättyy, ottelu jatkuu: kaikkien pisteet palautuvat 501:een -> succeeds
+    await resetRoom(2);
+    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
+      'matchState.playerScores': { alice: 501, bob: 501 },
+      'matchState.completedLegs': [{ legIndex: 1, winnerPlayerId: 'alice' }],
+      version: 11,
+      updatedAt: Date.now()
+    }));
+    console.log('PASS 16: Leg reset in a multi-leg match allowed.');
+
+    // [AI] Ottelun voitto yhdellä tikalla 40:stä -> succeeds
+    await resetRoom(1);
+    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
+      status: 'finished',
+      'matchState.playerScores.alice': 0,
+      'matchState.isFinished': true,
+      'matchState.winnerPlayerId': 'alice',
+      'matchState.completedLegs': [{ legIndex: 1, winnerPlayerId: 'alice' }],
+      version: 11,
+      updatedAt: Date.now()
+    }));
+    console.log('PASS 17: Legitimate match finishing allowed with winning active player.');
 
     // 8. Terminal match deletion lock
     await assertSucceeds(aliceDb.collection('matches').doc('match_finished_101').set({
@@ -258,13 +336,13 @@ export async function runEmulatorRulesTests() {
 
     // Alice attempts to delete her finished match to hide loss/record -> fails
     await assertFails(aliceDb.collection('matches').doc('match_finished_101').delete());
-    console.log('PASS 14: Regular user deleting finished match blocked.');
+    console.log('PASS 18: Regular user deleting finished match blocked.');
 
     // Admin can delete for moderation -> succeeds
     await assertSucceeds(adminDb.collection('matches').doc('match_finished_101').delete());
-    console.log('PASS 15: Admin deleting finished match allowed.');
+    console.log('PASS 19: Admin deleting finished match allowed.');
 
-    console.log('--- ALL 15 FIREBASE EMULATOR TESTS PASSED ---');
+    console.log('--- ALL 19 FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {
     console.error('Firebase Emulator Test Execution Error:', error);
   } finally {

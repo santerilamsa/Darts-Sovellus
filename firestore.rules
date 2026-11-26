@@ -165,6 +165,27 @@ service cloud.firestore {
             existing().matchState.playerScores[existing().matchState.players[i].id];
       }
 
+      // [AI] Helper: pelaajan i pisteet palautuvat legin alkuun (legi päättyi, ottelu jatkuu)
+      function scoreReset(i) {
+        return i >= existing().matchState.players.size() ||
+          incoming().matchState.playerScores[existing().matchState.players[i].id] == existing().matchState.mode;
+      }
+
+      // [AI] Helper: päättyneiden legien määrä (vanhoissa dokumenteissa kenttä voi puuttua)
+      function legCount(state) {
+        return state.get('completedLegs', []).size();
+      }
+
+      // [AI] Helper: heittäjän oma pistemuutos on mahdollinen yhdellä tikalla.
+      // Jokainen tikka on oma päivityksensä, joten vähennys on enintään 60 (T20). Pisteet eivät saa
+      // mennä negatiivisiksi eivätkä nousta vuoron alun pisteitä korkeammiksi (bust palauttaa ne).
+      function ownScoreChangeValid() {
+        let before = existing().matchState.playerScores[request.auth.uid];
+        let after = incoming().matchState.playerScores[request.auth.uid];
+        let turnStart = existing().matchState.get('turnStartScore', {}).get(request.auth.uid, before);
+        return after >= 0 && before - after <= 60 && after <= turnStart;
+      }
+
       // Helper: Heiton suoritus vuorossa olevalta heittäjältä
       function isThrowingDart() {
         return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'status', 'version', 'updatedAt']) &&
@@ -182,11 +203,29 @@ service cloud.firestore {
           incoming().matchState.finishRule == existing().matchState.finishRule &&
           incoming().matchState.setsToWin == existing().matchState.setsToWin &&
           incoming().matchState.legsToWin == existing().matchState.legsToWin &&
-          // Vastustajan pisteiden koskemattomuus (1-6 pelaajaa): vain vuorossa olevan pisteet saavat muuttua
-          scoreUntouched(0) && scoreUntouched(1) && scoreUntouched(2) &&
-          scoreUntouched(3) && scoreUntouched(4) && scoreUntouched(5) &&
-          // Voittajan eheyden tarkistus: Jos ottelu päättyy, voittaja voi olla vain vuorossa ollut heittäjä
-          (incoming().matchState.isFinished != true || incoming().matchState.winnerPlayerId == request.auth.uid);
+          (
+            // [AI] A: tavallinen tikka, bust tai ottelun voittava tikka. Vastustajien pisteet eivät muutu,
+            // ja oma muutos on yhden tikan verran. Legimäärä kasvaa vain ottelun päättyessä.
+            (
+              ((legCount(incoming().matchState) == legCount(existing().matchState) && incoming().matchState.isFinished != true) ||
+                (incoming().matchState.isFinished == true && legCount(incoming().matchState) == legCount(existing().matchState) + 1)) &&
+              scoreUntouched(0) && scoreUntouched(1) && scoreUntouched(2) &&
+              scoreUntouched(3) && scoreUntouched(4) && scoreUntouched(5) &&
+              ownScoreChangeValid()
+            ) ||
+            // [AI] B: legi päättyi ja ottelu jatkuu: lopettavan tikan heittäjällä oli enintään 60 jäljellä,
+            // ja kaikkien pisteet palautuvat alkuun (aiemmin sääntö esti tämän, joten usean legin peli kaatui).
+            (
+              incoming().matchState.isFinished != true &&
+              legCount(incoming().matchState) == legCount(existing().matchState) + 1 &&
+              existing().matchState.playerScores[request.auth.uid] <= 60 &&
+              scoreReset(0) && scoreReset(1) && scoreReset(2) &&
+              scoreReset(3) && scoreReset(4) && scoreReset(5)
+            )
+          ) &&
+          // Voittajan eheyden tarkistus: ottelun voittaa vain vuorossa ollut heittäjä, jonka pisteet ovat 0
+          (incoming().matchState.isFinished != true ||
+            (incoming().matchState.winnerPlayerId == request.auth.uid && incoming().matchState.playerScores[request.auth.uid] == 0));
       }
     }
   }
