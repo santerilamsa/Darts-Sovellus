@@ -81,14 +81,36 @@ service cloud.firestore {
     // -------------------------------------------------------------------------
     // 4. Otteluhistoria ja tilastot (matches/{matchId})
     // -------------------------------------------------------------------------
-    // Julkinen luku otteluyhteenvedoille ja tulostauluille.
+    // [AI] Ottelun näkevät vain sen luoja, sen pelaajat (playerIds) ja ylläpitäjä.
+    // Aiemmin kaikki kirjautuneet näkivät kaikkien ottelut, jolloin keksityt ottelut levisivät kaikkien historiaan.
     // Päättyneitä otteluita ei voi muokata tai poistaa tavallinen käyttäjä (Terminal State Locking).
     match /matches/{matchId} {
-      allow get, list: if isSignedIn();
-      allow create: if isSignedIn() && isValidId(matchId) && incoming().createdBy == request.auth.uid;
+      function isMatchParticipant() {
+        return isSignedIn() && (
+          resource.data.createdBy == request.auth.uid ||
+          request.auth.uid in resource.data.playerIds ||
+          isAdmin()
+        );
+      }
+
+      // [AI] Uuden ottelun perustarkistukset. Säännöt eivät voi todentaa jokaista heittoa,
+      // mutta mahdottomat arvot (pelimuoto, pelaajamäärä, kentät) hylätään.
+      function isValidNewMatch() {
+        return incoming().id == matchId &&
+          incoming().mode in [101, 301, 501] &&
+          incoming().finishRule in ['double_out', 'straight_out'] &&
+          incoming().players is list && incoming().players.size() >= 1 && incoming().players.size() <= 6 &&
+          incoming().playerIds is list && incoming().playerIds.size() == incoming().players.size() &&
+          incoming().allTurns is list && incoming().allTurns.size() <= 2000;
+      }
+
+      allow get, list: if isMatchParticipant();
+      allow create: if isSignedIn() && isValidId(matchId) && incoming().createdBy == request.auth.uid &&
+        isValidNewMatch();
       allow update: if isSignedIn() &&
         incoming().createdBy == existing().createdBy &&
         incoming().id == existing().id &&
+        incoming().get('playerIds', []) == existing().get('playerIds', []) &&
         (existing().createdBy == request.auth.uid || isAdmin()) &&
         // Estää päättyneen ottelun tulosten väärentämisen jälkikäteen
         (existing().isFinished != true || isAdmin());

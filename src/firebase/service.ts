@@ -7,7 +7,7 @@ import {
   getDoc,
   getDocs,
   query,
-  orderBy,
+  where,
   limit,
   onSnapshot,
   updateDoc,
@@ -120,6 +120,8 @@ export class FirestoreService {
       const matchRef = doc(db, 'matches', match.id);
       await setDoc(matchRef, {
         ...match,
+        // [AI] Pelaajien tunnukset erikseen, jotta ottelun voi hakea pelaajan perusteella ja säännöt rajata luvun.
+        playerIds: match.players.map((p) => p.id),
         createdBy: userId,
         updatedAt: Date.now()
       });
@@ -131,20 +133,26 @@ export class FirestoreService {
   /**
    * Loads matches from Firestore
     @remarks Code provenance requires author verification. */
-  static async getMatches(): Promise<MatchState[]> {
+  static async getMatches(userId: string): Promise<MatchState[]> {
     const matchesPath = 'matches';
     try {
-      const q = query(collection(db, matchesPath), orderBy('createdAt', 'desc'), limit(50));
-      const querySnapshot = await getDocs(q);
-      const matches: MatchState[] = [];
-      querySnapshot.forEach((docSnap) => {
-        matches.push(docSnap.data() as MatchState);
+      // [AI] Vain käyttäjän omat ottelut: ne, joissa hän on pelaajana, ja vanhat, jotka hän on luonut.
+      // (Ei orderBy: yhdistelmä array-contains + orderBy vaatisi erillisen indeksin; järjestys tehdään tässä.)
+      const [asPlayer, asCreator] = await Promise.all([
+        getDocs(query(collection(db, matchesPath), where('playerIds', 'array-contains', userId), limit(200))),
+        getDocs(query(collection(db, matchesPath), where('createdBy', '==', userId), limit(200)))
+      ]);
+      const byId = new Map<string, MatchState>();
+      [...asPlayer.docs, ...asCreator.docs].forEach((docSnap) => {
+        const match = docSnap.data() as MatchState;
+        byId.set(match.id, match);
       });
-      return matches;
+      return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
     } catch (error) {
       handleFirestoreError(error, OperationType.LIST, matchesPath);
     }
   }
+
 
   /**
    * Creates an online multiplayer room
