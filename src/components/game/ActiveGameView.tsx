@@ -196,7 +196,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
   /** Restores the match state from before the latest local dart.  @remarks Code provenance requires author verification. */
   const handleUndo = () => {
-    if (historyStack.length === 0) return;
+    // [AI] Päättynyttä ottelua ei voi kumota: se on jo tallennettu historiaan ja pilveen.
+    if (historyStack.length === 0 || match.isFinished) return;
     const previousState = historyStack[historyStack.length - 1];
     setHistoryStack((prev) => prev.slice(0, prev.length - 1));
     onUpdateMatch(previousState);
@@ -473,7 +474,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         {!isOnlineGame && (
           <button
             type="button"
-            disabled={historyStack.length === 0}
+            disabled={historyStack.length === 0 || match.isFinished} // [AI] ei kumoamista voiton jälkeen
             onClick={handleUndo}
             className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-panel px-4 text-sm font-medium text-chalk hover:bg-raised disabled:cursor-not-allowed disabled:text-stone-600"
           >
