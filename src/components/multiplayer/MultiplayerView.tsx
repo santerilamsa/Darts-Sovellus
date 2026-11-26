@@ -28,6 +28,14 @@ interface MultiplayerViewProps {
   preferredDouble?: number;
 }
 
+// [AI] Huonekoodi kryptografisesti satunnaisista merkeistä. Sekoittuvat merkit (0/O, 1/I/L) on jätetty pois.
+const ROOM_CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+function generateRoomCode(): string {
+  const bytes = new Uint32Array(6);
+  crypto.getRandomValues(bytes);
+  return 'DART-' + Array.from(bytes, (b) => ROOM_CODE_CHARS[b % ROOM_CODE_CHARS.length]).join('');
+}
+
 /** Creates and joins online rooms and displays the synchronized match.  @remarks Code provenance requires author verification. */
 export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   currentUser,
@@ -108,7 +116,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       // [AI] Arvotaan vapaa huonekoodi, jottei uusi huone törmää olemassa olevaan.
       let code = '';
       for (let attempt = 0; attempt < 5 && !code; attempt++) {
-        const candidate = `DART-${Math.floor(1000 + Math.random() * 9000)}`;
+        const candidate = generateRoomCode(); // [AI] 6 satunnaismerkkiä (noin 900 miljoonaa vaihtoehtoa)
         if (await FirestoreService.isRoomCodeFree(candidate)) code = candidate;
       }
       if (!code) throw new Error('No free room code found');
@@ -506,7 +514,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   type="text"
                   value={roomCodeInput}
                   onChange={(e) => setRoomCodeInput(e.target.value)}
-                  placeholder="esim. DART-4821"
+                  placeholder="esim. DART-K7M2QX"
                   className="w-full bg-raised border border-line-strong rounded-lg px-4 py-3 text-sm font-mono font-medium text-chalk uppercase placeholder-stone-500 focus:outline-none focus:border-stone-400 min-h-[44px]"
                 />
               </div>
