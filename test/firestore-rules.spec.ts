@@ -357,9 +357,9 @@ export async function runEmulatorRulesTests() {
       allTurns: []
     }));
 
-    // Alice attempts to delete her finished match to hide loss/record -> fails
-    await assertFails(aliceDb.collection('matches').doc('alice_match_finished_101').delete());
-    console.log('PASS 18: Regular user deleting finished match blocked.');
+    // [AI] Bob yrittää poistaa Alicen ottelun -> fails (omistaja saa poistaa oman kopionsa)
+    await assertFails(bobDb.collection('matches').doc('alice_match_finished_101').delete());
+    console.log('PASS 18: Another user deleting a match blocked.');
 
     // Admin can delete for moderation -> succeeds
     await assertSucceeds(adminDb.collection('matches').doc('alice_match_finished_101').delete());

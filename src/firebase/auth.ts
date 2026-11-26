@@ -10,9 +10,11 @@ import {
   EmailAuthProvider,
   deleteUser,
   updateProfile,
+  GoogleAuthProvider,
+  reauthenticateWithPopup,
   User
 } from 'firebase/auth';
-import { doc, deleteDoc } from 'firebase/firestore';
+import { doc, deleteDoc, collection, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { auth, db } from './config';
 import { UserProfile } from '../types/darts';
 
@@ -104,26 +106,33 @@ export async function deleteUserAccount(password?: string): Promise<void> {
     throw new Error('Ei kirjautunutta käyttäjää.');
   }
 
-  // Jos käyttäjällä on sähköpostikirjautuminen ja salasana on annettu, suoritetaan uudelleentodennus
-  if (password && user.email) {
-    const credential = EmailAuthProvider.credential(user.email, password);
-    await reauthenticateWithCredential(user, credential);
+  // [AI] 1. Uudelleentunnistautuminen AINA ensin. Ilman sitä deleteUser voi epäonnistua
+  // (requires-recent-login) vasta sen jälkeen, kun tiedot on jo poistettu, ja tili jäisi ilman profiilia.
+  const hasPassword = user.providerData.some((p) => p.providerId === 'password');
+  if (hasPassword) {
+    if (!password || !user.email) {
+      throw Object.assign(new Error('Salasana vaaditaan tilin poistoon.'), { code: 'auth/missing-password' });
+    }
+    await reauthenticateWithCredential(user, EmailAuthProvider.credential(user.email, password));
+  } else {
+    await reauthenticateWithPopup(user, new GoogleAuthProvider());
   }
 
   const uid = user.uid;
 
-  // Poistetaan Firestore-dokumentit (käyttäjäprofiili ja julkinen profiili)
-  try {
-    await deleteDoc(doc(db, 'users', uid));
-  } catch (err) {
-    console.warn('users-dokumentin poisto epäonnistui:', err);
-  }
-  try {
-    await deleteDoc(doc(db, 'publicProfiles', uid));
-  } catch (err) {
-    console.warn('publicProfiles-dokumentin poisto epäonnistui:', err);
+  // [AI] 2. Omat ottelut (jokaisella pelaajalla on oma kopio <uid>_<ottelu>). Poistetaan erissä,
+  // koska yksi kirjoituserä voi sisältää enintään 500 toimenpidettä.
+  const ownMatches = await getDocs(query(collection(db, 'matches'), where('createdBy', '==', uid)));
+  for (let i = 0; i < ownMatches.docs.length; i += 450) {
+    const batch = writeBatch(db);
+    ownMatches.docs.slice(i, i + 450).forEach((d) => batch.delete(d.ref));
+    await batch.commit();
   }
 
-  // Poistetaan käyttäjätili Firebase Authenticationista
+  // [AI] 3. Profiilit. Virhe keskeyttää poiston, jottei tiliä poisteta tietojen jäädessä tietokantaan.
+  await deleteDoc(doc(db, 'users', uid));
+  await deleteDoc(doc(db, 'publicProfiles', uid));
+
+  // 4. Lopuksi käyttäjätili Firebase Authenticationista
   await deleteUser(user);
 }
