@@ -73,6 +73,16 @@ export async function runEmulatorRulesTests() {
     console.log('PASS 3: Public profile (/publicProfiles) readable by authenticated users.');
 
     // 3. Online room creation
+    // [AI] Uuden huoneen pakolliset kentät (huoneen luontisääntö vaatii puhtaan alkutilan).
+    const roomMaps = (ids: string[]) => ({
+      turnStartScore: Object.fromEntries(ids.map((id) => [id, 501])),
+      legsWon: Object.fromEntries(ids.map((id) => [id, 0])),
+      setsWon: Object.fromEntries(ids.map((id) => [id, 0])),
+      allTurns: [],
+      completedLegs: [],
+      currentTurnDarts: []
+    });
+
     const initialRoomData = {
       roomCode: 'ROOM-101',
       hostUserId: 'alice',
@@ -86,7 +96,8 @@ export async function runEmulatorRulesTests() {
         activePlayerIndex: 0,
         isFinished: false,
         players: [{ id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' }],
-        playerScores: { alice: 501 }
+        playerScores: { alice: 501 },
+        ...roomMaps(['alice'])
       },
       version: 1,
       createdAt: Date.now(),
@@ -95,6 +106,14 @@ export async function runEmulatorRulesTests() {
 
     await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-101').set(initialRoomData));
     console.log('PASS 4: Room creation succeeded for host.');
+
+    // [AI] Huone valmiiksi muokatuilla pisteillä -> fails
+    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-102').set({
+      ...initialRoomData,
+      roomCode: 'ROOM-102',
+      matchState: { ...initialRoomData.matchState, playerScores: { alice: 40 } }
+    }));
+    console.log('PASS 4b: Room creation with a pre-lowered score blocked.');
 
     // 4. Joining room: Tampering attacks blocked
     // Bob attempts to replace Alice with himself
@@ -126,7 +145,8 @@ export async function runEmulatorRulesTests() {
           { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
           { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
         ],
-        playerScores: { alice: 501, bob: 501 }
+        playerScores: { alice: 501, bob: 501 },
+        ...roomMaps(['alice', 'bob'])
       },
       version: 2,
       updatedAt: Date.now()
@@ -158,7 +178,8 @@ export async function runEmulatorRulesTests() {
           { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
           { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
         ],
-        playerScores: { alice: 501, bob: 501 }
+        playerScores: { alice: 501, bob: 501 },
+        ...roomMaps(['alice', 'bob'])
       }
     }));
     console.log('PASS 9: Host starting match allowed.');
