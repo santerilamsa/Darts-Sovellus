@@ -326,23 +326,22 @@ export async function runEmulatorRulesTests() {
     console.log('PASS 17: Legitimate match finishing allowed with winning active player.');
 
     // 8. Terminal match deletion lock
-    await assertSucceeds(aliceDb.collection('matches').doc('match_finished_101').set({
+    await assertSucceeds(aliceDb.collection('matches').doc('alice_match_finished_101').set({
       id: 'match_finished_101',
       createdBy: 'alice',
       isFinished: true,
       mode: 501,
       finishRule: 'double_out',
       players: [{ id: 'alice', name: 'Alice' }],
-      playerIds: ['alice'],
       allTurns: []
     }));
 
     // Alice attempts to delete her finished match to hide loss/record -> fails
-    await assertFails(aliceDb.collection('matches').doc('match_finished_101').delete());
+    await assertFails(aliceDb.collection('matches').doc('alice_match_finished_101').delete());
     console.log('PASS 18: Regular user deleting finished match blocked.');
 
     // Admin can delete for moderation -> succeeds
-    await assertSucceeds(adminDb.collection('matches').doc('match_finished_101').delete());
+    await assertSucceeds(adminDb.collection('matches').doc('alice_match_finished_101').delete());
     console.log('PASS 19: Admin deleting finished match allowed.');
 
     // 9. [AI] Ottelujen näkyvyys ja luonnin tarkistukset
@@ -353,25 +352,28 @@ export async function runEmulatorRulesTests() {
       mode: 501,
       finishRule: 'double_out',
       players: [{ id: 'alice', name: 'Alice' }],
-      playerIds: ['alice'],
       allTurns: []
     };
-    await assertSucceeds(aliceDb.collection('matches').doc('match_202').set(aliceMatch));
-    await assertSucceeds(aliceDb.collection('matches').doc('match_202').get());
-    await assertSucceeds(aliceDb.collection('matches').where('playerIds', 'array-contains', 'alice').get());
+    await assertSucceeds(aliceDb.collection('matches').doc('alice_match_202').set(aliceMatch));
+    await assertSucceeds(aliceDb.collection('matches').doc('alice_match_202').get());
+    await assertSucceeds(aliceDb.collection('matches').where('createdBy', '==', 'alice').get());
     console.log('PASS 20: Player can read and list own matches.');
 
-    await assertFails(bobDb.collection('matches').doc('match_202').get());
+    await assertFails(bobDb.collection('matches').doc('alice_match_202').get());
     await assertFails(bobDb.collection('matches').where('createdBy', '==', 'alice').get());
     console.log('PASS 21: Outsider cannot read or list another users matches.');
 
-    await assertFails(aliceDb.collection('matches').doc('match_203').set({ ...aliceMatch, id: 'match_203', mode: 999 }));
+    await assertFails(aliceDb.collection('matches').doc('alice_match_203').set({ ...aliceMatch, id: 'match_203', mode: 999 }));
     console.log('PASS 22: Match with impossible game mode blocked.');
 
-    await assertFails(bobDb.collection('matches').doc('match_204').set({ ...aliceMatch, id: 'match_204' }));
+    await assertFails(bobDb.collection('matches').doc('alice_match_204').set({ ...aliceMatch, id: 'match_204' }));
     console.log('PASS 23: Creating a match in another users name blocked.');
 
-    console.log('--- ALL 23 FIREBASE EMULATOR TESTS PASSED ---');
+    // [AI] Bob yrittää lisätä ottelun Alicen historiaan omalla nimellään
+    await assertFails(bobDb.collection('matches').doc('alice_match_205').set({ ...aliceMatch, id: 'match_205', createdBy: 'bob' }));
+    console.log('PASS 24: Pushing a match into another users history blocked.');
+
+    console.log('--- ALL 24 FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {
     console.error('Firebase Emulator Test Execution Error:', error);
   } finally {

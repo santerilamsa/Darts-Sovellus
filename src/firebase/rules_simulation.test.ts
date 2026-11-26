@@ -453,41 +453,39 @@ export function runSecurityRulesSimulationTests(): {
     true
   );
 
-  // [AI] Ottelujen luku ja luonti (peilaa firestore.rules: isMatchParticipant ja isValidNewMatch)
-  const simulateMatchRead = (
-    stored: { createdBy: string; playerIds?: string[] },
-    authUid: string,
-    isAdminUser: boolean
-  ): boolean => stored.createdBy === authUid || (stored.playerIds ?? []).includes(authUid) || isAdminUser;
+  // [AI] Ottelujen luku ja luonti (peilaa firestore.rules: omat kopiot <uid>_<ottelu> ja isValidNewMatch)
+  const simulateMatchRead = (stored: { createdBy: string }, authUid: string, isAdminUser: boolean): boolean =>
+    stored.createdBy === authUid || isAdminUser;
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const simulateMatchCreate = (matchId: string, incomingMatch: any, authUid: string): boolean =>
+  const simulateMatchCreate = (docId: string, incomingMatch: any, authUid: string): boolean =>
     incomingMatch.createdBy === authUid &&
-    incomingMatch.id === matchId &&
+    typeof incomingMatch.id === 'string' &&
+    docId === `${authUid}_${incomingMatch.id}` &&
     [101, 301, 501].includes(incomingMatch.mode) &&
     ['double_out', 'straight_out'].includes(incomingMatch.finishRule) &&
     Array.isArray(incomingMatch.players) && incomingMatch.players.length >= 1 && incomingMatch.players.length <= 6 &&
-    Array.isArray(incomingMatch.playerIds) && incomingMatch.playerIds.length === incomingMatch.players.length &&
     Array.isArray(incomingMatch.allTurns) && incomingMatch.allTurns.length <= 2000;
 
-  const storedMatch = { createdBy: 'user_1', playerIds: ['user_1', 'user_2'] };
-  record('MATCH-04', 'Player of the match can read it', 'Match Integrity', simulateMatchRead(storedMatch, 'user_2', false), true);
-  record('MATCH-05', 'Outsider is DENIED reading another users match', 'Match Integrity',
-    simulateMatchRead(storedMatch, 'user_3', false), false, 'Fake matches no longer spread to everyones history');
-  record('MATCH-06', 'Creator can read an old match without playerIds', 'Match Integrity',
-    simulateMatchRead({ createdBy: 'user_1' }, 'user_1', false), true);
+  record('MATCH-04', 'Owner can read own match copy', 'Match Integrity', simulateMatchRead({ createdBy: 'user_1' }, 'user_1', false), true);
+  record('MATCH-05', 'Another player is DENIED reading someone elses copy', 'Match Integrity',
+    simulateMatchRead({ createdBy: 'user_1' }, 'user_2', false), false, 'Each player has an own copy');
+  record('MATCH-06', 'Administrator can read any match', 'Match Integrity', simulateMatchRead({ createdBy: 'user_1' }, 'admin_uid', true), true);
 
   const validNewMatch = {
     id: 'match_1', createdBy: 'user_1', mode: 501, finishRule: 'double_out',
-    players: [{ id: 'user_1' }], playerIds: ['user_1'], allTurns: []
+    players: [{ id: 'user_1' }, { id: 'user_2' }], allTurns: []
   };
-  record('MATCH-07', 'Valid new match can be created', 'Match Integrity', simulateMatchCreate('match_1', validNewMatch, 'user_1'), true);
+  record('MATCH-07', 'Valid new match copy can be created', 'Match Integrity',
+    simulateMatchCreate('user_1_match_1', validNewMatch, 'user_1'), true);
   record('MATCH-08', 'Attack: match with an impossible game mode (999) is DENIED', 'Match Integrity',
-    simulateMatchCreate('match_1', { ...validNewMatch, mode: 999 }, 'user_1'), false);
+    simulateMatchCreate('user_1_match_1', { ...validNewMatch, mode: 999 }, 'user_1'), false);
   record('MATCH-09', 'Attack: match with 7 players is DENIED', 'Match Integrity',
-    simulateMatchCreate('match_1', { ...validNewMatch, players: Array(7).fill({ id: 'x' }), playerIds: Array(7).fill('x') }, 'user_1'), false);
+    simulateMatchCreate('user_1_match_1', { ...validNewMatch, players: Array(7).fill({ id: 'x' }) }, 'user_1'), false);
   record('MATCH-10', 'Attack: match created in another users name is DENIED', 'Match Integrity',
-    simulateMatchCreate('match_1', validNewMatch, 'user_2'), false);
+    simulateMatchCreate('user_1_match_1', validNewMatch, 'user_2'), false);
+  record('MATCH-11', 'Attack: pushing a match into another users history is DENIED', 'Match Integrity',
+    simulateMatchCreate('user_2_match_1', validNewMatch, 'user_1'), false, 'Document id must start with the creators uid');
 
   // ---------------------------------------------------------------------------
   // 5. Privilege Escalation Guards
