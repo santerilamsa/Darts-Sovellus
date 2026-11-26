@@ -119,7 +119,31 @@ service cloud.firestore {
       // [AI] Huoneen voi hakea vain koodilla. Listaus on estetty, jottei kaikkia huoneita (ja koodeja) voi luetella.
       allow get: if isSignedIn();
       allow list: if isAdmin();
-      allow create: if isSignedIn() && isValidId(roomCode) && incoming().hostUserId == request.auth.uid;
+      allow create: if isSignedIn() && isValidId(roomCode) && isValidNewRoom();
+
+      // [AI] Uusi huone alkaa puhtaalta pöydältä: isäntä on ainoa pelaaja, pisteet ovat pelimuodon
+      // alkupisteet, legejä ja heittoja ei ole. Muuten isäntä voisi luoda huoneen valmiiksi muokatuilla pisteillä.
+      function isValidNewRoom() {
+        let m = incoming().matchState;
+        let uid = request.auth.uid;
+        return incoming().hostUserId == uid &&
+          incoming().roomCode == roomCode &&
+          incoming().status == 'waiting' &&
+          incoming().connectedPlayers.size() == 1 &&
+          incoming().connectedPlayers[0].userId == uid &&
+          m.mode in [101, 301, 501] &&
+          m.finishRule in ['double_out', 'straight_out'] &&
+          m.setsToWin is int && m.setsToWin >= 1 && m.setsToWin <= 11 &&
+          m.legsToWin is int && m.legsToWin >= 1 && m.legsToWin <= 11 &&
+          m.isFinished == false &&
+          m.activePlayerIndex == 0 &&
+          m.players.size() == 1 && m.players[0].id == uid &&
+          m.playerScores.keys().hasOnly([uid]) && m.playerScores[uid] == m.mode &&
+          m.turnStartScore.keys().hasOnly([uid]) && m.turnStartScore[uid] == m.mode &&
+          m.legsWon.keys().hasOnly([uid]) && m.legsWon[uid] == 0 &&
+          m.setsWon.keys().hasOnly([uid]) && m.setsWon[uid] == 0 &&
+          m.allTurns.size() == 0 && m.completedLegs.size() == 0 && m.currentTurnDarts.size() == 0;
+      }
 
       // Päivitykset jaettu tarkasti kolmeen todennettuun toimenpiteeseen:
       allow update: if isSignedIn() && (

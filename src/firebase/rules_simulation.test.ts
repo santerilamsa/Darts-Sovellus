@@ -188,6 +188,44 @@ export function runSecurityRulesSimulationTests(): {
     simulateJoin(roomWithScores, joinWithScores({ host_user_1: 501, player_2_uid: 100 }), 'player_2_uid'), false,
     'Blocked: joiner must start from the game mode score');
 
+  // [AI] Huoneen luonti (peilaa isValidNewRoom-sääntöä)
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const simulateRoomCreate = (code: string, room: any, authUid: string): boolean => {
+    const m = room.matchState;
+    const onlyOwn = (map: Record<string, number>, value: number) =>
+      Object.keys(map ?? {}).length === 1 && map[authUid] === value;
+    return room.hostUserId === authUid && room.roomCode === code && room.status === 'waiting' &&
+      room.connectedPlayers.length === 1 && room.connectedPlayers[0].userId === authUid &&
+      [101, 301, 501].includes(m.mode) && ['double_out', 'straight_out'].includes(m.finishRule) &&
+      Number.isInteger(m.setsToWin) && m.setsToWin >= 1 && m.setsToWin <= 11 &&
+      Number.isInteger(m.legsToWin) && m.legsToWin >= 1 && m.legsToWin <= 11 &&
+      m.isFinished === false && m.activePlayerIndex === 0 &&
+      m.players.length === 1 && m.players[0].id === authUid &&
+      onlyOwn(m.playerScores, m.mode) && onlyOwn(m.turnStartScore, m.mode) &&
+      onlyOwn(m.legsWon, 0) && onlyOwn(m.setsWon, 0) &&
+      m.allTurns.length === 0 && m.completedLegs.length === 0 && m.currentTurnDarts.length === 0;
+  };
+  const newRoom = (patch: Record<string, unknown> = {}) => ({
+    roomCode: 'DART-ABC234', hostUserId: 'host_user_1', status: 'waiting',
+    connectedPlayers: [{ userId: 'host_user_1', name: 'Host', isHost: true }],
+    matchState: {
+      mode: 501, finishRule: 'double_out', setsToWin: 1, legsToWin: 2, isFinished: false, activePlayerIndex: 0,
+      players: [{ id: 'host_user_1', name: 'Host' }],
+      playerScores: { host_user_1: 501 }, turnStartScore: { host_user_1: 501 },
+      legsWon: { host_user_1: 0 }, setsWon: { host_user_1: 0 },
+      allTurns: [], completedLegs: [], currentTurnDarts: [],
+      ...patch
+    }
+  });
+  record('ROOM-01', 'Host creates a clean new room', 'Join Gate', simulateRoomCreate('DART-ABC234', newRoom(), 'host_user_1'), true);
+  record('ROOM-02', 'Attack: Host creates a room with a pre-lowered own score', 'Join Gate',
+    simulateRoomCreate('DART-ABC234', newRoom({ playerScores: { host_user_1: 40 } }), 'host_user_1'), false,
+    'Blocked: starting score must equal the game mode');
+  record('ROOM-03', 'Attack: Host creates a room with legs already won', 'Join Gate',
+    simulateRoomCreate('DART-ABC234', newRoom({ legsWon: { host_user_1: 1 } }), 'host_user_1'), false);
+  record('ROOM-04', 'Attack: Room created in another users name', 'Join Gate',
+    simulateRoomCreate('DART-ABC234', newRoom(), 'player_2_uid'), false);
+
   // ---------------------------------------------------------------------------
   // 2. Turn Enforcement Gate Tests (isThrowingDart)
   // ---------------------------------------------------------------------------
