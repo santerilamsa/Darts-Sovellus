@@ -14,8 +14,7 @@ import {
   aggregatePlayerStats,
   initializeMatch
 } from './engine/scoring';
-import { runScoringTests } from './engine/scoring.test';
-import { auth, validateFirestoreConnection, logoutUser } from './firebase/config';
+import { auth, logoutUser } from './firebase/config';
 import { FirestoreService } from './firebase/service';
 import { consumeRegistrationHint } from './firebase/auth';
 import { AuthView } from './components/auth/AuthView';
@@ -74,16 +73,8 @@ export default function App() {
     document.documentElement.lang = settings.language;
   }, [settings.language]);
 
-  // Run internal verification test on launch and test Firestore connection
-  useEffect(() => {
-    const testOutcome = runScoringTests();
-    if (testOutcome.allPassed) {
-      console.log('Darts Pro: Scoring engine unit tests passed (100%).');
-    }
-    validateFirestoreConnection().then((connected) => {
-      console.log('Darts Pro: Firestore connection verified:', connected);
-    });
-  }, []);
+  // [AI] Yksikkötestejä ei enää ajeta selaimessa joka käynnistyksellä (ne ajetaan CI:ssä npm testillä),
+  // eikä yhteystarkistus lue sääntöjen estämää test/connection-dokumenttia.
 
   // Listen to Firebase Auth state
   useEffect(() => {
