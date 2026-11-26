@@ -8,7 +8,6 @@ import {
   getDocs,
   query,
   where,
-  limit,
   onSnapshot,
   updateDoc,
   deleteDoc,
@@ -115,13 +114,13 @@ export class FirestoreService {
    * Saves completed match to Firestore
     @remarks Code provenance requires author verification. */
   static async saveMatch(match: MatchState, userId: string): Promise<void> {
-    const matchPath = `matches/${match.id}`;
+    const matchPath = `matches/${userId}_${match.id}`;
     try {
-      const matchRef = doc(db, 'matches', match.id);
+      // [AI] Jokainen pelaaja tallentaa oman kopionsa (<uid>_<ottelu>), joten verkkopelin kaikki
+      // pelaajat saavat ottelun pilveen eikä kukaan voi kirjoittaa toisen historiaan.
+      const matchRef = doc(db, 'matches', `${userId}_${match.id}`);
       await setDoc(matchRef, {
         ...match,
-        // [AI] Pelaajien tunnukset erikseen, jotta ottelun voi hakea pelaajan perusteella ja säännöt rajata luvun.
-        playerIds: match.players.map((p) => p.id),
         createdBy: userId,
         updatedAt: Date.now()
       });
@@ -136,14 +135,11 @@ export class FirestoreService {
   static async getMatches(userId: string): Promise<MatchState[]> {
     const matchesPath = 'matches';
     try {
-      // [AI] Vain käyttäjän omat ottelut: ne, joissa hän on pelaajana, ja vanhat, jotka hän on luonut.
-      // (Ei orderBy: yhdistelmä array-contains + orderBy vaatisi erillisen indeksin; järjestys tehdään tässä.)
-      const [asPlayer, asCreator] = await Promise.all([
-        getDocs(query(collection(db, matchesPath), where('playerIds', 'array-contains', userId), limit(200))),
-        getDocs(query(collection(db, matchesPath), where('createdBy', '==', userId), limit(200)))
-      ]);
+      // [AI] Vain käyttäjän omat kopiot. Kaikki haetaan (ei limit-rajaa), jotta uusimmat eivät jää pois;
+      // järjestys tehdään tässä, koska orderBy toisella kentällä vaatisi erillisen indeksin.
+      const own = await getDocs(query(collection(db, matchesPath), where('createdBy', '==', userId)));
       const byId = new Map<string, MatchState>();
-      [...asPlayer.docs, ...asCreator.docs].forEach((docSnap) => {
+      own.docs.forEach((docSnap) => {
         const match = docSnap.data() as MatchState;
         byId.set(match.id, match);
       });
