@@ -156,7 +156,7 @@ export default function App() {
         StorageService.savePlayers(nextPlayers);
 
         // Sync cloud matches
-        const cloudMatches = await FirestoreService.getMatches();
+        const cloudMatches = await FirestoreService.getMatches(user.uid); // [AI] vain omat ottelut
         if (cloudMatches && cloudMatches.length > 0) {
           // Merge with local matches by ID
           const localMatches = StorageService.getMatchHistory();

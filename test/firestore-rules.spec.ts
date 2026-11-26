@@ -331,7 +331,10 @@ export async function runEmulatorRulesTests() {
       createdBy: 'alice',
       isFinished: true,
       mode: 501,
-      finishRule: 'double_out'
+      finishRule: 'double_out',
+      players: [{ id: 'alice', name: 'Alice' }],
+      playerIds: ['alice'],
+      allTurns: []
     }));
 
     // Alice attempts to delete her finished match to hide loss/record -> fails
@@ -342,7 +345,33 @@ export async function runEmulatorRulesTests() {
     await assertSucceeds(adminDb.collection('matches').doc('match_finished_101').delete());
     console.log('PASS 19: Admin deleting finished match allowed.');
 
-    console.log('--- ALL 19 FIREBASE EMULATOR TESTS PASSED ---');
+    // 9. [AI] Ottelujen näkyvyys ja luonnin tarkistukset
+    const aliceMatch = {
+      id: 'match_202',
+      createdBy: 'alice',
+      isFinished: true,
+      mode: 501,
+      finishRule: 'double_out',
+      players: [{ id: 'alice', name: 'Alice' }],
+      playerIds: ['alice'],
+      allTurns: []
+    };
+    await assertSucceeds(aliceDb.collection('matches').doc('match_202').set(aliceMatch));
+    await assertSucceeds(aliceDb.collection('matches').doc('match_202').get());
+    await assertSucceeds(aliceDb.collection('matches').where('playerIds', 'array-contains', 'alice').get());
+    console.log('PASS 20: Player can read and list own matches.');
+
+    await assertFails(bobDb.collection('matches').doc('match_202').get());
+    await assertFails(bobDb.collection('matches').where('createdBy', '==', 'alice').get());
+    console.log('PASS 21: Outsider cannot read or list another users matches.');
+
+    await assertFails(aliceDb.collection('matches').doc('match_203').set({ ...aliceMatch, id: 'match_203', mode: 999 }));
+    console.log('PASS 22: Match with impossible game mode blocked.');
+
+    await assertFails(bobDb.collection('matches').doc('match_204').set({ ...aliceMatch, id: 'match_204' }));
+    console.log('PASS 23: Creating a match in another users name blocked.');
+
+    console.log('--- ALL 23 FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {
     console.error('Firebase Emulator Test Execution Error:', error);
   } finally {
