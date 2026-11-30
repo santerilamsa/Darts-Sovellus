@@ -303,6 +303,13 @@ export default function App() {
     setProfile(updated);
     StorageService.saveProfile(updated);
 
+    // [AI] Kirjautuneen käyttäjän muutos tallennetaan myös pilveen, muuten se palautuisi vanhaksi seuraavassa kirjautumisessa.
+    if (currentUser && currentUser.uid === updated.id) {
+      FirestoreService.updateUserProfile(currentUser.uid, updated).catch((err) =>
+        console.warn('Profile cloud save warning:', err)
+      );
+    }
+
     // Also update in players list
     const updatedPlayers = players.map((p) =>
       p.id === updated.id

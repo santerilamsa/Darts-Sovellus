@@ -98,6 +98,41 @@ export class FirestoreService {
   }
 
   /**
+   * [AI] Tallentaa muokatun profiilin (nimet, nimimerkki, väri) pilveen.
+   * Yksityinen users-dokumentti ja julkinen publicProfiles-dokumentti (ei sähköpostia eikä oikeita nimiä) päivitetään erikseen.
+   */
+  static async updateUserProfile(userId: string, profile: UserProfile): Promise<void> {
+    const userPath = `users/${userId}`;
+    try {
+      const now = new Date().toISOString();
+      await setDoc(
+        doc(db, 'users', userId),
+        {
+          id: userId,
+          firstName: profile.firstName,
+          lastName: profile.lastName,
+          nickname: profile.nickname,
+          avatarColor: profile.avatarColor,
+          updatedAt: now
+        },
+        { merge: true }
+      );
+      await setDoc(
+        doc(db, 'publicProfiles', userId),
+        {
+          id: userId,
+          nickname: profile.nickname,
+          avatarColor: profile.avatarColor,
+          joinedAt: profile.joinedAt
+        },
+        { merge: true }
+      );
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, userPath);
+    }
+  }
+
+  /**
    * Fetches public sanitized profile without exposing private PII
     @remarks Code provenance requires author verification. */
   static async getPublicProfile(userId: string) {
