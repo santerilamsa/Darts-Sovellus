@@ -74,5 +74,25 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
   check('CHECKOUT_MAP: kaikki reitit ja vaihtoehdot ovat kelvollisia', invalid.length === 0);
   check('99: reitti T19 + S10 + D16', same(getCheckoutRoute(99, 3, 'double_out')?.darts, ['T19', 'S10', 'D16']));
 
+  // [AI] Kahden tikan lopetukset: jokainen 2 tikalla lopetettava luku 2..110 saa kelvollisen kahden tikan reitin.
+  const twoDartBad: string[] = [];
+  for (let n = 2; n <= 110; n++) {
+    const r2 = getCheckoutRoute(n, 2, 'double_out');
+    const reachable = r2 && r2.darts.length <= 2 && routeIsValid(n, r2.darts);
+    // Mahdollinen, jos jokin ensimmäinen tikka (S/D/T 1-20, 25, Bull) jättää loppuun tuplan tai Bullin
+    const firsts = [25, 50];
+    for (let k = 1; k <= 20; k++) firsts.push(k, k * 2, k * 3);
+    const possible = firsts.some((f) => {
+      const rest = n - f;
+      return rest === 50 || (rest >= 2 && rest <= 40 && rest % 2 === 0);
+    });
+    if (possible && !reachable) twoDartBad.push(String(n));
+  }
+  if (twoDartBad.length > 0) console.log('Puuttuvat 2 tikan lopetukset:', twoDartBad.join(', '));
+  check('2 tikkaa: kaikki kahdella tikalla lopetettavat luvut saavat reitin', twoDartBad.length === 0);
+  check('101 kahdella tikalla: T17 + Bull', same(getCheckoutRoute(101, 2, 'double_out')?.darts, ['T17', 'Bull']));
+  check('104 kahdella tikalla: T18 + Bull', same(getCheckoutRoute(104, 2, 'double_out')?.darts, ['T18', 'Bull']));
+  check('107 kahdella tikalla: T19 + Bull', same(getCheckoutRoute(107, 2, 'double_out')?.darts, ['T19', 'Bull']));
+
   return { allPassed: results.every((r) => r.passed), results }; 
 } 

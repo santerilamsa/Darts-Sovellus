@@ -262,9 +262,11 @@ export function getCheckoutRoute(
       return getSetupRoute(score, dartsRemaining, preferredDouble); // [AI] petaus, kun lopetus ei onnistu
     }
     if (dartsRemaining === 2) {
-      // Scores <= 110 can be done in 2 darts
-      if (score <= 110 && route.darts.length === 2) {
-        return route;
+      // [AI] Kahdella tikalla lopetus: mikä tahansa tikka + loppu tupla/Bull (esim. 101 = T17 + Bull).
+      // Aiempi ehto (route.darts.length === 2) ei koskaan toteutunut, koska tämä haara ajetaan vain 3 tikan reiteille.
+      const twoDart = findTwoDartFinish(score);
+      if (twoDart) {
+        return { score, darts: twoDart };
       }
       if (route.alternate && route.alternate.length <= 2) {
         return { score, darts: route.alternate };
@@ -349,6 +351,18 @@ function findDartsSumming(target: number, count: number, pool: SetupDart[], star
     if (dart.value * count < target) break; // loput tikat ovat pienempiä eivätkä riitä
     const rest = findDartsSumming(target - dart.value, count - 1, pool, i);
     if (rest) return [dart.code, ...rest];
+  }
+  return null;
+}
+
+/**
+ * [AI] Etsii kahden tikan lopetuksen: ensimmäinen tikka (suurin ensin) ja viimeinen tikka tupla tai Bull.
+ */
+function findTwoDartFinish(score: number): string[] | null {
+  for (const first of SETUP_DARTS) {
+    const rest = score - first.value;
+    if (rest === 50) return [first.code, 'Bull'];
+    if (rest >= 2 && rest <= 40 && rest % 2 === 0) return [first.code, `D${rest / 2}`];
   }
   return null;
 }
