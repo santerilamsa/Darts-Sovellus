@@ -50,7 +50,6 @@ Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (pro
 - Ylläpitäjän näkymä ja järjestelmäasetukset
 - Pistelaskennan tarkistus palvelimella (Cloud Functions) ja Firebase App Check
 - Sähköpostivahvistus rekisteröitymisessä
-- E2E-testit (Playwright) ja emulaattoritestit CI:hin
 - PWA
 - Botti-vastustaja
 - Checkout-harjoitus
