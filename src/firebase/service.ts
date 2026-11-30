@@ -266,13 +266,19 @@ export class FirestoreService {
     const roomPath = `onlineRooms/${roomCode}`;
     try {
       const roomRef = doc(db, 'onlineRooms', roomCode);
-      const snap = await getDoc(roomRef);
-      if (!snap.exists()) return null;
+      // [AI] Luku ja kirjoitus samassa transaktiossa: kaksi samaan aikaan liittyvää pelaajaa ei voi
+      // enää ylikirjoittaa toistensa liittymistä, ja täyteen tai jo käynnistyneeseen huoneeseen ei päästä.
+      return await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) return null;
 
-      const data = snap.data() as OnlineRoomData;
-      const alreadyIn = data.connectedPlayers.some((p) => p.userId === user.id);
+        const data = snap.data() as OnlineRoomData;
+        const alreadyIn = data.connectedPlayers.some((p) => p.userId === user.id);
+        if (alreadyIn) return data;
 
-      if (!alreadyIn) {
+        if (data.status !== 'waiting') {
+          throw new Error('Peli on jo alkanut, huoneeseen ei voi enää liittyä. / The game has already started.');
+        }
         if (data.connectedPlayers.length >= 6) {
           throw new Error('Room is full (maximum 6 players).');
         }
@@ -301,7 +307,7 @@ export class FirestoreService {
         // [A] Uusi pelaaja tarvitsee alkupisteet kaikkiin pelaajakohtaisiin kenttiin,
         // muuten pistelaskenta tuottaa undefined-arvoja, joita Firestore ei hyväksy.
         const startScore = data.matchState.mode;
-        await updateDoc(roomRef, {
+        transaction.update(roomRef, {
           connectedPlayers: updatedPlayers,
           'matchState.players': updatedMatchPlayers,
           [`matchState.playerScores.${user.id}`]: startScore,
@@ -318,11 +324,10 @@ export class FirestoreService {
         data.matchState.turnStartScore = { ...data.matchState.turnStartScore, [user.id]: startScore };
         data.matchState.legsWon = { ...data.matchState.legsWon, [user.id]: 0 };
         data.matchState.setsWon = { ...data.matchState.setsWon, [user.id]: 0 };
-      }
-
-      return data;
+        return data;
+      });
     } catch (error) {
-      handleFirestoreError(error, OperationType.GET, roomPath);
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
     }
   }
 
