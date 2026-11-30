@@ -7,7 +7,8 @@ import {
   UserProfile,
   AppSettings,
   Player,
-  PlayerStats
+  PlayerStats,
+  TrainingSession
 } from './types/darts';
 import { StorageService } from './engine/storage';
 import {
@@ -33,6 +34,7 @@ import { SettingsView } from './components/settings/SettingsView';
 import { fetchIsAdmin } from './firebase/roles'; // [A]
 import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; // [A]
 import { MultiplayerView } from './components/multiplayer/MultiplayerView';
+import { TrainingView } from './components/training/TrainingView';
 import { sounds } from './engine/audio';
 import { GUEST_PLAYER_ID, adoptGuestMatch } from './engine/guestMatches';
 
@@ -50,6 +52,9 @@ export default function App() {
   const [players, setPlayers] = useState<Player[]>(StorageService.getSavedPlayers());
   const [activeMatch, setActiveMatch] = useState<MatchState | null>(StorageService.getActiveMatch());
   const [matchHistory, setMatchHistory] = useState<MatchState[]>(StorageService.getMatchHistory());
+  // [AI] Harjoituspelit (Bob's 27) erillään otteluista, jotta ottelutilastot eivät sotkeudu.
+  const [activeTraining, setActiveTraining] = useState<TrainingSession | null>(StorageService.getActiveTraining());
+  const [trainingHistory, setTrainingHistory] = useState<TrainingSession[]>(StorageService.getTrainingHistory());
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
   // [A] Onko kirjautunut käyttäjä ylläpitäjä (/admins/{uid} olemassa).
@@ -152,9 +157,18 @@ export default function App() {
           stored?.id === GUEST_PLAYER_ID
             ? StorageService.getMatchHistory().filter((m) => m.isFinished)
             : [];
+        // [AI] Vierastilassa pelatut harjoitukset siirretään samalla tavalla käyttäjän nimiin.
+        if (stored?.id === GUEST_PLAYER_ID) {
+          const adoptedTraining = StorageService.getTrainingHistory().map((t) =>
+            t.playerId === GUEST_PLAYER_ID ? { ...t, playerId: user.uid } : t
+          );
+          StorageService.saveTrainingHistory(adoptedTraining);
+        }
         if (stored?.id !== user.uid) {
           StorageService.clearUserData();
           setActiveMatch(null);
+          setTrainingHistory(StorageService.getTrainingHistory());
+          setActiveTraining(null);
           // [AI] Vierasottelut siirretään tilille heti paikallisesti, ennen yhtään verkkokutsua.
           // Näin ne eivät katoa, vaikka profiilin tai otteluiden haku pilvestä epäonnistuisi.
           // Profiili tallennetaan samalla, ettei seuraava kirjautuminen tyhjennä niitä uudelleen.
@@ -384,6 +398,7 @@ export default function App() {
   const handleClearData = () => {
     StorageService.clearHistory();
     setMatchHistory([]);
+    setTrainingHistory([]);
     // [AI] Keskeneräistä peliä ei poisteta; vain pelattujen otteluiden historia tyhjennetään.
     // [AI] Kirjautuneella käyttäjällä myös pilvikopiot poistetaan, muuten ne palaisivat seuraavassa kirjautumisessa.
     if (currentUser && !StorageService.isGuest()) {
@@ -403,7 +418,27 @@ export default function App() {
     setPlayers([]);
     setActiveMatch(null);
     setMatchHistory([]);
+    setActiveTraining(null);
     setCurrentPage('dashboard');
+  };
+
+  // [AI] Harjoituspelit: keskeneräinen peli säilyy sivun päivityksen yli, päättynyt tallennetaan historiaan.
+  const handleUpdateTraining = (session: TrainingSession | null) => {
+    setActiveTraining(session);
+    StorageService.saveActiveTraining(session);
+  };
+
+  const handleFinishTraining = (session: TrainingSession) => {
+    StorageService.saveCompletedTraining(session);
+    setActiveTraining(null);
+    setTrainingHistory(StorageService.getTrainingHistory());
+  };
+
+  const handleReopenTraining = (finished: TrainingSession, reopened: TrainingSession) => {
+    const remaining = StorageService.getTrainingHistory().filter((t) => t.id !== finished.id);
+    StorageService.saveTrainingHistory(remaining);
+    setTrainingHistory(remaining);
+    handleUpdateTraining(reopened);
   };
 
   /** Routes menu actions to a page or the new-game dialog.  @remarks Code provenance requires author verification. */
@@ -476,6 +511,20 @@ export default function App() {
           />
         )}
 
+        {currentPage === 'training' && (
+          <TrainingView
+            language={settings.language}
+            playerId={profile.id}
+            playerName={profile.nickname || profile.firstName}
+            activeSession={activeTraining}
+            history={trainingHistory}
+            onUpdateActive={handleUpdateTraining}
+            onFinish={handleFinishTraining}
+            onReopen={handleReopenTraining}
+            inputBlocked={isNewGameModalOpen || isMobileMenuOpen}
+          />
+        )}
+
         {currentPage === 'stats' && (
           <StatisticsView
             matches={matchHistory}
@@ -540,6 +589,10 @@ export default function App() {
         <NewGameModal
           onStartMatch={handleStartNewMatch}
           onClose={() => setIsNewGameModalOpen(false)}
+          onOpenTraining={() => {
+            setIsNewGameModalOpen(false);
+            setCurrentPage('training');
+          }}
           defaultPlayers={players}
           language={settings.language}
           defaultPreferredDouble={settings.preferredDouble ?? null} // [AI]

@@ -424,11 +424,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <p className="text-xs text-red-200 font-medium">
                 {clearsCloudData
                   ? (isFi
-                      ? 'Haluatko varmasti poistaa kaikki pelatut ottelusi ja nollata tilastot? Ottelut poistetaan pysyvästi myös pilvestä kaikilta laitteilta. Keskeneräinen peli säilyy.'
-                      : 'Are you sure you want to delete all your played matches and reset statistics? Matches are permanently deleted from the cloud on all devices. An unfinished game is kept.')
+                      ? 'Haluatko varmasti poistaa kaikki pelatut ottelusi ja nollata tilastot? Ottelut poistetaan pysyvästi myös pilvestä kaikilta laitteilta. Myös tämän laitteen harjoituspelien tulokset poistetaan. Keskeneräinen peli säilyy.'
+                      : 'Are you sure you want to delete all your played matches and reset statistics? Matches are permanently deleted from the cloud on all devices. Practice game results on this device are also deleted. An unfinished game is kept.')
                   : (isFi
-                      ? 'Haluatko varmasti poistaa tämän laitteen pelatut ottelut ja nollata tilastot? Keskeneräinen peli säilyy.'
-                      : 'Are you sure you want to delete the played matches on this device and reset statistics? An unfinished game is kept.')}
+                      ? 'Haluatko varmasti poistaa tämän laitteen pelatut ottelut ja harjoituspelien tulokset sekä nollata tilastot? Keskeneräinen peli säilyy.'
+                      : 'Are you sure you want to delete the played matches and practice results on this device and reset statistics? An unfinished game is kept.')}
               </p>
               <div className="flex gap-2">
                 <button

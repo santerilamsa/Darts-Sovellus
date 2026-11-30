@@ -170,6 +170,39 @@ export interface ChartLengths {
   checkoutRate: number; // ottelun katkaisuprosentti
 }
 
+// [AI] Harjoituspelit tallennetaan erillään otteluhistoriasta, jotta ottelutilastot eivät sotkeudu.
+// Uusi harjoituspeli lisätään tähän unioniin omalla game-tunnisteellaan.
+export type TrainingGameId = 'bobs27';
+
+/** Yksi Bob's 27 -kierros (kolme tikkaa yhteen tuplaan). */
+export interface Bobs27Round {
+  target: number; // 1-20 tai 25 (Bull)
+  darts: boolean[]; // osuma/huti per tikka
+  hits: number;
+  delta: number; // pistemuutos
+  scoreAfter: number;
+}
+
+/** Bob's 27 -pelin tila; päättynyt peli tallennetaan sellaisenaan harjoitushistoriaan. */
+export interface Bobs27State {
+  id: string;
+  game: 'bobs27';
+  playerId: string;
+  playerName: string;
+  includeBull: boolean;
+  score: number;
+  rounds: Bobs27Round[];
+  currentDarts: boolean[]; // keskeneräisen kierroksen tikat
+  isFinished: boolean;
+  completedAllDoubles?: boolean; // true = kaikki tuplat heitetty, false = pisteet loppuivat
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+}
+
+/** Kaikkien harjoituspelien tila (laajenee uusilla peleillä). */
+export type TrainingSession = Bobs27State;
+
 export interface UserProfile {
   id: string;
   firstName: string;
