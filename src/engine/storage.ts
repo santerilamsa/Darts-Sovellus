@@ -186,8 +186,8 @@ export class StorageService {
 
   /** Removes saved match history.  @remarks Code provenance requires author verification. */
   static clearHistory(): void {
+    // [AI] Keskeneräinen peli ei ole historiaa: se säilyy, kun pelattujen otteluiden historia tyhjennetään.
     safeRemoveItem(MATCH_HISTORY_KEY);
-    safeRemoveItem(ACTIVE_MATCH_KEY);
   }
 
   // Poistaa kaiken käyttäjäkohtaisen tiedon selaimen muistista (uloskirjautuessa
