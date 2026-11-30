@@ -19,6 +19,11 @@ interface NewGameModalProps {
   language?: 'fi' | 'en';
   // [AI] Asetuksissa valittu suosikkitupla, joka on valmiiksi valittuna uudessa pelissä.
   defaultPreferredDouble?: number | null;
+  // [AI] Asetuksissa valitut oletukset uuden pelin alkuarvoiksi.
+  defaultMode?: GameMode;
+  defaultFinishRule?: FinishRule;
+  defaultSetsToWin?: number;
+  defaultLegsToWin?: number;
 }
 
 const AVATAR_COLORS = [
@@ -36,13 +41,17 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   onClose,
   defaultPlayers,
   language = 'fi',
-  defaultPreferredDouble = null
+  defaultPreferredDouble = null,
+  defaultMode = 501,
+  defaultFinishRule = 'double_out',
+  defaultSetsToWin = 1,
+  defaultLegsToWin = 2
 }) => {
-  const [mode, setMode] = useState<GameMode>(501);
-  const [finishRule, setFinishRule] = useState<FinishRule>('double_out');
+  const [mode, setMode] = useState<GameMode>(defaultMode);
+  const [finishRule, setFinishRule] = useState<FinishRule>(defaultFinishRule);
   const [gameType] = useState<GameType>('local');
-  const [setsToWin, setSetsToWin] = useState<number>(1);
-  const [legsToWin, setLegsToWin] = useState<number>(2);
+  const [setsToWin, setSetsToWin] = useState<number>(defaultSetsToWin);
+  const [legsToWin, setLegsToWin] = useState<number>(defaultLegsToWin);
   // [AI] Suosikkitupla tälle pelille (vain Double Out).
   const [preferredDouble, setPreferredDouble] = useState<number | null>(defaultPreferredDouble);
 
