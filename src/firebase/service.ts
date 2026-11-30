@@ -53,7 +53,8 @@ export class FirestoreService {
           id: user.uid,
           firstName: data.firstName || currentProfile?.firstName || user.displayName?.split(' ')[0] || emailName,
           lastName: data.lastName || currentProfile?.lastName || user.displayName?.split(' ').slice(1).join(' ') || '',
-          nickname: data.nickname || currentProfile?.nickname || user.displayName || emailName,
+          // [AI] Lempinimi ei saa olla Googlen koko nimi: se päätyisi julkiseen profiiliin. Varana sähköpostin alkuosa.
+          nickname: data.nickname || currentProfile?.nickname || emailName,
           email: user.email || '',
           avatarColor: data.avatarColor || currentProfile?.avatarColor || '#10b981',
           joinedAt: data.createdAt ? new Date(data.createdAt).getTime() : Date.now()
@@ -65,7 +66,7 @@ export class FirestoreService {
         id: user.uid,
         firstName: currentProfile?.firstName || user.displayName?.split(' ')[0] || emailName,
         lastName: currentProfile?.lastName || user.displayName?.split(' ').slice(1).join(' ') || '',
-        nickname: currentProfile?.nickname || user.displayName || emailName,
+        nickname: currentProfile?.nickname || emailName,
         email: user.email || '',
         avatarColor: currentProfile?.avatarColor || '#10b981',
         joinedAt: Date.now()
@@ -336,7 +337,8 @@ export class FirestoreService {
     @remarks Code provenance requires author verification. */
   static subscribeToRoom(
     roomCode: string,
-    onUpdate: (room: OnlineRoomData) => void
+    onUpdate: (room: OnlineRoomData) => void,
+    onDeleted?: () => void // [AI] kutsutaan, kun huone poistetaan (esim. isäntä poistuu)
   ): () => void {
     const roomPath = `onlineRooms/${roomCode}`;
     const roomRef = doc(db, 'onlineRooms', roomCode);
@@ -346,6 +348,8 @@ export class FirestoreService {
       (docSnap) => {
         if (docSnap.exists()) {
           onUpdate(docSnap.data() as OnlineRoomData);
+        } else {
+          onDeleted?.();
         }
       },
       (error) => {
