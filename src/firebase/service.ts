@@ -165,6 +165,20 @@ export class FirestoreService {
   }
 
   /**
+   * [AI] Poistaa kaikki käyttäjän omat ottelukopiot pilvestä ("Tyhjennä historia").
+   * Muiden pelaajien kopiot eivät muutu, koska jokaisella on oma dokumenttinsa.
+   */
+  static async deleteAllMatches(userId: string): Promise<void> {
+    const matchesPath = 'matches';
+    try {
+      const own = await getDocs(query(collection(db, matchesPath), where('createdBy', '==', userId)));
+      await Promise.all(own.docs.map((docSnap) => deleteDoc(docSnap.ref)));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, matchesPath);
+    }
+  }
+
+  /**
    * Loads matches from Firestore
     @remarks Code provenance requires author verification. */
   static async getMatches(userId: string): Promise<MatchState[]> {

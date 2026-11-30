@@ -356,6 +356,12 @@ export default function App() {
     StorageService.clearHistory();
     setMatchHistory([]);
     setActiveMatch(null);
+    // [AI] Kirjautuneella käyttäjällä myös pilvikopiot poistetaan, muuten ne palaisivat seuraavassa kirjautumisessa.
+    if (currentUser && !StorageService.isGuest()) {
+      FirestoreService.deleteAllMatches(currentUser.uid).catch((err) =>
+        console.warn('Cloud history delete warning:', err)
+      );
+    }
   };
 
   /** Signs out and clears the local user session.  @remarks Code provenance requires author verification. */

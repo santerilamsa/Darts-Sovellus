@@ -65,6 +65,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   const [legNotification, setLegNotification] = useState<string | null>(null);
   const [soundEnabled, setSoundEnabled] = useState(sounds.enabled);
   const [show180Celebration, setShow180Celebration] = useState(false);
+  // [AI] Juhlan nimi otetaan heittohetkellä: vuoro vaihtuu heti 180-heiton jälkeen, joten activePlayer olisi jo seuraava pelaaja.
+  const [celebration180Name, setCelebration180Name] = useState('');
   const [nineDarterPlayer, setNineDarterPlayer] = useState<string | null>(null);
   const observedLegs = useRef({ matchId: match.id, count: match.completedLegs.length });
 
@@ -112,9 +114,10 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   };
 
   /** Starts the visual and audio celebration for a 180-point turn.  @remarks Code provenance requires author verification. */
-  const celebrate180 = () => {
+  const celebrate180 = (throwerName: string) => {
     sounds.play180Call();
     if (celebrationsEnabled) {
+      setCelebration180Name(throwerName);
       setShow180Celebration(true);
     }
   };
@@ -131,8 +134,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       }
       try {
         const is180 = completes180(dart);
+        const throwerName = activePlayer.name;
         await onOnlineThrow(dart);
-        if (is180) celebrate180();
+        if (is180) celebrate180(throwerName);
       } catch (err) {
         setLastBustMessage(err instanceof Error ? err.message : 'Virhe heiton lähetyksessä');
         setTimeout(() => setLastBustMessage(null), 3000);
@@ -145,7 +149,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
     const is180 = completes180(dart);
     const result = processThrow(match, dart);
-    if (is180 && !result.isBust) celebrate180();
+    if (is180 && !result.isBust) celebrate180(activePlayer.name);
 
     if (result.isBust) {
       sounds.playBust();
@@ -220,7 +224,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       {/* 180 Celebration Modal Overlay */}
       {show180Celebration && (
         <Celebration180
-          playerName={activePlayer.name}
+          playerName={celebration180Name}
           onDismiss={() => setShow180Celebration(false)}
           language={language}
         />
