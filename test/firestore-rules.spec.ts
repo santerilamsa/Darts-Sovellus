@@ -162,6 +162,14 @@ export async function runEmulatorRulesTests() {
     }));
     console.log('PASS 8: Non-host starting match blocked.');
 
+    // [AI] Host cannot start the match as already finished (forged win)
+    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
+      status: 'playing',
+      'matchState.isFinished': true,
+      'matchState.winnerPlayerId': 'alice'
+    }));
+    console.log('PASS 8b: Host starting match as finished blocked.');
+
     // Alice (host) starts match -> succeeds
     await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
       status: 'playing',

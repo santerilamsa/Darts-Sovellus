@@ -384,7 +384,7 @@ export default function App() {
   const handleClearData = () => {
     StorageService.clearHistory();
     setMatchHistory([]);
-    setActiveMatch(null);
+    // [AI] Keskeneräistä peliä ei poisteta; vain pelattujen otteluiden historia tyhjennetään.
     // [AI] Kirjautuneella käyttäjällä myös pilvikopiot poistetaan, muuten ne palaisivat seuraavassa kirjautumisessa.
     if (currentUser && !StorageService.isGuest()) {
       FirestoreService.deleteAllMatches(currentUser.uid).catch((err) =>
@@ -451,6 +451,8 @@ export default function App() {
 
         {currentPage === 'active_game' && activeMatch && (
           <ActiveGameView
+            // [AI] Uusi ottelu = uusi komponentti: kumoamishistoria ja muu pelinäkymän tila eivät siirry edellisestä ottelusta.
+            key={activeMatch.id}
             match={activeMatch}
             onUpdateMatch={handleUpdateActiveMatch}
             onFinishMatch={handleFinishMatch}
@@ -526,6 +528,7 @@ export default function App() {
             settings={settings}
             onUpdateSettings={handleUpdateSettings}
             onClearData={handleClearData}
+            clearsCloudData={!!currentUser && !guestMode} // [AI] tyhjennys poistaa myös pilvikopiot
             playerName={profile.nickname || profile.firstName}
             language={settings.language}
           />

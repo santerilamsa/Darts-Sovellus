@@ -30,8 +30,10 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
     const hits: Record<string, number> = {};
     let total = 0;
 
+    // [AI] "Viim. 5" = valitun pelaajan viisi viimeisintä ottelua, ei viisi viimeisintä ottelua ylipäätään.
+    const playerMatches = matches.filter((m) => m.players.some((p) => p.id === selectedPlayerId));
     const filteredMatches =
-      timeFilter === 'recent' ? matches.slice(0, 5) : matches;
+      timeFilter === 'recent' ? playerMatches.slice(0, 5) : playerMatches;
 
     filteredMatches.forEach((match) => {
       match.allTurns

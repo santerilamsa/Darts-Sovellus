@@ -205,6 +205,14 @@ service cloud.firestore {
           incoming().matchState.get('legsWon', {}) == existing().matchState.get('legsWon', {}) &&
           incoming().matchState.get('setsWon', {}) == existing().matchState.get('setsWon', {}) &&
           incoming().matchState.activePlayerIndex == existing().matchState.activePlayerIndex &&
+          // [AI] Käynnistys ei saa vaihtaa pelimuotoa eikä merkitä ottelua päättyneeksi (väärennetty voitto).
+          incoming().matchState.mode == existing().matchState.mode &&
+          incoming().matchState.finishRule == existing().matchState.finishRule &&
+          incoming().matchState.setsToWin == existing().matchState.setsToWin &&
+          incoming().matchState.legsToWin == existing().matchState.legsToWin &&
+          incoming().matchState.isFinished == false &&
+          incoming().matchState.get('winnerPlayerId', null) == existing().matchState.get('winnerPlayerId', null) &&
+          incoming().matchState.get('turnStartScore', {}) == existing().matchState.get('turnStartScore', {}) &&
           historyUnchanged();
       }
 

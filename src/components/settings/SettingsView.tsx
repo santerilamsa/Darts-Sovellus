@@ -22,6 +22,8 @@ interface SettingsViewProps {
   settings: AppSettings;
   onUpdateSettings: (updated: AppSettings) => void;
   onClearData: () => void;
+  // [AI] Poistaako tyhjennys myös pilveen tallennetut ottelut (kirjautunut käyttäjä).
+  clearsCloudData?: boolean;
   // Kirjautuneen pelaajan nimi, jota käytetään 180-juhlinnan esikatselussa.
   playerName?: string;
   language?: 'fi' | 'en';
@@ -32,6 +34,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   settings,
   onUpdateSettings,
   onClearData,
+  clearsCloudData = false,
   playerName = 'Pelaaja',
   language = 'fi'
 }) => {
@@ -412,14 +415,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               className="flex items-center gap-2 px-4 py-3 rounded-lg text-xs font-semibold bg-red-950/40 text-red-300 border border-red-500/30 hover:bg-red-900/50 transition-colors min-h-[44px]"
             >
               <Trash2 className="w-3.5 h-3.5" />
-              {isFi ? 'Tyhjennä paikallinen otteluhistoria' : 'Clear local match records'}
+              {clearsCloudData
+                ? (isFi ? 'Tyhjennä otteluhistoria' : 'Clear match history')
+                : (isFi ? 'Tyhjennä paikallinen otteluhistoria' : 'Clear local match records')}
             </button>
           ) : (
             <div className="p-4 rounded-lg bg-red-950/40 border border-red-500/50 space-y-3">
               <p className="text-xs text-red-200 font-medium">
-                {isFi
-                  ? 'Haluatko varmasti poistaa paikalliset ottelut ja nollata tilastot?'
-                  : 'Are you sure you want to delete local matches and reset statistics?'}
+                {clearsCloudData
+                  ? (isFi
+                      ? 'Haluatko varmasti poistaa kaikki pelatut ottelusi ja nollata tilastot? Ottelut poistetaan pysyvästi myös pilvestä kaikilta laitteilta. Keskeneräinen peli säilyy.'
+                      : 'Are you sure you want to delete all your played matches and reset statistics? Matches are permanently deleted from the cloud on all devices. An unfinished game is kept.')
+                  : (isFi
+                      ? 'Haluatko varmasti poistaa tämän laitteen pelatut ottelut ja nollata tilastot? Keskeneräinen peli säilyy.'
+                      : 'Are you sure you want to delete the played matches on this device and reset statistics? An unfinished game is kept.')}
               </p>
               <div className="flex gap-2">
                 <button
