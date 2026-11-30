@@ -397,6 +397,8 @@ export async function runEmulatorRulesTests() {
     console.log('--- ALL 24 FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {
     console.error('Firebase Emulator Test Execution Error:', error);
+    // Ilman tätä CI näkisi epäonnistuneenkin ajon onnistuneena.
+    process.exitCode = 1;
   } finally {
     if (testEnv) {
       await testEnv.cleanup();
