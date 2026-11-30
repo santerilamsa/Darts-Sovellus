@@ -34,6 +34,7 @@ import { fetchIsAdmin } from './firebase/roles'; // [A]
 import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; // [A]
 import { MultiplayerView } from './components/multiplayer/MultiplayerView';
 import { sounds } from './engine/audio';
+import { GUEST_PLAYER_ID, adoptGuestMatch } from './engine/guestMatches';
 
 /** Coordinates authentication, navigation, settings and the active match.  @remarks Code provenance requires author verification. */
 export default function App() {
@@ -107,6 +108,11 @@ export default function App() {
         // Jos selaimen muistissa on toisen käyttäjän tietoja, poistetaan ne,
         // ettei kahden tilin pelit sekoitu keskenään.
         const stored = StorageService.getProfile();
+        // Vierastilassa pelatut valmiit ottelut otetaan talteen ennen tyhjennystä ja siirretään tilille.
+        const guestMatches =
+          stored?.id === GUEST_PLAYER_ID
+            ? StorageService.getMatchHistory().filter((m) => m.isFinished)
+            : [];
         if (stored?.id !== user.uid) {
           StorageService.clearUserData();
           setMatchHistory([]);
@@ -148,12 +154,14 @@ export default function App() {
 
         // Sync cloud matches
         const cloudMatches = await FirestoreService.getMatches(user.uid); // [AI] vain omat ottelut
-        if (cloudMatches && cloudMatches.length > 0) {
+        // [AI] Vierasottelut siirretään käyttäjän nimiin (tunnus vaihdetaan) ja tallennetaan pilveen.
+        const adoptedMatches = guestMatches.map((m) => adoptGuestMatch(m, user.uid, ownPlayer.name));
+        if ((cloudMatches && cloudMatches.length > 0) || adoptedMatches.length > 0) {
           // Merge with local matches by ID
           const localMatches = StorageService.getMatchHistory();
           const existingIds = new Set(localMatches.map((m) => m.id));
           const merged = [...localMatches];
-          cloudMatches.forEach((cm) => {
+          [...(cloudMatches ?? []), ...adoptedMatches].forEach((cm) => {
             if (!existingIds.has(cm.id)) {
               merged.push(cm);
               existingIds.add(cm.id);
@@ -163,6 +171,11 @@ export default function App() {
           setMatchHistory(merged);
           localStorage.setItem('darts_pro_history_v1', JSON.stringify(merged));
         }
+        adoptedMatches.forEach((m) => {
+          FirestoreService.saveMatch(m, user.uid).catch((err) =>
+            console.warn('Guest match cloud save warning:', err)
+          );
+        });
       } catch (err) {
         console.warn('Firebase profile/match sync warning:', err);
         // Jos profiilin haku epäonnistuu (esim. ei verkkoa), käyttäjä on silti kirjautunut.
@@ -188,7 +201,7 @@ export default function App() {
   const handleContinueAsGuest = () => {
     const isFiLang = settings.language === 'fi';
     const guestProfile: UserProfile = {
-      id: 'guest_local',
+      id: GUEST_PLAYER_ID,
       firstName: isFiLang ? 'Vieras' : 'Guest',
       lastName: '',
       nickname: isFiLang ? 'Vieras' : 'Guest',
