@@ -10,6 +10,8 @@
   @remarks Code provenance requires author verification. */
 
 import { initializeTestEnvironment, assertFails, assertSucceeds, RulesTestEnvironment } from '@firebase/rules-unit-testing';
+import { initializeMatch, processThrow, createDartThrow } from '../src/engine/scoring';
+import type { MatchState, Multiplier, Player } from '../src/types/darts';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -225,26 +227,6 @@ export async function runEmulatorRulesTests() {
     }));
     console.log('PASS 11: Active player tampering with opponent score blocked.');
 
-    // Alice throws legitimately (updates her own score, Bob's unchanged)
-    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
-      matchState: {
-        mode: 501,
-        finishRule: 'double_out',
-        setsToWin: 1,
-        legsToWin: 2,
-        activePlayerIndex: 1,
-        isFinished: false,
-        players: [
-          { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
-          { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
-        ],
-        playerScores: { alice: 441, bob: 501 }
-      },
-      version: 3,
-      updatedAt: Date.now()
-    }));
-    console.log('PASS 12: Active player submitting throw allowed.');
-
     // 7. Match finishing & Winner integrity
     // [AI] Alice yrittää julistaa itsensä voittajaksi 441 pisteestä (yli yhden tikan muutos) -> fails
     await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-101').update({
@@ -269,82 +251,143 @@ export async function runEmulatorRulesTests() {
     }));
     console.log('PASS 13: Faked win (own score set to 0) blocked.');
 
-    // [AI] Valmistellaan huone, jossa Alicella on 40 jäljellä ja vuoro (säännöt ohitetaan alustuksessa)
-    const nearFinishState = (legsToWin: number) => ({
-      roomCode: 'ROOM-202',
-      hostUserId: 'alice',
-      status: 'playing',
-      version: 10,
-      connectedPlayers: [
-        { userId: 'alice', name: 'Alice' },
-        { userId: 'bob', name: 'Bob' }
-      ],
-      matchState: {
-        mode: 501,
-        finishRule: 'double_out',
-        setsToWin: 1,
-        legsToWin,
-        activePlayerIndex: 0,
-        isFinished: false,
-        players: [
-          { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' },
-          { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }
-        ],
-        playerScores: { alice: 40, bob: 300 },
-        turnStartScore: { alice: 100, bob: 300 },
-        completedLegs: []
-      }
-    });
-    const resetRoom = async (legsToWin: number) => {
+    // [AI] Moottoripohjaiset huonetestit: jokainen heitto lasketaan oikealla pelimoottorilla (processThrow),
+    // joten säännöt testataan täsmälleen niitä tilasiirtymiä vastaan, jotka sovellus oikeasti kirjoittaa.
+    const clean = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+    const alicePlayer: Player = { id: 'alice', name: 'Alice', isGuest: false, avatarColor: '#10b981' };
+    const bobPlayer: Player = { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' };
+    const dbs: Record<string, typeof aliceDb> = { alice: aliceDb, bob: bobDb };
+
+    const seedRoom = async (code: string, match: MatchState) => {
       await testEnv!.withSecurityRulesDisabled(async (ctx) => {
-        await ctx.firestore().collection('onlineRooms').doc('ROOM-202').set(nearFinishState(legsToWin));
+        await ctx.firestore().collection('onlineRooms').doc(code).set({
+          roomCode: code,
+          hostUserId: 'alice',
+          status: 'playing',
+          version: 1,
+          connectedPlayers: [
+            { userId: 'alice', name: 'Alice', avatarColor: '#10b981', isHost: true },
+            { userId: 'bob', name: 'Bob', avatarColor: '#3b82f6', isHost: false }
+          ],
+          matchState: clean(match),
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        });
       });
     };
+    const freshMatch = (mode: 101 | 301 | 501, sets: number, legs: number) =>
+      initializeMatch([alicePlayer, bobPlayer], mode, 'double_out', sets, legs, 'online');
+    const write = (uid: string, code: string, next: MatchState) =>
+      dbs[uid].collection('onlineRooms').doc(code).update({
+        matchState: clean(next),
+        status: next.isFinished ? 'finished' : 'playing',
+        version: 2,
+        updatedAt: Date.now()
+      });
+    const activeUid = (m: MatchState) => m.players[m.activePlayerIndex].id;
+    const engineThrow = (m: MatchState, sector: number, mult: Multiplier) =>
+      processThrow(m, createDartThrow(sector, mult)).nextState;
 
-    // [AI] Oma pistemäärä negatiiviseksi -> fails
-    await resetRoom(2);
-    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
-      'matchState.playerScores.alice': -10,
-      version: 11,
-      updatedAt: Date.now()
-    }));
-    console.log('PASS 14: Negative own score blocked.');
+    // PASS 12: kokonainen 2 pelaajan ottelu (bust, 3 tikan vuorot, legin, erän ja ottelun voitto) tikka tikalta.
+    {
+      let state = freshMatch(101, 2, 1);
+      await seedRoom('ROOM-301', state);
+      const darts: [number, Multiplier][] = [
+        [20, 3], [20, 3],            // Alice: T20 (41), T20 -> bust (palaa 101:een)
+        [20, 1], [20, 1], [20, 1],   // Bob: kolme singleä (101 -> 41)
+        [20, 3], [1, 1], [20, 2],    // Alice: T20, S1, D20 -> legi ja erä Alicelle
+        [20, 3], [1, 1], [20, 2],    // Bob aloittaa uuden legin: voittaa legin ja erän
+        [20, 3], [1, 1], [20, 2]     // Alice aloittaa: voittaa ottelun
+      ];
+      for (const [sector, mult] of darts) {
+        const uid = activeUid(state);
+        state = engineThrow(state, sector, mult);
+        await assertSucceeds(write(uid, 'ROOM-301', state));
+      }
+      if (!state.isFinished || state.winnerPlayerId !== 'alice') throw new Error('Test setup: match should end with Alice winning');
+      console.log('PASS 12: Full match (bust, turns, leg, set and match win) accepted dart by dart.');
+    }
 
-    // [AI] Bust palauttaa vuoron alun pisteet (100) -> succeeds; nousu yli vuoron alun -> fails
-    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
-      'matchState.playerScores.alice': 501,
-      version: 11,
-      updatedAt: Date.now()
-    }));
-    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
-      'matchState.playerScores.alice': 100,
-      version: 11,
-      updatedAt: Date.now()
-    }));
-    console.log('PASS 15: Bust restore allowed, raising score above turn start blocked.');
+    // PASS 14: hyökkäykset aktiivisen heittäjän kirjoittamaa tilaa vastaan. Jokaisessa lähtökohta on tuore peli,
+    // jossa Alice on vuorossa, ja oikea heitto muokataan hyökkäykseksi.
+    {
+      const code = 'ROOM-302';
+      const base = freshMatch(101, 2, 2);
+      await seedRoom(code, base);
+      const legit = engineThrow(base, 20, 3); // T20: 101 -> 41, vuoro jatkuu
+      const attack = async (label: string, mutate: (m: any) => void, from: MatchState = base, next: MatchState = legit) => {
+        const bad: any = clean(next);
+        mutate(bad);
+        await assertFails(write('alice', code, bad));
+        console.log(`  DENIED: ${label}`);
+      };
 
-    // [AI] Legi päättyy, ottelu jatkuu: kaikkien pisteet palautuvat 501:een -> succeeds
-    await resetRoom(2);
-    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
-      'matchState.playerScores': { alice: 501, bob: 501 },
-      'matchState.completedLegs': [{ legIndex: 1, winnerPlayerId: 'alice' }],
-      version: 11,
-      updatedAt: Date.now()
-    }));
-    console.log('PASS 16: Leg reset in a multi-leg match allowed.');
+      await attack('vuoron ohitus kesken vuoron (activePlayerIndex 1)', (m) => { m.activePlayerIndex = 1; });
+      await attack('vuoron tikat tyhjennetty ilman vuorohistoriaa', (m) => { m.currentTurnDarts = []; });
+      await attack('väärennetty vuoro lisätty historiaan kesken vuoron', (m) => {
+        m.allTurns.push({ turnIndex: 1, playerId: 'alice', startScore: 101, endScore: 0, darts: [], turnScore: 101, isBust: false, checkoutOpportunity: true, checkoutHit: true });
+      });
+      await attack('ylimääräinen kenttä ottelun tilassa', (m) => { m.hacked = true; });
+      await attack('legi lisätty ilman että legi päättyi', (m) => { m.legsWon.alice = 1; });
+      await attack('erä lisätty ilman että erä päättyi', (m) => { m.setsWon.alice = 1; });
+      await attack('turnStartScore muutettu kesken vuoron', (m) => { m.turnStartScore.alice = 41; });
+      await attack('pistemuutos suurempi kuin yksi tikka (101 -> 21)', (m) => { m.playerScores.alice = 21; });
+      await attack('voittaja julistettu ilman voittoa', (m) => { m.winnerPlayerId = 'alice'; });
+      await attack('ottelu merkitty päättyneeksi ilman voittoa', (m) => { m.isFinished = true; });
 
-    // [AI] Ottelun voitto yhdellä tikalla 40:stä -> succeeds
-    await resetRoom(1);
-    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-202').update({
-      status: 'finished',
-      'matchState.playerScores.alice': 0,
-      'matchState.isFinished': true,
-      'matchState.winnerPlayerId': 'alice',
-      'matchState.completedLegs': [{ legIndex: 1, winnerPlayerId: 'alice' }],
-      version: 11,
-      updatedAt: Date.now()
-    }));
-    console.log('PASS 17: Legitimate match finishing allowed with winning active player.');
+      // Vuoron päättyminen: Alice heittää kaksi tikkaa laillisesti ja kolmannessa yritetään huijata.
+      let s2 = legit;
+      await assertSucceeds(write('alice', code, s2));
+      s2 = engineThrow(s2, 1, 1); // S1 (40), vuoro jatkuu
+      await assertSucceeds(write('alice', code, s2));
+      const third = engineThrow(s2, 1, 1); // S1 (39), kolmas tikka päättää vuoron
+      await attack('kolmannen tikan jälkeen vuoro ei vaihdu (Alice jatkaa)', (m) => { m.activePlayerIndex = 0; }, s2, third);
+      await attack('vuoron päättyessä vuorohistoriaan väärä pelaaja', (m) => { m.allTurns[m.allTurns.length - 1].playerId = 'bob'; }, s2, third);
+      await attack('vuoron päättyessä vuorohistoria tyhjennetty', (m) => { m.allTurns = []; }, s2, third);
+      await attack('vuoron päättyessä vastustajan pisteet muutettu', (m) => { m.playerScores.bob = 1; }, s2, third);
+      await assertSucceeds(write('alice', code, third));
+      console.log('PASS 14: Attacks on turn order, history, legs, sets and extra fields blocked; legit turn end accepted.');
+    }
+
+    // PASS 15: ei-aktiivinen pelaaja ei voi kirjoittaa vaikka tila olisi moottorin mukainen
+    {
+      const code = 'ROOM-303';
+      const base = freshMatch(101, 1, 1);
+      await seedRoom(code, base);
+      await assertFails(write('bob', code, engineThrow(base, 20, 3)));
+      console.log('PASS 15: Non-active player cannot submit even a valid-looking throw.');
+    }
+
+    // PASS 16: legin päättäminen vaatii oikeat pisteiden palautukset, aloittajan kierron ja oikeat legit
+    {
+      const code = 'ROOM-304';
+      let m = freshMatch(101, 1, 2);
+      await seedRoom(code, m);
+      const play = async (sector: number, mult: Multiplier) => {
+        const uid = activeUid(m);
+        m = engineThrow(m, sector, mult);
+        await assertSucceeds(write(uid, code, m));
+      };
+      // Alice: T20 + kaksi huti (41 jää), Bob: T20 + kaksi huti (41 jää)
+      await play(20, 3); await play(0, 0); await play(0, 0);
+      await play(20, 3); await play(0, 0); await play(0, 0);
+      // Alice: S1 (40) ja sen jälkeen D20 päättää legin (legsToWin 2, ottelu jatkuu)
+      await play(1, 1);
+      const legWon = engineThrow(m, 20, 2);
+      if (legWon.completedLegs.length !== 1 || legWon.isFinished) throw new Error('Test setup: expected a leg win with the match continuing');
+
+      const forged: any = clean(legWon);
+      forged.legsWon.alice = 2; // yritys hypätä suoraan eteenpäin
+      await assertFails(write('alice', code, forged));
+      const noReset: any = clean(legWon);
+      noReset.playerScores.bob = 10; // vastustajan pisteet eivät palaudu legin alkuun
+      await assertFails(write('alice', code, noReset));
+      const wrongStarter: any = clean(legWon);
+      wrongStarter.activePlayerIndex = 0; // aloittajan pitäisi kiertää Bobille
+      await assertFails(write('alice', code, wrongStarter));
+      await assertSucceeds(write('alice', code, legWon));
+      console.log('PASS 16: Leg win accepted only with reset scores, rotating starter and correct legs.');
+    }
 
     // 8. Terminal match deletion lock
     await assertSucceeds(aliceDb.collection('matches').doc('alice_match_finished_101').set({
@@ -394,7 +437,7 @@ export async function runEmulatorRulesTests() {
     await assertFails(bobDb.collection('matches').doc('alice_match_205').set({ ...aliceMatch, id: 'match_205', createdBy: 'bob' }));
     console.log('PASS 24: Pushing a match into another users history blocked.');
 
-    console.log('--- ALL 24 FIREBASE EMULATOR TESTS PASSED ---');
+    console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {
     console.error('Firebase Emulator Test Execution Error:', error);
     // Ilman tätä CI näkisi epäonnistuneenkin ajon onnistuneena.
