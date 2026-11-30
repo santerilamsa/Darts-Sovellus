@@ -97,6 +97,10 @@ export default function App() {
         return;
       }
 
+      // [AI] Kilpailutilanne: await-kutsujen aikana käyttäjä on voinut kirjautua ulos tai vaihtaa tiliä.
+      // Silloin tämän (vanhentuneen) kirjautumisen tuloksia ei saa tallentaa tilaan eikä muistiin.
+      const isStale = () => auth.currentUser?.uid !== user.uid;
+
       // Kirjautuminen päättää vierailijatilan.
       setGuestMode(false);
       StorageService.setGuest(false);
@@ -121,12 +125,14 @@ export default function App() {
 
         const hint = registrationHint ?? (stored?.id === user.uid ? stored : undefined);
         const syncedProfile = await FirestoreService.syncUserProfile(user, hint);
+        if (isStale()) return;
         setProfile(syncedProfile);
         StorageService.saveProfile(syncedProfile);
 
         // [A] Käyttäjän omat asetukset pilvestä: ne seuraavat käyttäjää laitteelta toiselle.
         // Jos pilvessä ei vielä ole asetuksia, tallennetaan sinne tämän selaimen asetukset.
         fetchUserSettings(user.uid).then((cloudSettings) => {
+          if (isStale()) return;
           if (cloudSettings) {
             setSettings(cloudSettings);
             StorageService.saveSettings(cloudSettings);
@@ -154,6 +160,7 @@ export default function App() {
 
         // Sync cloud matches
         const cloudMatches = await FirestoreService.getMatches(user.uid); // [AI] vain omat ottelut
+        if (isStale()) return;
         // [AI] Vierasottelut siirretään käyttäjän nimiin (tunnus vaihdetaan) ja tallennetaan pilveen.
         const adoptedMatches = guestMatches.map((m) => adoptGuestMatch(m, user.uid, ownPlayer.name));
         if ((cloudMatches && cloudMatches.length > 0) || adoptedMatches.length > 0) {
@@ -178,6 +185,7 @@ export default function App() {
         });
       } catch (err) {
         console.warn('Firebase profile/match sync warning:', err);
+        if (isStale()) return;
         // Jos profiilin haku epäonnistuu (esim. ei verkkoa), käyttäjä on silti kirjautunut.
         // Tehdään väliaikainen profiili Firebase-tilin tiedoista, ettei käyttäjä jää lukkoon.
         setProfile((prev) => prev ?? {
