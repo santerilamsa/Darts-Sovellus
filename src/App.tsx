@@ -108,10 +108,45 @@ export default function App() {
       // Nimivihje tulee rekisteröitymisestä. Se pitää hakea heti, ennen yhtään await-kutsua.
       const registrationHint = consumeRegistrationHint();
 
+      // [AI] Väliaikainen profiili Firebase-tilin tiedoista. Käytetään, jos pilviprofiilia ei saada (esim. ei verkkoa).
+      const fallbackProfile: UserProfile = {
+        id: user.uid,
+        firstName: registrationHint?.firstName || user.displayName || '',
+        lastName: registrationHint?.lastName || '',
+        nickname: registrationHint?.nickname || user.displayName || user.email?.split('@')[0] || '',
+        email: user.email || '',
+        avatarColor: '#10b981',
+        joinedAt: Date.now()
+      };
+
+      // Kirjautunut käyttäjä on aina pelaajalistan ensimmäinen pelaaja.
+      const applyOwnPlayer = (p: UserProfile): Player => {
+        const ownPlayer: Player = {
+          id: p.id,
+          name: p.nickname || p.firstName,
+          isGuest: false,
+          avatarColor: p.avatarColor
+        };
+        // 'user_testaaja' ja 'player_guest_2' ovat vanhoja oletuspelaajia, jotka voivat olla jäänneinä selaimen muistissa.
+        const otherPlayers = StorageService.getSavedPlayers().filter(
+          (pl) => pl.id !== ownPlayer.id && pl.id !== 'user_testaaja' && pl.id !== 'player_guest_2'
+        );
+        const nextPlayers = [ownPlayer, ...otherPlayers];
+        setPlayers(nextPlayers);
+        StorageService.savePlayers(nextPlayers);
+        return ownPlayer;
+      };
+
+      // [AI] Profiili ja pelaajalista asetettu oikealle käyttäjälle (ei jää vierasprofiilia virhetilanteessa).
+      let profileApplied = false;
+      // Paikallinen profiili ennen kirjautumista; catch-haara käyttää sitä, jos se on tämän käyttäjän.
+      let baseProfile: UserProfile = fallbackProfile;
+
       try {
         // Jos selaimen muistissa on toisen käyttäjän tietoja, poistetaan ne,
         // ettei kahden tilin pelit sekoitu keskenään.
         const stored = StorageService.getProfile();
+        if (stored?.id === user.uid) baseProfile = stored;
         // Vierastilassa pelatut valmiit ottelut otetaan talteen ennen tyhjennystä ja siirretään tilille.
         const guestMatches =
           stored?.id === GUEST_PLAYER_ID
@@ -119,8 +154,16 @@ export default function App() {
             : [];
         if (stored?.id !== user.uid) {
           StorageService.clearUserData();
-          setMatchHistory([]);
           setActiveMatch(null);
+          // [AI] Vierasottelut siirretään tilille heti paikallisesti, ennen yhtään verkkokutsua.
+          // Näin ne eivät katoa, vaikka profiilin tai otteluiden haku pilvestä epäonnistuisi.
+          // Profiili tallennetaan samalla, ettei seuraava kirjautuminen tyhjennä niitä uudelleen.
+          const adoptedLocal = guestMatches.map((m) =>
+            adoptGuestMatch(m, user.uid, fallbackProfile.nickname || fallbackProfile.firstName)
+          );
+          StorageService.saveProfile(fallbackProfile);
+          StorageService.saveMatchHistory(adoptedLocal);
+          setMatchHistory(adoptedLocal);
         }
 
         const hint = registrationHint ?? (stored?.id === user.uid ? stored : undefined);
@@ -143,20 +186,8 @@ export default function App() {
           }
         });
 
-        // Kirjautunut käyttäjä on aina pelaajalistan ensimmäinen pelaaja.
-        const ownPlayer: Player = {
-          id: syncedProfile.id,
-          name: syncedProfile.nickname || syncedProfile.firstName,
-          isGuest: false,
-          avatarColor: syncedProfile.avatarColor
-        };
-        // 'user_testaaja' ja 'player_guest_2' ovat vanhoja oletuspelaajia, jotka voivat olla jäänneinä selaimen muistissa.
-        const otherPlayers = StorageService.getSavedPlayers().filter(
-          (p) => p.id !== ownPlayer.id && p.id !== 'user_testaaja' && p.id !== 'player_guest_2'
-        );
-        const nextPlayers = [ownPlayer, ...otherPlayers];
-        setPlayers(nextPlayers);
-        StorageService.savePlayers(nextPlayers);
+        const ownPlayer = applyOwnPlayer(syncedProfile);
+        profileApplied = true;
 
         // Sync cloud matches
         const cloudMatches = await FirestoreService.getMatches(user.uid); // [AI] vain omat ottelut
@@ -164,11 +195,11 @@ export default function App() {
         // [AI] Vierasottelut siirretään käyttäjän nimiin (tunnus vaihdetaan) ja tallennetaan pilveen.
         const adoptedMatches = guestMatches.map((m) => adoptGuestMatch(m, user.uid, ownPlayer.name));
         if ((cloudMatches && cloudMatches.length > 0) || adoptedMatches.length > 0) {
-          // Merge with local matches by ID
-          const localMatches = StorageService.getMatchHistory();
-          const existingIds = new Set(localMatches.map((m) => m.id));
-          const merged = [...localMatches];
-          [...(cloudMatches ?? []), ...adoptedMatches].forEach((cm) => {
+          // Yhdistetään ID:n perusteella. Vierasottelut ensin, jotta niissä on pilviprofiilin oikea nimi
+          // (paikallisesti ne siirrettiin aiemmin väliaikaisella nimellä).
+          const existingIds = new Set<string>();
+          const merged: MatchState[] = [];
+          [...adoptedMatches, ...StorageService.getMatchHistory(), ...(cloudMatches ?? [])].forEach((cm) => {
             if (!existingIds.has(cm.id)) {
               merged.push(cm);
               existingIds.add(cm.id);
@@ -176,7 +207,7 @@ export default function App() {
           });
           merged.sort((a, b) => b.createdAt - a.createdAt);
           setMatchHistory(merged);
-          localStorage.setItem('darts_pro_history_v1', JSON.stringify(merged));
+          StorageService.saveMatchHistory(merged);
         }
         adoptedMatches.forEach((m) => {
           FirestoreService.saveMatch(m, user.uid).catch((err) =>
@@ -187,16 +218,14 @@ export default function App() {
         console.warn('Firebase profile/match sync warning:', err);
         if (isStale()) return;
         // Jos profiilin haku epäonnistuu (esim. ei verkkoa), käyttäjä on silti kirjautunut.
-        // Tehdään väliaikainen profiili Firebase-tilin tiedoista, ettei käyttäjä jää lukkoon.
-        setProfile((prev) => prev ?? {
-          id: user.uid,
-          firstName: registrationHint?.firstName || user.displayName || '',
-          lastName: registrationHint?.lastName || '',
-          nickname: registrationHint?.nickname || user.displayName || user.email?.split('@')[0] || '',
-          email: user.email || '',
-          avatarColor: '#10b981',
-          joinedAt: Date.now()
-        });
+        // Käytetään tämän käyttäjän paikallista profiilia tai väliaikaista profiilia Firebase-tilin tiedoista,
+        // ettei käyttäjä jää lukkoon. [AI] Aiempaa profiilia (esim. vierasprofiilia) ei säilytetä,
+        // koska silloin ottelut pelattaisiin väärällä pelaajatunnuksella.
+        if (!profileApplied) {
+          setProfile(baseProfile);
+          StorageService.saveProfile(baseProfile);
+          applyOwnPlayer(baseProfile);
+        }
       } finally {
         setAuthReady(true);
       }

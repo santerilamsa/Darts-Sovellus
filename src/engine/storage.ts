@@ -168,6 +168,11 @@ export class StorageService {
     return [];
   }
 
+  /** Korvaa koko otteluhistorian annetulla listalla. */
+  static saveMatchHistory(matches: MatchState[]): void {
+    safeSetItem(MATCH_HISTORY_KEY, JSON.stringify(matches));
+  }
+
   /** Adds a completed match while replacing an existing entry with the same ID.  @remarks Code provenance requires author verification. */
   static saveCompletedMatch(match: MatchState): void {
     const history = this.getMatchHistory();
