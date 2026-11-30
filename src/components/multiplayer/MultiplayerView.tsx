@@ -71,6 +71,12 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     onFinishMatchRef.current(match);
   };
 
+  // [AI] Huoneen viimeisin tila kuuntelijan käyttöön (kuuntelija luodaan vain kerran per huone).
+  const currentRoomStatusRef = useRef<string | undefined>(undefined);
+  currentRoomStatusRef.current = currentRoom?.status;
+  const currentRoomHostRef = useRef<string | undefined>(undefined);
+  currentRoomHostRef.current = currentRoom?.hostUserId;
+
   // Listen to room updates
   useEffect(() => {
     if (!currentRoom?.roomCode) return;
@@ -81,14 +87,24 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         setCurrentRoom(updatedRoom);
         // [AI] Kaikki pelaajat saavat päättyneen ottelun historiaansa, ei vain voittavan heiton tekijä.
         if (updatedRoom.matchState) saveFinishedMatchOnce(updatedRoom.matchState);
+      },
+      () => {
+        // [AI] Huone poistui (isäntä lähti): palataan aulaan ja kerrotaan syy, ellei peli ollut jo päättynyt.
+        const wasFinished = currentRoomStatusRef.current === 'finished';
+        const iAmHost = !!currentUser && currentRoomHostRef.current === currentUser.uid;
+        setCurrentRoom(null);
+        // Isäntä poisti huoneen itse, joten hänelle ei näytetä virhettä.
+        if (!wasFinished && !iAmHost) {
+          setErrorMsg(isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.');
+        }
       }
     );
 
     return () => unsubscribe();
   }, [currentRoom?.roomCode]);
 
-  // [AI] Poistuminen huoneesta. Isäntä poistaa päättyneen huoneen tai odottavan huoneen,
-  // jossa ei ole muita pelaajia, jotta vanhat huoneet eivät jää tietokantaan.
+  // [AI] Poistuminen huoneesta. Isäntä poistaa päättyneen tai odottavan huoneen,
+  // jotta vanhat huoneet eivät jää tietokantaan; odottavan huoneen muut pelaajat saavat ilmoituksen.
   const handleLeaveRoom = async () => {
     const room = currentRoom;
     setCurrentRoom(null);
@@ -96,7 +112,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       !!room &&
       !!currentUser &&
       room.hostUserId === currentUser.uid &&
-      (room.status === 'finished' || (room.status === 'waiting' && room.connectedPlayers.length <= 1));
+      (room.status === 'finished' || room.status === 'waiting'); // [AI] odottava huone poistuu isännän mukana, muut saavat ilmoituksen
     if (room && canDelete) {
       try {
         await FirestoreService.deleteRoom(room.roomCode);
@@ -264,7 +280,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           match={currentRoom.matchState}
           onUpdateMatch={handleUpdateOnlineMatch}
           onFinishMatch={(completed) => {
-            handleUpdateOnlineMatch(completed);
+            // [AI] Ei enää ylimääräistä huonekirjoitusta: päättynyt ottelu on jo tallennettu heiton transaktiossa,
+            // ja säännöt estävät päättyneen ottelun muokkauksen.
             saveFinishedMatchOnce(completed);
           }}
           onExit={handleLeaveRoom}
