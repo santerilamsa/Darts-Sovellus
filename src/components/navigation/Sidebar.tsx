@@ -13,7 +13,8 @@ import {
   Settings,
   Globe,
   LogIn,
-  LogOut
+  LogOut,
+  Dumbbell
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 
@@ -84,6 +85,11 @@ export const Sidebar: React.FC<SidebarProps> = ({
           id: 'multiplayer',
           label: isFi ? 'Verkkomoninpeli' : 'Multiplayer',
           icon: Globe
+        },
+        {
+          id: 'training',
+          label: isFi ? 'Harjoittelu' : 'Training',
+          icon: Dumbbell
         }
       ]
     },
