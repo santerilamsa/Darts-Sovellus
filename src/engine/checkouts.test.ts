@@ -1,7 +1,7 @@
 /** @file Tests provides standard checkout routes and routes to a preferred finishing double. Code provenance requires author verification. */
 
 // [A] Yksikkötestit suosikkitupla-reiteille (ajetaan npm test -komennolla).
-import { getRoutesToDouble, getCheckoutRoute, getSetupRoute, BOGEY_NUMBERS } from './checkouts'; 
+import { getRoutesToDouble, getCheckoutRoute, getSetupRoute, BOGEY_NUMBERS, CHECKOUT_MAP } from './checkouts'; 
  
 export interface CheckoutTestResult { 
   name: string; 
@@ -53,6 +53,26 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
     const r = getCheckoutRoute(n, 3, 'straight_out');
     return !!r && sum(r.darts) === n;
   }));
+
+  // [AI] Koko CHECKOUT_MAP: jokainen reitti ja vaihtoehto käyttää oikeita sektoreita (1-20, 25, Bull),
+  // summa täsmää pistemäärään ja viimeinen tikka on tupla tai Bull.
+  const validSectors = (darts: string[]) => darts.every((d) => {
+    if (d === 'Bull' || d === '25') return true;
+    const m = /^([SDT])(\d+)$/.exec(d);
+    return !!m && Number(m[2]) >= 1 && Number(m[2]) <= 20;
+  });
+  const routeIsValid = (score: number, darts: string[]) =>
+    validSectors(darts) && sum(darts) === score && (darts[darts.length - 1] === 'Bull' || /^D\d+$/.test(darts[darts.length - 1]));
+  const invalid: string[] = [];
+  for (const [key, route] of Object.entries(CHECKOUT_MAP)) {
+    const n = Number(key);
+    if (route.score !== n) invalid.push(`${n}: score-kenttä ${route.score}`);
+    if (!routeIsValid(n, route.darts)) invalid.push(`${n}: reitti ${route.darts.join('-')}`);
+    if (route.alternate && !routeIsValid(n, route.alternate)) invalid.push(`${n}: vaihtoehto ${route.alternate.join('-')}`);
+  }
+  if (invalid.length > 0) console.log('CHECKOUT_MAP virheet:', invalid.join('; '));
+  check('CHECKOUT_MAP: kaikki reitit ja vaihtoehdot ovat kelvollisia', invalid.length === 0);
+  check('99: reitti T19 + S10 + D16', same(getCheckoutRoute(99, 3, 'double_out')?.darts, ['T19', 'S10', 'D16']));
 
   return { allPassed: results.every((r) => r.passed), results }; 
 } 
