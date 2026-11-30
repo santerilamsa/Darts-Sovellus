@@ -32,7 +32,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   checkoutAlternatives: 1,
   leaderboardSize: 10,
-  chartLengths: DEFAULT_CHART_LENGTHS
+  chartLengths: DEFAULT_CHART_LENGTHS,
+  preferredDouble: null // [AI] ei suosikkituplaa
 };
 
 const GAME_MODES: GameMode[] = [101, 301, 501];
@@ -92,6 +93,15 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       legAverage: chart('legAverage'),
       checkoutDarts: chart('checkoutDarts'),
       checkoutRate: chart('checkoutRate')
-    }
+    },
+    // [AI] Suosikkitupla: kokonaisluku 1-20 tai null (ei suosikkia). Aiemmin tämä kenttä pudotettiin pois.
+    preferredDouble: sanitizePreferredDouble(r.preferredDouble)
   };
+}
+
+/** Accepts a favorite double 1-20 (number or numeric text) and turns everything else into null. */
+function sanitizePreferredDouble(value: unknown): number | null {
+  if (value === null || value === undefined || value === '') return null;
+  const n = typeof value === 'number' ? value : Number(value);
+  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null;
 }
