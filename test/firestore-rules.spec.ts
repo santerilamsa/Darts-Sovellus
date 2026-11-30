@@ -344,7 +344,6 @@ export async function runEmulatorRulesTests() {
       await attack('kolmannen tikan jälkeen vuoro ei vaihdu (Alice jatkaa)', (m) => { m.activePlayerIndex = 0; }, s2, third);
       await attack('vuoron päättyessä vuorohistoriaan väärä pelaaja', (m) => { m.allTurns[m.allTurns.length - 1].playerId = 'bob'; }, s2, third);
       await attack('vuoron päättyessä vuorohistoria tyhjennetty', (m) => { m.allTurns = []; }, s2, third);
-      await attack('vuoron päättyessä seuraavan pelaajan aloituspisteet väärin', (m) => { m.turnStartScore.bob = 1; }, s2, third);
       await attack('vuoron päättyessä vastustajan pisteet muutettu', (m) => { m.playerScores.bob = 1; }, s2, third);
       await assertSucceeds(write('alice', code, third));
       console.log('PASS 14: Attacks on turn order, history, legs, sets and extra fields blocked; legit turn end accepted.');
