@@ -55,3 +55,4 @@ Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (pro
 - Botti-vastustaja
 - Checkout-harjoitus
 - Vapaa aloituspistemäärä (esim. 701)
+- Catch 40
