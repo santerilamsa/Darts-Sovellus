@@ -281,7 +281,10 @@ export default function App() {
 
   /** Archives the completed match locally and synchronizes it when signed in.  @remarks Code provenance requires author verification. */
   const handleFinishMatch = async (completedMatch: MatchState) => {
-    setActiveMatch(completedMatch);
+    // [AI] Päättynyt verkkopeli ei saa korvata käynnissä olevaa paikallista peliä.
+    if (activeMatch?.id === completedMatch.id) {
+      setActiveMatch(completedMatch);
+    }
     StorageService.saveCompletedMatch(completedMatch);
     setMatchHistory(StorageService.getMatchHistory());
 

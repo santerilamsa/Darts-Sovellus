@@ -173,7 +173,10 @@ export class StorageService {
     const history = this.getMatchHistory();
     const updated = [match, ...history.filter((m) => m.id !== match.id)];
     safeSetItem(MATCH_HISTORY_KEY, JSON.stringify(updated));
-    this.saveActiveMatch(null); // clear active match upon completion
+    // [AI] Tyhjennetään keskeneräinen peli vain, jos päättynyt ottelu on se itse (ei esim. verkkopeli, joka päättyy paikallisen pelin ollessa kesken).
+    if (this.getActiveMatch()?.id === match.id) {
+      this.saveActiveMatch(null);
+    }
   }
 
   /** Removes saved match history.  @remarks Code provenance requires author verification. */
