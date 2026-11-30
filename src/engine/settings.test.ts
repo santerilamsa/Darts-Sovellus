@@ -32,6 +32,13 @@ export function runSettingsTests(): { allPassed: boolean; results: SettingsTestR
   check('Puuttuva graafin pituus saa oletuksen', sanitizeSettings({ chartLengths: { legAverage: 20 } }).chartLengths.firstDart === 10);
   check('Ääni ei muutu tekstistä', sanitizeSettings({ soundEnabled: 'false' }).soundEnabled === true);
   check('Ylimääräiset kentät pudotetaan', !('isAdmin' in sanitizeSettings({ isAdmin: true })));
+  check('Suosikkitupla säilyy', sanitizeSettings({ preferredDouble: 16 }).preferredDouble === 16);
+  check('Suosikkitupla tekstinä muutetaan luvuksi', sanitizeSettings({ preferredDouble: '8' }).preferredDouble === 8);
+  check('Puuttuva suosikkitupla on null', sanitizeSettings({}).preferredDouble === null);
+  check('Kelvoton suosikkitupla (21, 0, teksti, desimaali) -> null',
+    [21, 0, -4, 'abc', 7.5, NaN].every((v) => sanitizeSettings({ preferredDouble: v }).preferredDouble === null));
+  check('Suosikkitupla säilyy toisen sanitoinnin läpi (tallennus + luku)',
+    sanitizeSettings(sanitizeSettings({ preferredDouble: 20 })).preferredDouble === 20);
 
   return { allPassed: results.every((r) => r.passed), results };
 }
