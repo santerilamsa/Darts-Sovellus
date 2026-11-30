@@ -33,6 +33,11 @@ export function runStorageTests(): { allPassed: boolean; results: StorageTestRes
   StorageService.saveCompletedMatch(online);
   check('Sama ottelu ei tuplaannu historiassa', StorageService.getMatchHistory().filter((m) => m.id === online.id).length === 1);
 
+  // [AI] Koko historian korvaus (käytetään vierasotteluiden siirrossa kirjautuessa).
+  StorageService.saveMatchHistory([local, online]);
+  const replaced = StorageService.getMatchHistory();
+  check('saveMatchHistory korvaa historian', replaced.length === 2 && replaced[0].id === local.id);
+
   StorageService.clearHistory();
   return { allPassed: results.every((r) => r.passed), results };
 }
