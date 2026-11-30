@@ -490,6 +490,10 @@ export default function App() {
           defaultPlayers={players}
           language={settings.language}
           defaultPreferredDouble={settings.preferredDouble ?? null} // [AI]
+          defaultMode={settings.defaultMode}
+          defaultFinishRule={settings.defaultFinishRule}
+          defaultSetsToWin={settings.defaultSetsToWin}
+          defaultLegsToWin={settings.defaultLegsToWin}
         />
       )}
 
