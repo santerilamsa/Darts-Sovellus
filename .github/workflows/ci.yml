@@ -66,3 +66,25 @@ jobs:
           name: playwright-report
           path: playwright-report/
           retention-days: 7
+
+  # Firestore-sääntöjen testit oikeaa emulaattoria vastaan (vaatii Javan).
+  rules-emulator:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Asenna riippuvuudet
+        run: npm ci
+
+      - name: Sääntötestit emulaattorissa
+        run: npx --yes firebase-tools@14 emulators:exec --only firestore --project old-project "npx tsx test/firestore-rules.spec.ts"
