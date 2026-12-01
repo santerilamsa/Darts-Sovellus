@@ -9,8 +9,7 @@ import { LegTrendCharts } from './LegTrendCharts'; // [A]
 import { computeDoubleStats } from '../../engine/doubleStats'; // [AI]
 import {
   TrendingUp,
-  BarChart2,
-  Lightbulb
+  BarChart2
 } from 'lucide-react';
 
 interface StatisticsViewProps {
@@ -84,45 +83,38 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   const totalTurnsRecorded =
     countUnder60 + count60to99 + count100to139 + count140to179 + count180;
 
-  // Training tips generator
-  const getTrainingTips = () => {
-    const tips: string[] = [];
-    if (stats.threeDartAvg < 40) {
-      tips.push(
-        isFi
-          ? 'Keskity heittorytmiin ja pidä kyynärpää vakaana tähdätessäsi 20-sektoriin.'
-          : 'Focus on your release rhythm and keep your elbow steady when aiming at sector 20.'
-      );
-    } else if (stats.threeDartAvg < 60) {
-      tips.push(
-        isFi
-          ? 'Harjoittele T20- ja T19-vaihtoa: jos ensimmäinen tikka tukkii T20, siirry heti T19-sektoriin.'
-          : 'Practice switching: if your first dart blocks T20, switch smoothly to T19.'
-      );
-    }
+  // [AI] Keskiarvon kehityskäyrä: viimeiset ottelut, keskiarvoviiva ja muutos edelliseen otteluun.
+  const TREND_LIMIT = 12;
+  const shownAverages = matchAverages.slice(-TREND_LIMIT);
+  const trendAvg = shownAverages.length
+    ? shownAverages.reduce((sum, m) => sum + m.avg, 0) / shownAverages.length
+    : 0;
+  const lastAvg = shownAverages[shownAverages.length - 1]?.avg ?? 0;
+  const prevAvg = shownAverages[shownAverages.length - 2]?.avg ?? lastAvg;
+  const trendDelta = Number((lastAvg - prevAvg).toFixed(1));
+  const bestAvg = shownAverages.reduce((best, m) => Math.max(best, m.avg), 0);
 
-    if (stats.checkoutPercentage < 20 && stats.checkoutAttempts > 3) {
-      tips.push(
-        isFi
-          ? 'Priorisoi suosikkituplat: treenaa D16 (Topit), D20 ja D8 päivittäin 10 minuutin jaksoissa.'
-          : 'Prioritize your pet doubles: drill D16, D20, and D8 for 10 minutes every session.'
-      );
-    } else if (stats.checkoutPercentage >= 35) {
-      tips.push(
-        isFi
-          ? 'Erinomainen checkout-tarkkuus! Keskity nyt 100+ pisteen setup-reitteihin.'
-          : 'Great checkout efficiency! Focus on 100+ point setup routes.'
-      );
-    }
-
-    tips.push(
-      isFi
-        ? 'Muista 3 tikan sääntö: Älä koskaan jätä paritonta pistemäärää alle 40 pisteen.'
-        : 'Rule of thumb: never leave an odd number when under 40 points.'
-    );
-
-    return tips;
-  };
+  // SVG-käyrän mitat ja skaalaus (y-akseli pyöristetään kymmeniin, jotta ruudukko on selkeä).
+  const CH_W = 400;
+  const CH_H = 170;
+  const PAD_L = 30;
+  const PAD_R = 12;
+  const PAD_T = 14;
+  const PAD_B = 22;
+  const rawMin = Math.min(...shownAverages.map((m) => m.avg), trendAvg);
+  const rawMax = Math.max(...shownAverages.map((m) => m.avg), trendAvg);
+  const yMin = Math.max(0, Math.floor((rawMin - 5) / 10) * 10);
+  const yMax = Math.max(yMin + 10, Math.ceil((rawMax + 5) / 10) * 10);
+  const xAt = (i: number) =>
+    shownAverages.length <= 1
+      ? PAD_L + (CH_W - PAD_L - PAD_R) / 2
+      : PAD_L + (i / (shownAverages.length - 1)) * (CH_W - PAD_L - PAD_R);
+  const yAt = (v: number) => PAD_T + (1 - (v - yMin) / (yMax - yMin)) * (CH_H - PAD_T - PAD_B);
+  const linePoints = shownAverages.map((m, i) => `${xAt(i).toFixed(1)},${yAt(m.avg).toFixed(1)}`).join(' ');
+  const areaPoints = shownAverages.length
+    ? `${xAt(0).toFixed(1)},${CH_H - PAD_B} ${linePoints} ${xAt(shownAverages.length - 1).toFixed(1)},${CH_H - PAD_B}`
+    : '';
+  const gridValues = [yMin, (yMin + yMax) / 2, yMax];
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 pb-16">
@@ -277,41 +269,100 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="h-44 flex items-end gap-2 pt-6 pb-2 px-2 border-b border-line">
-                {matchAverages.slice(-8).map((m, idx) => {
-                  const maxAvg = Math.max(...matchAverages.map((item) => item.avg), 60);
-                  const heightPercent = Math.max(10, Math.round((m.avg / maxAvg) * 100));
-                  return (
-                    <div key={idx} className="flex-1 flex flex-col items-center gap-1 group relative">
-                      <span className="text-[10px] font-mono text-stone-400 font-medium opacity-0 group-hover:opacity-100 transition-opacity absolute -top-5">
-                        {m.avg}
-                      </span>
-                      <div
-                        className="w-full bg-accent/80 hover:bg-chalk rounded-t-lg transition-all"
-                        style={{ height: `${heightPercent}%` }}
-                      />
-                      <span className="text-[9px] text-stone-400 font-mono">#{m.matchIdx}</span>
+              <>
+                {/* Yhteenveto: viimeisin, muutos, ka. ja paras */}
+                <div className="grid grid-cols-3 gap-2 mb-3">
+                  <div>
+                    <div className="text-[10px] text-stone-400">{isFi ? 'Viimeisin' : 'Latest'}</div>
+                    <div className="text-xl font-display font-bold text-chalk leading-tight">{lastAvg}</div>
+                    <div
+                      className={`text-[11px] font-mono ${
+                        trendDelta > 0 ? 'text-signal' : trendDelta < 0 ? 'text-red-400' : 'text-stone-400'
+                      }`}
+                    >
+                      {trendDelta > 0 ? '▲ +' : trendDelta < 0 ? '▼ ' : '– '}
+                      {trendDelta}
                     </div>
-                  );
-                })}
-              </div>
-            )}
-          </div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-stone-400">{isFi ? 'Ka. (näkyvät)' : 'Avg (shown)'}</div>
+                    <div className="text-xl font-display font-bold text-chalk leading-tight">{trendAvg.toFixed(1)}</div>
+                  </div>
+                  <div>
+                    <div className="text-[10px] text-stone-400">{isFi ? 'Paras' : 'Best'}</div>
+                    <div className="text-xl font-display font-bold text-chalk leading-tight">{bestAvg}</div>
+                  </div>
+                </div>
 
-          {/* Darts Training Tips */}
-          <div className="mt-4 pt-4 border-t border-line">
-            <div className="flex items-center gap-2 text-xs font-medium text-amber-400 mb-2">
-              <Lightbulb className="w-3.5 h-3.5" />
-              <span>{isFi ? 'Valmentajan suositukset' : 'Coaching Recommendations'}</span>
-            </div>
-            <ul className="space-y-1.5 text-xs text-stone-400">
-              {getTrainingTips().map((tip, i) => (
-                <li key={i} className="flex items-start gap-1.5">
-                  <span className="text-accent font-medium">•</span>
-                  <span>{tip}</span>
-                </li>
-              ))}
-            </ul>
+                <svg
+                  viewBox={`0 0 ${CH_W} ${CH_H}`}
+                  className="w-full h-auto"
+                  role="img"
+                  aria-label={isFi ? 'Keskiarvon kehitys otteluittain' : 'Average trend by match'}
+                >
+                  {gridValues.map((v) => (
+                    <g key={v}>
+                      <line x1={PAD_L} x2={CH_W - PAD_R} y1={yAt(v)} y2={yAt(v)} className="stroke-line" strokeWidth="1" />
+                      <text x={PAD_L - 6} y={yAt(v) + 3} textAnchor="end" className="fill-stone-400" fontSize="10">
+                        {v}
+                      </text>
+                    </g>
+                  ))}
+                  {/* Keskiarvoviiva */}
+                  <line
+                    x1={PAD_L}
+                    x2={CH_W - PAD_R}
+                    y1={yAt(trendAvg)}
+                    y2={yAt(trendAvg)}
+                    className="stroke-stone-500"
+                    strokeWidth="1"
+                    strokeDasharray="4 4"
+                  />
+                  <polygon points={areaPoints} className="fill-accent/15" />
+                  <polyline
+                    points={linePoints}
+                    fill="none"
+                    className="stroke-accent"
+                    strokeWidth="2.5"
+                    strokeLinejoin="round"
+                    strokeLinecap="round"
+                  />
+                  {shownAverages.map((m, i) => (
+                    <g key={m.matchIdx}>
+                      <circle
+                        cx={xAt(i)}
+                        cy={yAt(m.avg)}
+                        r={i === shownAverages.length - 1 ? 5 : 3.5}
+                        className={i === shownAverages.length - 1 ? 'fill-chalk stroke-accent' : 'fill-accent'}
+                        strokeWidth="2"
+                      >
+                        <title>{`#${m.matchIdx} · ${m.date}: ${m.avg}`}</title>
+                      </circle>
+                      {(shownAverages.length <= 8 || i % 2 === shownAverages.length % 2 || i === shownAverages.length - 1) && (
+                        <text x={xAt(i)} y={CH_H - 6} textAnchor="middle" className="fill-stone-400" fontSize="9">
+                          #{m.matchIdx}
+                        </text>
+                      )}
+                    </g>
+                  ))}
+                  <text
+                    x={xAt(shownAverages.length - 1)}
+                    y={yAt(lastAvg) - 10}
+                    textAnchor="end"
+                    className="fill-chalk"
+                    fontSize="11"
+                    fontWeight="600"
+                  >
+                    {lastAvg}
+                  </text>
+                </svg>
+                <p className="text-[10px] text-stone-500 mt-1">
+                  {isFi
+                    ? `Viimeiset ${shownAverages.length} ottelua · katkoviiva = keskiarvo`
+                    : `Last ${shownAverages.length} matches · dashed line = average`}
+                </p>
+              </>
+            )}
           </div>
         </div>
       </div>
