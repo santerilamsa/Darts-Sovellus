@@ -1,35 +1,53 @@
-/** @file Pelimuodon valinta (501 / 301 / 101) tilasto-, lämpökartta- ja tulostaulunäkymiin. */
+/** @file Pelimuodon valinta tilasto-, lämpökartta- ja tulostaulunäkymiin. */
 
 import React from 'react';
 import { GameMode } from '../../types/darts';
 
-const MODES: GameMode[] = [501, 301, 101];
+export interface ModeOption<T extends string | number> {
+  value: T;
+  label: string;
+}
 
-interface ModeFilterProps {
-  mode: GameMode;
-  onChange: (mode: GameMode) => void;
+const DEFAULT_OPTIONS: ModeOption<GameMode>[] = [
+  { value: 501, label: '501' },
+  { value: 301, label: '301' }
+];
+
+interface ModeFilterProps<T extends string | number = GameMode> {
+  mode: T;
+  onChange: (mode: T) => void;
+  // Oletuksena 501 ja 301 (101 on Harjoittelussa eikä kuulu tilastoihin).
+  options?: ModeOption<T>[];
   language?: 'fi' | 'en';
 }
 
 /** Jokaisella pelimuodolla on omat tilastonsa, jotta lyhyet pelit eivät vääristä 501-lukuja. */
-export const ModeFilter: React.FC<ModeFilterProps> = ({ mode, onChange, language = 'fi' }) => (
-  <div
-    className="inline-flex rounded-lg bg-raised p-1"
-    role="group"
-    aria-label={language === 'fi' ? 'Pelimuoto' : 'Game mode'}
-  >
-    {MODES.map((m) => (
-      <button
-        key={m}
-        type="button"
-        onClick={() => onChange(m)}
-        aria-pressed={mode === m}
-        className={`px-4 py-2 rounded-md text-xs font-semibold transition-all min-h-[40px] ${
-          mode === m ? 'bg-chalk text-ink' : 'text-stone-300 hover:text-chalk'
-        }`}
-      >
-        {m}
-      </button>
-    ))}
-  </div>
-);
+export function ModeFilter<T extends string | number = GameMode>({
+  mode,
+  onChange,
+  options,
+  language = 'fi'
+}: ModeFilterProps<T>) {
+  const items = (options ?? (DEFAULT_OPTIONS as unknown as ModeOption<T>[]));
+  return (
+    <div
+      className="inline-flex rounded-lg bg-raised p-1"
+      role="group"
+      aria-label={language === 'fi' ? 'Pelimuoto' : 'Game mode'}
+    >
+      {items.map((o) => (
+        <button
+          key={String(o.value)}
+          type="button"
+          onClick={() => onChange(o.value)}
+          aria-pressed={mode === o.value}
+          className={`px-4 py-2 rounded-md text-xs font-semibold transition-all min-h-[40px] ${
+            mode === o.value ? 'bg-chalk text-ink' : 'text-stone-300 hover:text-chalk'
+          }`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}

@@ -2,7 +2,14 @@
 
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Flag, Play, RotateCcw, Trophy, X, Zap } from 'lucide-react';
-import { Bobs27State, TrainingSession } from '../../types/darts';
+import { Bobs27State, Checkout121State, TrainingSession } from '../../types/darts';
+import { CHECKOUT121_MAX_ATTEMPTS, CHECKOUT121_START, checkout121Undo, createCheckout121 } from '../../engine/checkout121';
+import {
+  Checkout121Game,
+  Checkout121HistoryList,
+  Checkout121Result,
+  bestCheckout121
+} from './Checkout121Views';
 import {
   BOBS27_DARTS_PER_ROUND,
   bobs27CurrentTarget,
@@ -30,6 +37,8 @@ interface TrainingViewProps {
   onReopen: (finished: TrainingSession, reopened: TrainingSession) => void;
   // Modaali tai valikko on auki: näppäinoikotiet eivät saa kirjata tikkoja taustalla olevaan peliin.
   inputBlocked?: boolean;
+  // Käynnistää 101-harjoitusottelun (tulokset eivät mene tilastoihin).
+  onStartPractice101?: () => void;
 }
 
 /** Harjoituspelien näkymä. Uudet harjoituspelit lisätään valintalistaan ja omaksi pelikomponentikseen. */
@@ -42,14 +51,33 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   onUpdateActive,
   onFinish,
   onReopen,
-  inputBlocked = false
+  inputBlocked = false,
+  onStartPractice101
 }) => {
   const isFi = language === 'fi';
   const [includeBull, setIncludeBull] = useState(false);
   // Juuri päättynyt peli näytetään tulosnäkymässä, kunnes käyttäjä palaa valintaan.
   const [finished, setFinished] = useState<Bobs27State | null>(null);
+  const [finished121, setFinished121] = useState<Checkout121State | null>(null);
 
-  const ownHistory = history.filter((s) => s.game === 'bobs27' && s.playerId === playerId);
+  const ownHistory = history.filter((s): s is Bobs27State => s.game === 'bobs27' && s.playerId === playerId);
+  const ownHistory121 = history.filter(
+    (s): s is Checkout121State => s.game === 'checkout121' && s.playerId === playerId
+  );
+
+  const handleStart121 = () => {
+    setFinished121(null);
+    onUpdateActive(createCheckout121(playerId, playerName));
+  };
+
+  const handleUpdate121 = (next: Checkout121State) => {
+    if (next.isFinished) {
+      onFinish(next);
+      setFinished121(next);
+    } else {
+      onUpdateActive(next);
+    }
+  };
 
   const handleStart = () => {
     setFinished(null);
@@ -65,7 +93,40 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
     }
   };
 
-  if (activeSession && !activeSession.isFinished) {
+  if (activeSession && !activeSession.isFinished && activeSession.game === 'checkout121') {
+    return (
+      <Checkout121Game
+        key={activeSession.id}
+        state={activeSession}
+        isFi={isFi}
+        inputBlocked={inputBlocked}
+        onUpdate={handleUpdate121}
+        onAbandon={() => onUpdateActive(null)}
+      />
+    );
+  }
+
+  if (finished121) {
+    return (
+      <Checkout121Result
+        state={finished121}
+        history={ownHistory121}
+        isFi={isFi}
+        onPlayAgain={() => {
+          setFinished121(null);
+          onUpdateActive(createCheckout121(playerId, playerName));
+        }}
+        onUndo={() => {
+          const reopened = checkout121Undo(finished121);
+          setFinished121(null);
+          onReopen(finished121, reopened);
+        }}
+        onClose={() => setFinished121(null)}
+      />
+    );
+  }
+
+  if (activeSession && !activeSession.isFinished && activeSession.game === 'bobs27') {
     return (
       <Bobs27Game
         key={activeSession.id}
@@ -161,6 +222,61 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       </div>
 
       {ownHistory.length > 0 && <Bobs27HistoryList history={ownHistory} isFi={isFi} />}
+
+      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-chalk">121</h2>
+          <p className="text-sm text-stone-400 mt-1">
+            {isFi
+              ? `Lopetusharjoitus. Yrität katkaista luvun kolmella tikalla. Onnistuessa seuraava luku on yhtä isompi, epäonnistuessa yrität samaa lukua uudelleen. Aloitus ${CHECKOUT121_START}, ${CHECKOUT121_MAX_ATTEMPTS} yritystä.`
+              : `Checkout practice. Try to check out the number in three darts. If you succeed the next number is one higher, otherwise you try the same number again. Start at ${CHECKOUT121_START}, ${CHECKOUT121_MAX_ATTEMPTS} attempts.`}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-4 text-xs text-stone-400">
+            <span>
+              {isFi ? 'Paras' : 'Best'}:{' '}
+              <strong className="text-chalk font-mono">{bestCheckout121(ownHistory121) ?? '–'}</strong>
+            </span>
+            <span>
+              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistory121.length}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={handleStart121}
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+          >
+            <Play className="w-4 h-4 fill-ink" />
+            {isFi ? 'Aloita 121' : 'Start 121'}
+          </button>
+        </div>
+      </div>
+
+      {ownHistory121.length > 0 && <Checkout121HistoryList history={ownHistory121} isFi={isFi} />}
+
+      {onStartPractice101 && (
+        <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
+          <div>
+            <h2 className="text-lg font-semibold text-chalk">101</h2>
+            <p className="text-sm text-stone-400 mt-1">
+              {isFi
+                ? 'Lyhyt harjoitusottelu 101 pisteestä. Pelataan kuten tavallinen ottelu, mutta tulokset eivät näy tilastoissa.'
+                : 'A short practice match from 101. Played like a normal match, but results are not included in statistics.'}
+            </p>
+          </div>
+          <div className="flex justify-end">
+            <button
+              type="button"
+              onClick={onStartPractice101}
+              className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+            >
+              <Play className="w-4 h-4 fill-ink" />
+              {isFi ? 'Aloita 101' : 'Start 101'}
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

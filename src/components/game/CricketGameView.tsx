@@ -1,0 +1,294 @@
+/** @file Cricket-pelinäkymä: pistetaulu, tikkojen syöttö ja voittonäkymä. */
+
+import React, { useState } from 'react';
+import { Flag, Play, RotateCcw, SkipForward, Trophy, X } from 'lucide-react';
+import { CricketDart, CricketState } from '../../types/darts';
+import {
+  CRICKET_DARTS_PER_TURN,
+  CRICKET_MARKS_TO_CLOSE,
+  CRICKET_NUMBERS,
+  cricketDartsThrown,
+  cricketEndTurn,
+  cricketNumberLabel,
+  cricketRoundsPlayed,
+  cricketThrow,
+  cricketUndo
+} from '../../engine/cricket';
+
+interface CricketGameViewProps {
+  state: CricketState;
+  language?: 'fi' | 'en';
+  onUpdate: (next: CricketState) => void;
+  // Päättynyt peli tallennetaan historiaan (tilastot) ja keskeneräinen peli tyhjennetään.
+  onFinish: (finished: CricketState) => void;
+  // Tallentaa päättyneen pelin ja aloittaa uuden samoilla pelaajilla.
+  onRematch: (finished: CricketState) => void;
+  // Hylkää keskeneräisen pelin tallentamatta.
+  onAbandon: () => void;
+}
+
+/** Merkintöjen symboli: / = 1, X = 2, suljettu = ympyröity X. */
+const MarkSymbol: React.FC<{ marks: number }> = ({ marks }) => {
+  if (marks <= 0) return <span className="text-stone-700">·</span>;
+  if (marks === 1) return <span className="text-stone-200 font-bold">/</span>;
+  if (marks === 2) return <span className="text-stone-200 font-bold">✕</span>;
+  return (
+    <span className="inline-flex w-6 h-6 items-center justify-center rounded-full border-2 border-accent text-accent text-xs font-bold">
+      ✕
+    </span>
+  );
+};
+
+/** Cricket-pelinäkymä: pistetaulu, tikkojen syöttö ja voittonäkymä. */
+export const CricketGameView: React.FC<CricketGameViewProps> = ({
+  state,
+  language = 'fi',
+  onUpdate,
+  onFinish,
+  onRematch,
+  onAbandon
+}) => {
+  const isFi = language === 'fi';
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
+  const activePlayer = state.players[state.activePlayerIndex];
+  const solo = state.players.length === 1;
+
+  const throwDart = (sector: number, multiplier: 1 | 2 | 3) => {
+    const dart: CricketDart = { sector, multiplier };
+    onUpdate(cricketThrow(state, dart));
+  };
+
+  const winner = state.players.find((p) => p.id === state.winnerPlayerId);
+
+  return (
+    <div className="w-full max-w-3xl mx-auto space-y-3">
+      {confirmAbandon && (
+        <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true">
+          <div className="bg-panel border border-line rounded-xl max-w-sm w-full p-5 space-y-4">
+            <h2 className="text-lg font-semibold text-chalk">{isFi ? 'Lopetetaanko peli?' : 'End this game?'}</h2>
+            <p className="text-sm text-stone-400">
+              {isFi ? 'Keskeneräistä peliä ei tallenneta tilastoihin.' : 'The unfinished game will not be saved to statistics.'}
+            </p>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmAbandon(false)}
+                className="px-4 py-2.5 rounded-lg text-sm font-medium bg-raised text-stone-300 hover:text-chalk min-h-[44px]"
+              >
+                {isFi ? 'Jatka peliä' : 'Keep playing'}
+              </button>
+              <button
+                type="button"
+                onClick={onAbandon}
+                className="px-4 py-2.5 rounded-lg text-sm font-semibold bg-red-950/60 text-red-200 border border-red-500/40 hover:bg-red-900/60 min-h-[44px]"
+              >
+                {isFi ? 'Lopeta' : 'End'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-3 py-1">
+        <div className="flex items-center gap-2">
+          <span className="font-semibold text-chalk">Cricket</span>
+          <span className="text-xs text-stone-400">
+            {isFi ? 'Kierros' : 'Round'} {Math.floor(state.turns.length / state.players.length) + 1}
+          </span>
+        </div>
+        {!state.isFinished && (
+          <button
+            type="button"
+            onClick={() => setConfirmAbandon(true)}
+            className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
+          >
+            <Flag className="w-4 h-4" />
+            {isFi ? 'Lopeta' : 'End'}
+          </button>
+        )}
+      </div>
+
+      {/* Pistetaulu */}
+      <div className="bg-panel border border-line rounded-xl overflow-hidden">
+        <table className="w-full text-center">
+          <thead>
+            <tr className="border-b border-line">
+              <th className="py-2 px-2 w-16" />
+              {state.players.map((p, i) => {
+                const isActive = !state.isFinished && i === state.activePlayerIndex;
+                return (
+                  <th
+                    key={p.id}
+                    className={`py-2 px-2 align-bottom ${isActive ? 'bg-accent/10' : ''}`}
+                    aria-current={isActive ? 'true' : undefined}
+                  >
+                    <div className="flex items-center justify-center gap-1.5">
+                      <span className="w-2.5 h-2.5 rounded-full" style={{ backgroundColor: p.avatarColor }} />
+                      <span className={`text-xs font-semibold truncate max-w-[6rem] ${isActive ? 'text-accent' : 'text-stone-300'}`}>
+                        {p.name}
+                      </span>
+                    </div>
+                    <div className="text-2xl font-mono font-semibold text-chalk" data-testid={`cricket-points-${i}`}>
+                      {state.points[p.id] ?? 0}
+                    </div>
+                  </th>
+                );
+              })}
+            </tr>
+          </thead>
+          <tbody>
+            {CRICKET_NUMBERS.map((n) => (
+              <tr key={n} className="border-t border-line">
+                <td className="py-2 px-2 font-mono font-semibold text-stone-200">{cricketNumberLabel(n)}</td>
+                {state.players.map((p, i) => (
+                  <td
+                    key={p.id}
+                    className={`py-2 px-2 ${!state.isFinished && i === state.activePlayerIndex ? 'bg-accent/10' : ''}`}
+                  >
+                    <MarkSymbol marks={state.marks[p.id]?.[n] ?? 0} />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {state.isFinished ? (
+        <div className="bg-panel border border-line rounded-2xl p-6 text-center space-y-3">
+          <Trophy className="w-8 h-8 text-amber-400 mx-auto" />
+          <h2 className="text-2xl font-semibold text-chalk" data-testid="cricket-winner">
+            {winner ? `${winner.name} ${isFi ? 'voitti!' : 'wins!'}` : ''}
+          </h2>
+          <div className="grid gap-2 text-sm" style={{ gridTemplateColumns: `repeat(${Math.min(state.players.length, 3)}, minmax(0, 1fr))` }}>
+            {state.players.map((p) => {
+              const rounds = cricketRoundsPlayed(state, p.id);
+              const marks = state.turns.filter((t) => t.playerId === p.id).reduce((sum, t) => sum + t.marks, 0);
+              return (
+                <div key={p.id} className="bg-raised rounded-lg p-2">
+                  <div className="text-xs text-stone-400 truncate">{p.name}</div>
+                  <div className="font-mono text-chalk">
+                    MPR {rounds > 0 ? (marks / rounds).toFixed(2) : '0.00'}
+                  </div>
+                  <div className="text-[11px] text-stone-500">
+                    {cricketDartsThrown(state, p.id)} {isFi ? 'tikkaa' : 'darts'}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          <div className="flex flex-wrap justify-center gap-2 pt-2">
+            <button
+              type="button"
+              onClick={() => onUpdate(cricketUndo(state))}
+              className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px] flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-4 h-4" />
+              {isFi ? 'Kumoa viimeinen tikka' : 'Undo last dart'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onFinish(state)}
+              className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px]"
+            >
+              {isFi ? 'Tallenna ja sulje' : 'Save and close'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onRematch(state)}
+              className="px-5 py-2.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink min-h-[44px] flex items-center gap-1.5"
+            >
+              <Play className="w-4 h-4 fill-ink" />
+              {isFi ? 'Uusi peli samoilla' : 'Rematch'}
+            </button>
+          </div>
+        </div>
+      ) : (
+        <>
+          {/* Vuorossa */}
+          <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-4 py-2">
+            <div>
+              <div className="eyebrow">{isFi ? 'Vuorossa' : 'Throwing'}</div>
+              <div className="font-semibold text-chalk">{activePlayer?.name}</div>
+            </div>
+            <div className="flex gap-2" aria-label={isFi ? 'Vuoron tikat' : 'Darts this turn'}>
+              {Array.from({ length: CRICKET_DARTS_PER_TURN }, (_, i) => {
+                const d = state.currentTurnDarts[i];
+                return (
+                  <div
+                    key={i}
+                    className={`w-12 h-10 rounded-lg border flex items-center justify-center text-xs font-mono ${
+                      d ? 'border-accent bg-accent/15 text-accent' : 'border-line-strong text-stone-600'
+                    }`}
+                  >
+                    {d ? (d.sector === 0 ? '–' : `${d.multiplier === 3 ? 'T' : d.multiplier === 2 ? 'D' : 'S'}${cricketNumberLabel(d.sector)}`) : i + 1}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Syöttö */}
+          <div className="bg-panel border border-line rounded-xl p-3 space-y-2">
+            {CRICKET_NUMBERS.map((n) => {
+              const allClosed = state.players.every((p) => (state.marks[p.id]?.[n] ?? 0) >= CRICKET_MARKS_TO_CLOSE);
+              return (
+                <div key={n} className={`grid grid-cols-[3.5rem_1fr_1fr_1fr] gap-2 items-center ${allClosed ? 'opacity-50' : ''}`}>
+                  <span className="font-mono font-semibold text-chalk text-sm">{cricketNumberLabel(n)}</span>
+                  {([1, 2, 3] as const).map((m) =>
+                    n === 25 && m === 3 ? (
+                      <span key={m} />
+                    ) : (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => throwDart(n, m)}
+                        className="py-2.5 rounded-lg bg-raised border border-line-strong text-stone-200 text-sm font-semibold hover:bg-raised-2 active:scale-95 transition min-h-[44px]"
+                        aria-label={`${m === 1 ? (isFi ? 'Yksi' : 'Single') : m === 2 ? (isFi ? 'Tupla' : 'Double') : (isFi ? 'Kolmoinen' : 'Triple')} ${cricketNumberLabel(n)}`}
+                      >
+                        {m === 1 ? 'S' : m === 2 ? 'D' : 'T'}
+                      </button>
+                    )
+                  )}
+                </div>
+              );
+            })}
+            <div className="grid grid-cols-3 gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => throwDart(0, 1)}
+                className="py-2.5 rounded-lg bg-raised border border-line-strong text-stone-300 text-sm font-semibold hover:bg-raised-2 min-h-[44px] flex items-center justify-center gap-1.5"
+              >
+                <X className="w-4 h-4" />
+                {isFi ? 'Huti' : 'Miss'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdate(cricketEndTurn(state))}
+                className="py-2.5 rounded-lg bg-raised border border-line-strong text-stone-300 text-sm font-semibold hover:bg-raised-2 min-h-[44px] flex items-center justify-center gap-1.5"
+              >
+                <SkipForward className="w-4 h-4" />
+                {solo ? (isFi ? 'Uusi kierros' : 'New round') : isFi ? 'Päätä vuoro' : 'End turn'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdate(cricketUndo(state))}
+                disabled={state.events.length === 0}
+                className="py-2.5 rounded-lg bg-raised border border-line text-stone-300 text-sm font-semibold hover:text-chalk disabled:opacity-40 min-h-[44px] flex items-center justify-center gap-1.5"
+              >
+                <RotateCcw className="w-4 h-4" />
+                {isFi ? 'Kumoa' : 'Undo'}
+              </button>
+            </div>
+          </div>
+
+          <p className="text-[11px] text-stone-500">
+            {isFi
+              ? 'S = yksittäinen, D = tupla, T = kolmoinen. Kolme merkintää sulkee numeron; ylimääräiset osumat antavat pisteitä, jos vastustaja ei ole sulkenut numeroa. Voittaja sulkee kaikki numerot ja johtaa pisteissä.'
+              : 'S = single, D = double, T = triple. Three marks close a number; extra hits score points while an opponent has not closed it. Close every number while leading on points to win.'}
+          </p>
+        </>
+      )}
+    </div>
+  );
+};

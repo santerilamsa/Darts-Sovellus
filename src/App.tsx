@@ -9,8 +9,11 @@ import {
   Player,
   PlayerStats,
   TrainingSession,
-  GameMode
+  GameMode,
+  CricketState
 } from './types/darts';
+import { createCricket } from './engine/cricket';
+import { CricketGameView } from './components/game/CricketGameView';
 import { StorageService } from './engine/storage';
 import {
   aggregatePlayerStats,
@@ -56,6 +59,9 @@ export default function App() {
   // [AI] Tilastot, lämpökartta ja tulostaulu näytetään pelimuodoittain (oletuksena virallinen 501).
   const [statsMode, setStatsMode] = useState<GameMode>(501);
   const statsMatches = matchHistory.filter((m) => m.mode === statsMode);
+  // [AI] Cricket on oma pelimuotonsa: oma keskeneräinen peli ja historia (erillään x01-otteluista).
+  const [activeCricket, setActiveCricket] = useState<CricketState | null>(StorageService.getActiveCricket());
+  const [cricketHistory, setCricketHistory] = useState<CricketState[]>(StorageService.getCricketHistory());
   // [AI] Harjoituspelit (Bob's 27) erillään otteluista, jotta ottelutilastot eivät sotkeudu.
   const [activeTraining, setActiveTraining] = useState<TrainingSession | null>(StorageService.getActiveTraining());
   const [trainingHistory, setTrainingHistory] = useState<TrainingSession[]>(StorageService.getTrainingHistory());
@@ -315,7 +321,7 @@ export default function App() {
 
   // Compute stats for current profile
   const userStats: PlayerStats = aggregatePlayerStats(
-    matchHistory,
+    matchHistory.filter((m) => m.mode !== 101), // [AI] 101 on harjoittelua eikä kuulu tilastoihin
     profile.id,
     profile.nickname || profile.firstName
   );
@@ -324,8 +330,59 @@ export default function App() {
   const handleStartNewMatch = (newMatch: MatchState) => {
     setActiveMatch(newMatch);
     StorageService.saveActiveMatch(newMatch);
+    // [AI] Uusi ottelu korvaa keskeneräisen Cricket-pelin (yksi peli kerrallaan).
+    setActiveCricket(null);
+    StorageService.saveActiveCricket(null);
     setIsNewGameModalOpen(false);
     setCurrentPage('active_game');
+  };
+
+  // [AI] 101 on harjoittelua: aloitetaan yksin pelattava 101-ottelu Harjoittelu-näkymästä.
+  const handleStartPractice101 = () => {
+    const self: Player = {
+      id: profile.id,
+      name: profile.nickname || profile.firstName,
+      isGuest: !currentUser,
+      avatarColor: profile.avatarColor
+    };
+    handleStartNewMatch(
+      initializeMatch([self], 101, settings.defaultFinishRule, 1, 1, 'solo')
+    );
+  };
+
+  // [AI] Cricket: aloitus, päivitys, tallennus tilastoihin ja hylkäys.
+  const handleStartCricket = (cricketPlayers: Player[]) => {
+    const game = createCricket(cricketPlayers);
+    setActiveCricket(game);
+    StorageService.saveActiveCricket(game);
+    setActiveMatch(null);
+    StorageService.saveActiveMatch(null);
+    setIsNewGameModalOpen(false);
+    setCurrentPage('active_game');
+  };
+
+  const handleUpdateCricket = (updated: CricketState) => {
+    setActiveCricket(updated);
+    StorageService.saveActiveCricket(updated);
+  };
+
+  const handleFinishCricket = (finished: CricketState) => {
+    StorageService.saveCompletedCricket(finished);
+    setCricketHistory(StorageService.getCricketHistory());
+    setActiveCricket(null);
+    setCurrentPage('stats');
+  };
+
+  const handleRematchCricket = (finished: CricketState) => {
+    StorageService.saveCompletedCricket(finished);
+    setCricketHistory(StorageService.getCricketHistory());
+    handleStartCricket(finished.players);
+  };
+
+  const handleAbandonCricket = () => {
+    StorageService.saveActiveCricket(null);
+    setActiveCricket(null);
+    setCurrentPage('dashboard');
   };
 
   /** Updates the active match in state and local storage.  @remarks Code provenance requires author verification. */
@@ -403,6 +460,7 @@ export default function App() {
     StorageService.clearHistory();
     setMatchHistory([]);
     setTrainingHistory([]);
+    setCricketHistory([]);
     // [AI] Keskeneräistä peliä ei poisteta; vain pelattujen otteluiden historia tyhjennetään.
     // [AI] Kirjautuneella käyttäjällä myös pilvikopiot poistetaan, muuten ne palaisivat seuraavassa kirjautumisessa.
     if (currentUser && !StorageService.isGuest()) {
@@ -423,6 +481,7 @@ export default function App() {
     setActiveMatch(null);
     setMatchHistory([]);
     setActiveTraining(null);
+    setActiveCricket(null);
     setCurrentPage('dashboard');
   };
 
@@ -451,7 +510,7 @@ export default function App() {
       setIsNewGameModalOpen(true);
       return;
     }
-    if (page === 'active_game' && !activeMatch) {
+    if (page === 'active_game' && !activeMatch && !activeCricket) {
       setIsNewGameModalOpen(true);
       return;
     }
@@ -464,7 +523,7 @@ export default function App() {
       <Sidebar
         currentPage={currentPage}
         onNavigate={handleNavigate}
-        hasActiveGame={activeMatch !== null && !activeMatch.isFinished}
+        hasActiveGame={(activeMatch !== null && !activeMatch.isFinished) || activeCricket !== null}
         isGuest={!currentUser}
         onLogin={handleLeaveGuest}
         onLogout={handleLogout}
@@ -488,7 +547,19 @@ export default function App() {
           />
         )}
 
-        {currentPage === 'active_game' && activeMatch && (
+        {currentPage === 'active_game' && activeCricket && (
+          <CricketGameView
+            key={activeCricket.id}
+            state={activeCricket}
+            language={settings.language}
+            onUpdate={handleUpdateCricket}
+            onFinish={handleFinishCricket}
+            onRematch={handleRematchCricket}
+            onAbandon={handleAbandonCricket}
+          />
+        )}
+
+        {currentPage === 'active_game' && activeMatch && !activeCricket && (
           <ActiveGameView
             // [AI] Uusi ottelu = uusi komponentti: kumoamishistoria ja muu pelinäkymän tila eivät siirry edellisestä ottelusta.
             key={activeMatch.id}
@@ -525,15 +596,15 @@ export default function App() {
             onUpdateActive={handleUpdateTraining}
             onFinish={handleFinishTraining}
             onReopen={handleReopenTraining}
+            onStartPractice101={handleStartPractice101}
             inputBlocked={isNewGameModalOpen || isMobileMenuOpen}
           />
         )}
 
         {currentPage === 'stats' && (
           <StatisticsView
-            matches={statsMatches}
-            mode={statsMode}
-            onModeChange={setStatsMode}
+            matches={matchHistory}
+            cricketGames={cricketHistory}
             players={players}
             language={settings.language}
             chartLengths={settings.chartLengths} // [A]
@@ -598,6 +669,7 @@ export default function App() {
       {isNewGameModalOpen && (
         <NewGameModal
           onStartMatch={handleStartNewMatch}
+          onStartCricket={handleStartCricket}
           onClose={() => setIsNewGameModalOpen(false)}
           defaultPlayers={players}
           language={settings.language}

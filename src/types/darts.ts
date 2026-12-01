@@ -172,7 +172,7 @@ export interface ChartLengths {
 
 // [AI] Harjoituspelit tallennetaan erillään otteluhistoriasta, jotta ottelutilastot eivät sotkeudu.
 // Uusi harjoituspeli lisätään tähän unioniin omalla game-tunnisteellaan.
-export type TrainingGameId = 'bobs27';
+export type TrainingGameId = 'bobs27' | 'checkout121';
 
 /** Yksi Bob's 27 -kierros (kolme tikkaa yhteen tuplaan). */
 export interface Bobs27Round {
@@ -200,8 +200,64 @@ export interface Bobs27State {
   finishedAt?: number;
 }
 
+/** Yksi 121-harjoituksen yritys: kohdeluku ja onnistuiko lopetus kolmella tikalla. */
+export interface Checkout121Attempt {
+  target: number;
+  success: boolean;
+  darts: number; // käytetyt tikat (1-3); epäonnistuneessa yrityksessä 3
+}
+
+/** 121-lopetusharjoituksen tila; päättynyt peli tallennetaan sellaisenaan harjoitushistoriaan. */
+export interface Checkout121State {
+  id: string;
+  game: 'checkout121';
+  playerId: string;
+  playerName: string;
+  target: number; // nykyinen kohdeluku (121 + onnistuneet yritykset)
+  attempts: Checkout121Attempt[];
+  isFinished: boolean;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+}
+
 /** Kaikkien harjoituspelien tila (laajenee uusilla peleillä). */
-export type TrainingSession = Bobs27State;
+export type TrainingSession = Bobs27State | Checkout121State;
+
+// [AI] Cricket on oma ottelumuotonsa: pelilogiikka ja historia ovat erillään x01-otteluista (MatchState).
+/** Yksi tikka Cricket-pelissä. sector 0 = huti, 25 = Bull. */
+export interface CricketDart {
+  sector: number;
+  multiplier: 1 | 2 | 3;
+}
+
+/** Cricket-tapahtuma: tikka tai vuoron päättäminen (peli toistetaan tapahtumista kumoamista varten). */
+export type CricketEvent = { type: 'dart'; dart: CricketDart } | { type: 'end_turn' };
+
+/** Yksi päättynyt Cricket-vuoro tilastoja varten. */
+export interface CricketTurnRecord {
+  playerId: string;
+  darts: CricketDart[];
+  marks: number; // numeroihin 15-20/Bull kirjatut merkinnät (myös ylimääräiset)
+  points: number; // vuorolla tehdyt pisteet
+}
+
+export interface CricketState {
+  id: string;
+  game: 'cricket';
+  players: Player[];
+  activePlayerIndex: number;
+  marks: Record<string, Record<number, number>>; // pelaaja -> numero -> merkinnät (0-3)
+  points: Record<string, number>;
+  currentTurnDarts: CricketDart[];
+  turns: CricketTurnRecord[];
+  events: CricketEvent[];
+  isFinished: boolean;
+  winnerPlayerId?: string;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+}
 
 export interface UserProfile {
   id: string;
