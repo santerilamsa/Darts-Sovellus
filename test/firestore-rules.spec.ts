@@ -13,6 +13,9 @@ import { initializeTestEnvironment, assertFails, assertSucceeds, RulesTestEnviro
 import { initializeMatch, processThrow, createDartThrow } from '../src/engine/scoring';
 import { createCricket, cricketThrow, cricketEndTurn } from '../src/engine/cricket';
 import { createDuelState, duelThrowAtc, duelThrowHalveIt } from '../src/engine/practiceDuel';
+import firebase from 'firebase/compat/app';
+import 'firebase/compat/firestore';
+const firestoreDeleteField = () => firebase.firestore.FieldValue.delete();
 import type { AtcState, CricketDart, CricketState, HalveItState, MatchState, Multiplier, Player } from '../src/types/darts';
 const must = (ok: boolean, message: string) => {
   if (!ok) throw new Error(message);
@@ -744,10 +747,14 @@ export async function runEmulatorRulesTests() {
       })
     ); // puolitus jätetty tekemättä
     await assertSucceeds(prPut(aliceDb, 'PHALVE', 'alice', halved));
-    // Loput kierrokset rehellisesti (kierrokset 3-9, kussakin yksi 20 ja kaksi huti-tikkaa).
+    // Kohteeseen sopimattomat tikat hylätään (kierros 3 = kohde 17).
+    await assertFails(prPut(aliceDb, 'PHALVE', 'alice', { ...halved, currentDarts: [60] })); // 60 ei ole 17:n monikerta
+    await assertFails(prPut(aliceDb, 'PHALVE', 'alice', { ...halved, currentDarts: [20] })); // 20 ei kuulu kohteeseen 17
+    // Loput kierrokset rehellisesti (kierrokset 3-9: 17, 18, 19, 20, tupla, tripla, Bull).
     let walk = halved;
+    const walkDart = [17, 18, 19, 20, 40, 60, 50];
     for (let i = 0; i < 7; i++) {
-      for (const p of [20, 0, 0]) {
+      for (const p of [walkDart[i], 0, 0]) {
         walk = duelThrowHalveIt(walk, p, 1100 + i);
         await assertSucceeds(prPut(aliceDb, 'PHALVE', 'alice', walk));
       }
@@ -757,6 +764,25 @@ export async function runEmulatorRulesTests() {
     // Ennen valmistumista isFinished-lippua ei voi väärentää.
     await assertFails(prPut(bobDb, 'PHALVE', 'bob', { ...strip(createDuelState('halveit', 'bob', 'bob', 1000)), isFinished: true, completed: true, score: 999 }));
     console.log('PASS 37: Halve-It darts: one dart per update, own state only, round arithmetic and finishing verified.');
+
+    // 37b: tikan arvon sopivuus kohteeseen (tupla-, tripla- ja Bull-kierrokset) omassa huoneessa
+    await assertSucceeds(prDoc(aliceDb, 'PTARGET').set(prRoom('halveit', 'PTARGET')));
+    await assertSucceeds(prJoin(bobDb, 'PTARGET', 'bob', 'halveit'));
+    await assertSucceeds(prStart(aliceDb, 'PTARGET'));
+    // Viedään bob nopeasti kierrokselle 7 (tupla) asettamalla tila suoraan hallinnan ohi.
+    const bobD = {
+      ...createDuelState('halveit', 'bob', 'bob', 1000),
+      score: 0,
+      rounds: ['15', '16', '17', '18', '19', '20'].map((t) => ({ target: t, darts: [0, 0, 0], gained: 0, halved: true, scoreAfter: 0 }))
+    } as HalveItState;
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      await ctx.firestore().collection('onlinePracticeRooms').doc('PTARGET').update({ 'states.bob': strip(bobD) });
+    });
+    await assertFails(prPut(bobDb, 'PTARGET', 'bob', { ...bobD, currentDarts: [3] })); // pariton ei ole tupla
+    await assertFails(prPut(bobDb, 'PTARGET', 'bob', { ...bobD, currentDarts: [42] })); // yli D20
+    await assertSucceeds(prPut(bobDb, 'PTARGET', 'bob', { ...bobD, currentDarts: [40] })); // D20
+    await assertSucceeds(prPut(bobDb, 'PTARGET', 'bob', { ...bobD, currentDarts: [40, 50] })); // Bull (50) on tupla
+    console.log('PASS 37b: Halve-It dart values must fit the round target.');
 
     // 38: Around the Clock
     await assertSucceeds(prDoc(aliceDb, 'PATC').set(prRoom('atc', 'PATC')));
@@ -783,6 +809,48 @@ export async function runEmulatorRulesTests() {
     await assertSucceeds(prDoc(aliceDb, 'PATC').delete());
     await assertSucceeds(prDoc(aliceDb, 'PHALVE').delete());
     console.log('PASS 38: Around the Clock: hit counter and finish verified; only the host can delete; non-signed-in blocked.');
+
+    // 39: poistuminen huoneesta
+    const carolPlayers = (ids: string[]) => ids.map((id, i) => ({ userId: id, name: id, avatarColor: '#fff', isHost: i === 0 }));
+    await assertSucceeds(prDoc(aliceDb, 'PLEAVE').set(prRoom('atc', 'PLEAVE')));
+    await assertSucceeds(prJoin(bobDb, 'PLEAVE', 'bob', 'atc'));
+    await assertSucceeds(
+      prDoc(carolDb, 'PLEAVE').update({
+        connectedPlayers: carolPlayers(['alice', 'bob', 'carol']),
+        'states.carol': strip(createDuelState('atc', 'carol', 'carol', 1000)),
+        version: 3,
+        updatedAt: Date.now()
+      })
+    );
+    // Carol yrittää poistaa bobin pelaajalistalta (omalla tilallaan): hylätään.
+    await assertFails(
+      prDoc(carolDb, 'PLEAVE').update({ connectedPlayers: carolPlayers(['alice', 'carol']), 'states.carol': firestoreDeleteField(), version: 4, updatedAt: Date.now() })
+    );
+    // Isäntä ei voi poistua odotustilassa tällä tavalla (hän poistaa huoneen).
+    await assertFails(
+      prDoc(aliceDb, 'PLEAVE').update({ connectedPlayers: carolPlayers(['bob', 'carol']).map((p) => ({ ...p, isHost: false })), 'states.alice': firestoreDeleteField(), version: 4, updatedAt: Date.now() })
+    );
+    // Bob poistuu: oma rivi ja oma tila pois, muut ennallaan.
+    await assertSucceeds(
+      prDoc(bobDb, 'PLEAVE').update({ connectedPlayers: carolPlayers(['alice', 'carol']).map((p, i) => ({ ...p, isHost: i === 0 })), 'states.bob': firestoreDeleteField(), version: 4, updatedAt: Date.now() })
+    );
+    // Ulkopuinen ei voi poistaa itseään eikä muita.
+    await assertFails(
+      prDoc(carolDb, 'PLEAVE').update({ connectedPlayers: carolPlayers(['alice']), 'states.carol': firestoreDeleteField(), 'states.alice': firestoreDeleteField(), version: 5, updatedAt: Date.now() })
+    );
+    // Pelin aikana kuka tahansa voi luovuttaa, myös isäntä.
+    await assertSucceeds(prStart(aliceDb, 'PLEAVE'));
+    await assertSucceeds(
+      prDoc(carolDb, 'PLEAVE').update({ connectedPlayers: carolPlayers(['alice']), 'states.carol': firestoreDeleteField(), version: 5, updatedAt: Date.now() })
+    );
+    // Viimeinen jäljellä oleva pelaaja saa poistaa huoneen; ulkopuolinen ei.
+    await assertFails(prDoc(bobDb, 'PLEAVE').delete());
+    await assertSucceeds(prDoc(aliceDb, 'PLEAVE').delete());
+    // Muu kuin isäntä voi poistaa huoneen vain jos hän on yksin.
+    await assertSucceeds(prDoc(aliceDb, 'PSOLO').set(prRoom('atc', 'PSOLO')));
+    await assertFails(prDoc(bobDb, 'PSOLO').delete());
+    await assertSucceeds(prDoc(aliceDb, 'PSOLO').delete());
+    console.log('PASS 39: Practice rooms: players can leave (own row and state only), last player can delete the room.');
 
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {

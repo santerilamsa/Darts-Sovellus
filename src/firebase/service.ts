@@ -11,6 +11,7 @@ import {
   onSnapshot,
   updateDoc,
   deleteDoc,
+  deleteField,
   runTransaction
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
@@ -744,6 +745,35 @@ export class FirestoreService {
         [`states.${userId}`]: JSON.parse(JSON.stringify(state)),
         version: darts + 3,
         updatedAt: Date.now()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /**
+   * Pelaaja poistuu harjoitushuoneesta: hänet poistetaan pelaajalistasta ja hänen tilansa poistetaan.
+   * Jos hän on viimeinen pelaaja, huone poistetaan kokonaan. Odotustilassa isäntä ei poistu tällä tavalla vaan poistaa huoneen.
+   */
+  static async leavePracticeRoom(roomCode: string, userId: string): Promise<void> {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlinePracticeRooms', roomCode);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) return;
+        const data = snap.data() as OnlinePracticeRoom;
+        if (!data.connectedPlayers.some((p) => p.userId === userId)) return;
+        if (data.connectedPlayers.length <= 1) {
+          transaction.delete(roomRef);
+          return;
+        }
+        transaction.update(roomRef, {
+          connectedPlayers: data.connectedPlayers.filter((p) => p.userId !== userId),
+          [`states.${userId}`]: deleteField(),
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);

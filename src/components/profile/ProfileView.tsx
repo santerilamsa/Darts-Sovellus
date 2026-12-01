@@ -261,6 +261,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
                   type="text"
                   value={nickname}
                   onChange={(e) => setNickname(e.target.value)}
+                  maxLength={40}
                   required
                   className="w-full bg-raised border border-line-strong rounded-lg px-3.5 py-2.5 text-sm text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
                 />

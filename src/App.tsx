@@ -17,6 +17,7 @@ import { CricketGameView } from './components/game/CricketGameView';
 import { StorageService } from './engine/storage';
 import {
   aggregatePlayerStats,
+  countsTowardStats,
   initializeMatch
 } from './engine/scoring';
 import { auth, logoutUser } from './firebase/config';
@@ -59,7 +60,7 @@ export default function App() {
   const [matchHistory, setMatchHistory] = useState<MatchState[]>(StorageService.getMatchHistory());
   // [AI] Tilastot, lämpökartta ja tulostaulu näytetään pelimuodoittain (oletuksena virallinen 501).
   const [statsMode, setStatsMode] = useState<GameMode>(501);
-  const statsMatches = matchHistory.filter((m) => m.mode === statsMode);
+  const statsMatches = matchHistory.filter((m) => countsTowardStats(m) && m.mode === statsMode);
   // [AI] Cricket on oma pelimuotonsa: oma keskeneräinen peli ja historia (erillään x01-otteluista).
   const [activeCricket, setActiveCricket] = useState<CricketState | null>(StorageService.getActiveCricket());
   const [cricketHistory, setCricketHistory] = useState<CricketState[]>(StorageService.getCricketHistory());
@@ -272,7 +273,7 @@ export default function App() {
           setMatchHistory(merged);
           StorageService.saveMatchHistory(merged);
         }
-        adoptedMatches.filter((m) => [101, 301, 501].includes(m.mode)).forEach((m) => {
+        adoptedMatches.filter((m) => !m.practice && [101, 301, 501].includes(m.mode)).forEach((m) => {
           FirestoreService.saveMatch(m, user.uid).catch((err) =>
             console.warn('Guest match cloud save warning:', err)
           );
@@ -360,7 +361,7 @@ export default function App() {
 
   // Compute stats for current profile
   const userStats: PlayerStats = aggregatePlayerStats(
-    matchHistory.filter((m) => m.mode === 301 || m.mode === 501), // [AI] Harjoitusottelut (101, vapaa pistemäärä) eivät kuulu tilastoihin
+    matchHistory.filter(countsTowardStats), // [AI] Harjoitusottelut (101, vapaa pistemäärä) eivät kuulu tilastoihin
     profile.id,
     profile.nickname || profile.firstName
   );
@@ -384,9 +385,11 @@ export default function App() {
       isGuest: !currentUser,
       avatarColor: profile.avatarColor
     };
-    handleStartNewMatch(
-      initializeMatch([self], startScore, settings.defaultFinishRule, 1, 1, 'solo')
-    );
+    // practice: true pitää ottelun poissa tilastoista, tulostaulusta ja pilvestä myös silloin, kun pistemäärä on 301 tai 501.
+    handleStartNewMatch({
+      ...initializeMatch([self], startScore, settings.defaultFinishRule, 1, 1, 'solo'),
+      practice: true
+    });
   };
 
   // [AI] Cricket: aloitus, päivitys, tallennus tilastoihin ja hylkäys.
@@ -447,7 +450,7 @@ export default function App() {
 
     // Save to Firestore if authenticated
     // [AI] Pilveen vain pelimuodot, jotka Firestore-säännöt sallivat; vapaan pistemäärän harjoitusottelut jäävät paikallisiksi.
-    if (currentUser && [101, 301, 501].includes(completedMatch.mode)) {
+    if (currentUser && !completedMatch.practice && [101, 301, 501].includes(completedMatch.mode)) {
       try {
         await FirestoreService.saveMatch(completedMatch, currentUser.uid);
       } catch (err) {
@@ -520,6 +523,8 @@ export default function App() {
   const handleLogout = async () => {
     await logoutUser();
     setIsAdmin(false); // [A]
+    setLeaderboardEntries([]); // [AI] Julkiset tulostaulutiedot eivät saa jäädä näkyviin uloskirjautumisen jälkeen (vieras ei saa nähdä niitä)
+    lastLeaderboardUpload.current = '';
     // Tyhjennetään kirjautuneen käyttäjän tiedot muistista, jotta seuraava kirjautuja ei näe niitä.
     StorageService.clearUserData();
     setProfile(null);
@@ -682,7 +687,7 @@ export default function App() {
             onModeChange={setStatsMode}
             players={players}
             language={settings.language}
-            remoteEntries={leaderboardEntries}
+            remoteEntries={currentUser ? leaderboardEntries : []}
             selfId={currentUser?.uid ?? null}
             leaderboardSize={settings.leaderboardSize} // [A]
           />

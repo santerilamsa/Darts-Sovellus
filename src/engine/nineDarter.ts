@@ -5,7 +5,7 @@ import { splitTurnsByLeg } from './legTrends';
 /** [A] Counts only the winning player's darts in this leg, including misses and busts. */
 export function isNineDarter(match: MatchState, legIndex: number): boolean {
   const leg = match.completedLegs[legIndex];
-  if (match.mode !== 501 || match.finishRule !== 'double_out' || !leg?.winnerPlayerId) return false;
+  if (match.practice || match.mode !== 501 || match.finishRule !== 'double_out' || !leg?.winnerPlayerId) return false;
   const turns = (splitTurnsByLeg(match)[legIndex] ?? []).filter(turn => turn.playerId === leg.winnerPlayerId);
   const darts = turns.flatMap(turn => turn.darts);
   const lastTurn = turns.at(-1);

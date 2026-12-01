@@ -5,7 +5,7 @@ import { CricketState, MatchState, Player, PlayerStats } from '../../types/darts
 import { ModeFilter } from './ModeFilter';
 import { CricketStatsPanel } from './CricketStatsPanel';
 import { computeCricketStats } from '../../engine/cricketStats';
-import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
+import { aggregatePlayerStats, countsTowardStats, getSkillLevel } from '../../engine/scoring';
 import { ChartLengths } from '../../types/darts'; // [A]
 import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [A]
 import { LegTrendCharts } from './LegTrendCharts'; // [A]
@@ -51,7 +51,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   const since = periodDays === null ? 0 : Date.now() - periodDays * 24 * 60 * 60 * 1000;
   // 101 on harjoittelua: sitä ei lasketa tilastoihin. Cricketillä ei ole x01-otteluita.
   const matches = allMatches
-    .filter((m) => m.mode === 301 || m.mode === 501)
+    .filter(countsTowardStats)
     .filter((m) => (view === 'all01' ? true : view === 'cricket' ? false : m.mode === view))
     .filter((m) => m.createdAt >= since);
   const cricketInPeriod = cricketGames.filter((g) => (g.finishedAt ?? g.createdAt) >= since);

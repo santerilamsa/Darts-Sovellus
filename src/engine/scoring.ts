@@ -150,6 +150,11 @@ export function evaluateThrow(
   }
 }
 
+/** [AI] Kuuluuko ottelu tilastoihin ja tulostauluun: vain viralliset 301/501-ottelut, ei harjoitusotteluita (myös 301/501-pisteillä pelatut). */
+export function countsTowardStats(match: Pick<MatchState, 'mode' | 'practice'>): boolean {
+  return !match.practice && (match.mode === 301 || match.mode === 501);
+}
+
 /**
  * Initializes a new match
   @remarks Code provenance requires author verification. */

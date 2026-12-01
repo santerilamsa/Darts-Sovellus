@@ -74,6 +74,8 @@ export interface MatchState {
   type: GameType;
   // [AI] Viralliset 301/501; harjoitusotteluissa mikä tahansa aloituspistemäärä (esim. 101, 170).
   mode: number;
+  // [AI] Harjoitusottelu (Harjoittelu-sivun X01-harjoitus): ei kuulu tilastoihin, tulostauluun eikä pilveen, vaikka pistemäärä olisi 301 tai 501.
+  practice?: boolean;
   finishRule: FinishRule;
   setsToWin: number;
   legsToWin: number;

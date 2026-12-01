@@ -1,7 +1,10 @@
 /** @file Julkisen tulostaulun yhteenvedot: pelaajan tilastot pelimuodoittain, jotka voi jakaa muille kirjautuneille. */
 
 import { MatchState, PlayerStats } from '../types/darts';
-import { aggregatePlayerStats } from './scoring';
+import { aggregatePlayerStats, countsTowardStats } from './scoring';
+
+/** Tulostaulun nimimerkin enimmäispituus (sama raja on Firestore-säännöissä). */
+export const LEADERBOARD_NAME_MAX = 40;
 
 /** Pelimuodot, joille tulostaulu lasketaan. */
 export const LEADERBOARD_MODES = [501, 301] as const;
@@ -49,10 +52,12 @@ export function buildLeaderboardEntry(
   avatarColor: string,
   now: number = Date.now()
 ): LeaderboardEntry | null {
+  // Firestore-säännöt sallivat nimimerkin pituudeksi 1–40 merkkiä; liian pitkä tai tyhjä nimi estäisi koko tallennuksen.
+  const safeName = nickname.trim().slice(0, LEADERBOARD_NAME_MAX) || 'Pelaaja';
   const modes: LeaderboardEntry['modes'] = {};
   for (const mode of LEADERBOARD_MODES) {
     const stats = aggregatePlayerStats(
-      matches.filter((m) => m.isFinished && m.mode === mode),
+      matches.filter((m) => m.isFinished && countsTowardStats(m) && m.mode === mode),
       userId,
       nickname
     );
@@ -68,7 +73,7 @@ export function buildLeaderboardEntry(
     };
   }
   if (Object.keys(modes).length === 0) return null;
-  return { id: userId, nickname, avatarColor, updatedAt: now, modes };
+  return { id: userId, nickname: safeName, avatarColor, updatedAt: now, modes };
 }
 
 /** Muuntaa dokumentin tulostaulun riviksi valitulle pelimuodolle, tai null jos pelaajalla ei ole sitä. */

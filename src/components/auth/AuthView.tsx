@@ -278,7 +278,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
                     {isFi ? 'Lempinimi (näkyy pelissä)' : 'Nickname (shown in game)'}
                   </label>
                   <input id="nickname" className={inputClass} value={nickname}
-                    onChange={(e) => setNickname(e.target.value)} autoComplete="nickname" />
+                    onChange={(e) => setNickname(e.target.value)} maxLength={40} autoComplete="nickname" />
                 </div>
               </>
             )}

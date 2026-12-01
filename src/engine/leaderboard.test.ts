@@ -1,6 +1,6 @@
 // [AI] Yksikkötestit julkisen tulostaulun yhteenvedoille (ajetaan npm test -komennolla).
 
-import { initializeMatch, createDartThrow, processThrow } from './scoring';
+import { initializeMatch, createDartThrow, processThrow, countsTowardStats } from './scoring';
 import { LeaderboardEntry, buildLeaderboardEntry, entryToRow, mergeLeaderboardRows } from './leaderboard';
 import { MatchState, Multiplier, Player } from '../types/darts';
 
@@ -45,6 +45,17 @@ export function runLeaderboardTests(): { allPassed: boolean; results: Leaderboar
 
   const harjoitus = { ...m501, mode: 101 };
   check('Harjoitusottelut eivät kuulu yhteenvetoon', buildLeaderboardEntry([harjoitus], 'alice', 'Alice', '#fff', 1) === null);
+
+  // Harjoitusottelu 501-pisteillä ei kuulu tilastoihin eikä tulostauluun.
+  const practice501 = { ...m501, practice: true };
+  check('Harjoitus 501-pisteillä ei kuulu tilastoihin', !countsTowardStats(practice501) && countsTowardStats(m501));
+  check('Harjoitus 501-pisteillä ei tule tulostauluun', buildLeaderboardEntry([practice501], 'alice', 'Alice', '#fff', 1) === null);
+  check('301 ja 501 ilman harjoitusmerkintää kuuluvat tilastoihin, muut pistemäärät eivät', countsTowardStats({ mode: 301 }) && countsTowardStats({ mode: 501 }) && !countsTowardStats({ mode: 170 }) && !countsTowardStats({ mode: 101 }));
+
+  // Nimimerkki katkaistaan 40 merkkiin ja tyhjä nimi korvataan oletuksella (Firestore-sääntö sallii 1-40 merkkiä).
+  const longName = buildLeaderboardEntry([m501], 'alice', 'x'.repeat(64), '#fff', 1);
+  check('Pitkä nimimerkki katkaistaan 40 merkkiin', longName?.nickname.length === 40);
+  check('Tyhjä nimimerkki korvataan oletuksella', buildLeaderboardEntry([m501], 'alice', '   ', '#fff', 1)?.nickname === 'Pelaaja');
 
   const entry = buildLeaderboardEntry([m501], 'alice', 'Alice', '#fff', 1234);
   check('Yhteenveto sisältää 501-muodon', entry !== null && entry.modes['501']?.matchesPlayed === 1 && entry.modes['301'] === undefined);

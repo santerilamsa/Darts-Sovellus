@@ -611,8 +611,10 @@ service cloud.firestore {
       allow get: if isSignedIn();
       allow list: if isAdmin();
       allow create: if isSignedIn() && isValidId(roomCode) && prIsValidNewRoom();
-      allow update: if isSignedIn() && (isAdmin() || prIsJoining() || prIsHostStarting() || prIsPlaying());
-      allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin());
+      allow update: if isSignedIn() && (isAdmin() || prIsJoining() || prIsHostStarting() || prIsPlaying() || prIsLeaving());
+      // Huoneen poistaa isäntä, ylläpitäjä tai huoneeseen viimeisenä jäänyt pelaaja (jottei huone jää tietokantaan).
+      allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin() ||
+        (existing().connectedPlayers.size() == 1 && existing().connectedPlayers[0].userId == request.auth.uid));
 
       // Pelaajan alkutila: ei heittoja eikä kierroksia.
       function prCleanState(s, uid, game) {
@@ -673,8 +675,41 @@ service cloud.firestore {
             : prAtcOk(existing().states[uid], incoming().states[uid], uid));
       }
 
+      // Toimenpide D: pelaaja poistuu huoneesta. Odotustilassa vain muut kuin isäntä (isäntä poistaa huoneen),
+      // pelin aikana kuka tahansa; luovuttanut pelaaja poistuu sekä pelaajalistasta että tuloksista.
+      function prIsLeaving() {
+        let uid = request.auth.uid;
+        return incoming().diff(existing()).affectedKeys().hasOnly(['connectedPlayers', 'states', 'version', 'updatedAt']) &&
+          existing().states.keys().hasAny([uid]) &&
+          (existing().status == 'playing' || existing().hostUserId != uid) &&
+          incoming().connectedPlayers.size() == existing().connectedPlayers.size() - 1 &&
+          incoming().connectedPlayers.size() >= 1 &&
+          !incoming().states.keys().hasAny([uid]) &&
+          incoming().states.diff(existing().states).affectedKeys().hasOnly([uid]) &&
+          (prLeaveAt(0) || prLeaveAt(1) || prLeaveAt(2) || prLeaveAt(3) || prLeaveAt(4) || prLeaveAt(5));
+      }
+
+      // Poistuvan pelaajan rivi (kohta k) on poistettu pelaajalistasta ja muut rivit ovat ennallaan.
+      function prLeaveAt(k) {
+        return existing().connectedPlayers.size() > k &&
+          existing().connectedPlayers[k].userId == request.auth.uid &&
+          (existing().connectedPlayers.size() == k + 1
+            ? incoming().connectedPlayers == existing().connectedPlayers[0:k]
+            : incoming().connectedPlayers == existing().connectedPlayers[0:k].concat(existing().connectedPlayers[k + 1:]));
+      }
+
       function prDartOk(p) {
         return p is int && p >= 0 && p <= 60;
+      }
+
+      // Tikan arvon on sovittava kohteeseen: numerokohteella ohi/single/double/triple, tuplakierroksella mikä tahansa tupla
+      // (2-40 tai Bull 50), triplakierroksella mikä tahansa tripla (3-60) ja Bull-kierroksella 25 tai 50. 0 = ohi.
+      function prDartFor(t, p) {
+        return prDartOk(p) &&
+          (t == 'D' ? (p == 50 || (p % 2 == 0 && p <= 40)) :
+           t == 'T' ? (p % 3 == 0) :
+           t == 'B' ? p in [0, 25, 50] :
+           p in [0, int(t), 2 * int(t), 3 * int(t)]);
       }
 
       function prRoundOk(o, r) {
@@ -682,7 +717,7 @@ service cloud.firestore {
           r.darts.size() == 3 &&
           r.darts[0] == o.currentDarts[0] &&
           r.darts[1] == o.currentDarts[1] &&
-          prDartOk(r.darts[2]) &&
+          prDartFor(r.target, r.darts[2]) &&
           r.gained == r.darts[0] + r.darts[1] + r.darts[2] &&
           r.halved == (r.gained == 0) &&
           r.scoreAfter == (r.halved ? math.floor(o.score / 2) : o.score + r.gained);
@@ -704,7 +739,7 @@ service cloud.firestore {
               n.score == o.score &&
               n.currentDarts.size() == o.currentDarts.size() + 1 &&
               n.currentDarts.hasAll(o.currentDarts) &&
-              prDartOk(n.currentDarts[o.currentDarts.size()])
+              prDartFor(['15', '16', '17', '18', '19', '20', 'D', 'T', 'B'][o.rounds.size()], n.currentDarts[o.currentDarts.size()])
             ) ||
             (
               o.currentDarts.size() == 2 &&
