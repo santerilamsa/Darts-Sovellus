@@ -78,6 +78,8 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const [finishedAtc, setFinishedAtc] = useState<AtcState | null>(null);
   const [finishedCatch40, setFinishedCatch40] = useState<Catch40State | null>(null);
   const [finishedHalveIt, setFinishedHalveIt] = useState<HalveItState | null>(null);
+  // [AI] Viimeisimmät pelit ovat oletuksena piilossa, jotta valikko pysyy tiiviinä.
+  const [showHistory, setShowHistory] = useState(false);
   // [AI] X01-harjoituksen vapaa aloituspistemäärä; null = syöte ei kelpaa.
   const [practiceScoreText, setPracticeScoreText] = useState('101');
   const practiceScoreNum = Number(practiceScoreText);
@@ -383,8 +385,6 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
         </div>
       </div>
 
-      {ownHistory.length > 0 && <Bobs27HistoryList history={ownHistory} isFi={isFi} />}
-
       <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-chalk">121</h2>
@@ -414,8 +414,6 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           </button>
         </div>
       </div>
-
-      {ownHistory121.length > 0 && <Checkout121HistoryList history={ownHistory121} isFi={isFi} />}
 
       <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
         <div>
@@ -452,8 +450,6 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           </button>
         </div>
       </div>
-
-      {ownHistoryCatch40.length > 0 && <Catch40HistoryList history={ownHistoryCatch40} isFi={isFi} />}
 
       <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
         <div>
@@ -501,8 +497,6 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
         </div>
       </div>
 
-      {ownHistoryAtc.length > 0 && <AtcHistoryList history={ownHistoryAtc} isFi={isFi} />}
-
       <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
         <div>
           <h2 className="text-lg font-semibold text-chalk">Halve-It</h2>
@@ -538,8 +532,6 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           </button>
         </div>
       </div>
-
-      {ownHistoryHalveIt.length > 0 && <HalveItHistoryList history={ownHistoryHalveIt} isFi={isFi} />}
 
       {onStartPractice101 && (
         <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
@@ -581,6 +573,35 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
                 ? `Anna pistemäärä väliltä ${PRACTICE_MIN}–${PRACTICE_MAX}.`
                 : `Enter a score between ${PRACTICE_MIN} and ${PRACTICE_MAX}.`}
             </p>
+          )}
+        </div>
+      )}
+
+      {/* [AI] Viimeisimmät pelit piilossa oletuksena, jotta valikko ei veny */}
+      {ownHistory.length + ownHistory121.length + ownHistoryCatch40.length + ownHistoryAtc.length + ownHistoryHalveIt.length > 0 && (
+        <div className="space-y-5">
+          <button
+            type="button"
+            onClick={() => setShowHistory((v) => !v)}
+            aria-expanded={showHistory}
+            className="w-full py-3 rounded-lg bg-raised border border-line text-sm font-medium text-stone-300 hover:text-chalk min-h-[44px]"
+          >
+            {showHistory
+              ? isFi
+                ? 'Piilota viimeisimmät pelit'
+                : 'Hide recent games'
+              : isFi
+                ? 'Näytä viimeisimmät pelit'
+                : 'Show recent games'}
+          </button>
+          {showHistory && (
+            <>
+              {ownHistory.length > 0 && <Bobs27HistoryList history={ownHistory} isFi={isFi} />}
+              {ownHistory121.length > 0 && <Checkout121HistoryList history={ownHistory121} isFi={isFi} />}
+              {ownHistoryCatch40.length > 0 && <Catch40HistoryList history={ownHistoryCatch40} isFi={isFi} />}
+              {ownHistoryAtc.length > 0 && <AtcHistoryList history={ownHistoryAtc} isFi={isFi} />}
+              {ownHistoryHalveIt.length > 0 && <HalveItHistoryList history={ownHistoryHalveIt} isFi={isFi} />}
+            </>
           )}
         </div>
       )}
