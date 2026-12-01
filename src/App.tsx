@@ -8,7 +8,8 @@ import {
   AppSettings,
   Player,
   PlayerStats,
-  TrainingSession
+  TrainingSession,
+  GameMode
 } from './types/darts';
 import { StorageService } from './engine/storage';
 import {
@@ -52,6 +53,9 @@ export default function App() {
   const [players, setPlayers] = useState<Player[]>(StorageService.getSavedPlayers());
   const [activeMatch, setActiveMatch] = useState<MatchState | null>(StorageService.getActiveMatch());
   const [matchHistory, setMatchHistory] = useState<MatchState[]>(StorageService.getMatchHistory());
+  // [AI] Tilastot, lämpökartta ja tulostaulu näytetään pelimuodoittain (oletuksena virallinen 501).
+  const [statsMode, setStatsMode] = useState<GameMode>(501);
+  const statsMatches = matchHistory.filter((m) => m.mode === statsMode);
   // [AI] Harjoituspelit (Bob's 27) erillään otteluista, jotta ottelutilastot eivät sotkeudu.
   const [activeTraining, setActiveTraining] = useState<TrainingSession | null>(StorageService.getActiveTraining());
   const [trainingHistory, setTrainingHistory] = useState<TrainingSession[]>(StorageService.getTrainingHistory());
@@ -527,7 +531,9 @@ export default function App() {
 
         {currentPage === 'stats' && (
           <StatisticsView
-            matches={matchHistory}
+            matches={statsMatches}
+            mode={statsMode}
+            onModeChange={setStatsMode}
             players={players}
             language={settings.language}
             chartLengths={settings.chartLengths} // [A]
@@ -536,7 +542,9 @@ export default function App() {
 
         {currentPage === 'heatmap' && (
           <HeatmapView
-            matches={matchHistory}
+            matches={statsMatches}
+            mode={statsMode}
+            onModeChange={setStatsMode}
             players={players}
             language={settings.language}
           />
@@ -544,7 +552,9 @@ export default function App() {
 
         {currentPage === 'leaderboard' && (
           <LeaderboardView
-            matches={matchHistory}
+            matches={statsMatches}
+            mode={statsMode}
+            onModeChange={setStatsMode}
             players={players}
             language={settings.language}
             leaderboardSize={settings.leaderboardSize} // [A]

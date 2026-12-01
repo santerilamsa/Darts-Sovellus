@@ -4,6 +4,8 @@ import React, { useState } from 'react';
 import { MatchState, Player, PlayerStats } from '../../types/darts';
 import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
 import { Trophy } from 'lucide-react';
+import { GameMode } from '../../types/darts';
+import { ModeFilter } from '../stats/ModeFilter';
 
 interface LeaderboardViewProps {
   matches: MatchState[];
@@ -11,6 +13,9 @@ interface LeaderboardViewProps {
   language?: 'fi' | 'en';
   // [A] Käyttäjän asettama tulostaulun koko (montako pelaajaa näytetään).
   leaderboardSize?: number;
+  // [AI] Pelimuoto (501 / 301 / 101); App rajaa ottelut valintaan.
+  mode?: GameMode;
+  onModeChange?: (mode: GameMode) => void;
 }
 
 type TabType = 'average' | 'wins' | 'checkout' | 'max180';
@@ -20,7 +25,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   matches,
   players,
   language = 'fi',
-  leaderboardSize = 10 // [A]
+  leaderboardSize = 10, // [A]
+  mode = 501,
+  onModeChange
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('average');
   const isFi = language === 'fi';
@@ -59,52 +66,55 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
           </p>
         </div>
 
-        {/* Category Tabs */}
-        <div className="flex items-center gap-1.5 bg-raised p-1.5 rounded-lg border border-line-strong flex-wrap">
-          <button
-            type="button"
-            onClick={() => setActiveTab('average')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all min-h-[40px] ${
-              activeTab === 'average'
-                ? 'bg-chalk text-ink shadow-sm'
-                : 'text-stone-400 hover:text-chalk'
-            }`}
-          >
-            {isFi ? 'Keskiarvo' : 'Average'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('wins')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all min-h-[40px] ${
-              activeTab === 'wins'
-                ? 'bg-chalk text-ink shadow-sm'
-                : 'text-stone-400 hover:text-chalk'
-            }`}
-          >
-            {isFi ? 'Voitot' : 'Wins'}
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('checkout')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all min-h-[40px] ${
-              activeTab === 'checkout'
-                ? 'bg-chalk text-ink shadow-sm'
-                : 'text-stone-400 hover:text-chalk'
-            }`}
-          >
-            Checkout %
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('max180')}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all min-h-[40px] ${
-              activeTab === 'max180'
-                ? 'bg-chalk text-ink shadow-sm'
-                : 'text-stone-400 hover:text-chalk'
-            }`}
-          >
-            180s
-          </button>
+        <div className="flex flex-col items-start md:items-end gap-3">
+          {onModeChange && <ModeFilter mode={mode} onChange={onModeChange} language={language} />}
+          {/* Category Tabs */}
+          <div className="flex items-center gap-1.5 bg-raised p-1.5 rounded-lg border border-line-strong flex-wrap">
+            <button
+              type="button"
+              onClick={() => setActiveTab('average')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all min-h-[40px] ${
+                activeTab === 'average'
+                  ? 'bg-chalk text-ink shadow-sm'
+                  : 'text-stone-400 hover:text-chalk'
+              }`}
+            >
+              {isFi ? 'Keskiarvo' : 'Average'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('wins')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all min-h-[40px] ${
+                activeTab === 'wins'
+                  ? 'bg-chalk text-ink shadow-sm'
+                  : 'text-stone-400 hover:text-chalk'
+              }`}
+            >
+              {isFi ? 'Voitot' : 'Wins'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('checkout')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all min-h-[40px] ${
+                activeTab === 'checkout'
+                  ? 'bg-chalk text-ink shadow-sm'
+                  : 'text-stone-400 hover:text-chalk'
+              }`}
+            >
+              Checkout %
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('max180')}
+              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-all min-h-[40px] ${
+                activeTab === 'max180'
+                  ? 'bg-chalk text-ink shadow-sm'
+                  : 'text-stone-400 hover:text-chalk'
+              }`}
+            >
+              180s
+            </button>
+          </div>
         </div>
       </div>
 

@@ -1,7 +1,8 @@
 /** @file Aggregates player throws and displays their distribution on the board. Code provenance requires author verification. */
 
 import React, { useState, useMemo } from 'react';
-import { MatchState, Player } from '../../types/darts';
+import { MatchState, Player, GameMode } from '../../types/darts';
+import { ModeFilter } from '../stats/ModeFilter';
 import { formatDartThrow } from '../../engine/scoring';
 import { DartboardSVG } from '../dartboard/DartboardSVG';
 import { getHeatmapColor, getMaxSectorHits, HEATMAP_COLORS } from '../dartboard/heatmapColors';
@@ -11,13 +12,18 @@ interface HeatmapViewProps {
   matches: MatchState[];
   players: Player[];
   language?: 'fi' | 'en';
+  // [AI] Pelimuoto (501 / 301 / 101); App rajaa ottelut valintaan.
+  mode?: GameMode;
+  onModeChange?: (mode: GameMode) => void;
 }
 
 /** Aggregates player throws and displays their distribution on the board.  @remarks Code provenance requires author verification. */
 export const HeatmapView: React.FC<HeatmapViewProps> = ({
   matches,
   players,
-  language = 'fi'
+  language = 'fi',
+  mode = 501,
+  onModeChange
 }) => {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(
     players[0]?.id || 'user_testaaja'
@@ -79,6 +85,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
 
         {/* Player and Time Filters */}
         <div className="flex flex-wrap items-center gap-2">
+          {onModeChange && <ModeFilter mode={mode} onChange={onModeChange} language={language} />}
           {/* Pelaajavalinta näkyy vain, kun pelaajia on useampi kuin yksi */}
           {players.length > 1 && (
             <>
