@@ -18,6 +18,7 @@ import { db, handleFirestoreError, OperationType } from './config';
 import { MatchState, UserProfile, DartThrow, CricketState } from '../types/darts';
 import { processThrow } from '../engine/scoring';
 import type { LeaderboardEntry } from '../engine/leaderboard';
+import { createDuelState, DuelGame, DuelPlayerState } from '../engine/practiceDuel';
 
 export interface OnlineRoomData {
   roomCode: string;
@@ -50,6 +51,25 @@ export interface OnlineCricketRoom {
     avatarColor: string;
     isHost: boolean;
   }[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** [AI] Verkkoharjoitushuone (Halve-It tai Around the Clock): jokainen pelaa omaa peliään, tilat ovat states-kentässä. */
+export interface OnlinePracticeRoom {
+  roomCode: string;
+  hostUserId: string;
+  hostName: string;
+  game: DuelGame;
+  status: 'waiting' | 'playing';
+  version?: number;
+  connectedPlayers: {
+    userId: string;
+    name: string;
+    avatarColor: string;
+    isHost: boolean;
+  }[];
+  states: Record<string, DuelPlayerState>;
   createdAt: number;
   updatedAt: number;
 }
@@ -287,7 +307,9 @@ export class FirestoreService {
       if (snap.exists()) return false;
       // [AI] Koodi ei saa olla käytössä myöskään Cricket-huoneena, jotta liittyminen koodilla on yksiselitteinen.
       const cricketSnap = await getDoc(doc(db, 'onlineCricketRooms', roomCode));
-      return !cricketSnap.exists();
+      if (cricketSnap.exists()) return false;
+      const practiceSnap = await getDoc(doc(db, 'onlinePracticeRooms', roomCode));
+      return !practiceSnap.exists();
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, roomPath);
     }
@@ -604,6 +626,135 @@ export class FirestoreService {
     const roomPath = `onlineCricketRooms/${roomCode}`;
     try {
       await deleteDoc(doc(db, 'onlineCricketRooms', roomCode));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, roomPath);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // [AI] Verkkoharjoitus (Halve-It, Around the Clock): oma kokoelma onlinePracticeRooms.
+  // Kaikki pelaajat heittävät samaa peliä omassa tahdissaan; jokainen kirjoittaa vain oman tilansa.
+  // ---------------------------------------------------------------------------
+
+  /** Luo harjoitushuoneen isännälle. */
+  static async createPracticeRoom(roomCode: string, hostUser: UserProfile, game: DuelGame): Promise<OnlinePracticeRoom> {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    try {
+      const name = hostUser.nickname || hostUser.firstName;
+      const room: OnlinePracticeRoom = {
+        roomCode,
+        hostUserId: hostUser.id,
+        hostName: name,
+        game,
+        status: 'waiting',
+        version: 1,
+        connectedPlayers: [{ userId: hostUser.id, name, avatarColor: hostUser.avatarColor || '#00C896', isHost: true }],
+        states: { [hostUser.id]: createDuelState(game, hostUser.id, name) },
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      await setDoc(doc(db, 'onlinePracticeRooms', roomCode), JSON.parse(JSON.stringify(room)));
+      return room;
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, roomPath);
+    }
+  }
+
+  /** Liittyy harjoitushuoneeseen. Palauttaa null, jos huonetta ei ole. */
+  static async joinPracticeRoom(roomCode: string, user: UserProfile): Promise<OnlinePracticeRoom | null> {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlinePracticeRooms', roomCode);
+      return await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) return null;
+        const data = snap.data() as OnlinePracticeRoom;
+        if (data.connectedPlayers.some((p) => p.userId === user.id)) return data;
+        if (data.status !== 'waiting') {
+          throw new Error('Peli on jo alkanut, huoneeseen ei voi enää liittyä. / The game has already started.');
+        }
+        if (data.connectedPlayers.length >= 6) {
+          throw new Error('Room is full (maximum 6 players).');
+        }
+        const name = user.nickname || user.firstName;
+        const avatarColor = user.avatarColor || '#00C896';
+        const connectedPlayers = [...data.connectedPlayers, { userId: user.id, name, avatarColor, isHost: false }];
+        const states = { ...data.states, [user.id]: createDuelState(data.game, user.id, name) };
+        transaction.update(roomRef, {
+          connectedPlayers,
+          states: JSON.parse(JSON.stringify(states)),
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+        return { ...data, connectedPlayers, states };
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /** Kuuntelee harjoitushuonetta reaaliajassa. */
+  static subscribeToPracticeRoom(
+    roomCode: string,
+    onUpdate: (room: OnlinePracticeRoom) => void,
+    onDeleted?: () => void
+  ): () => void {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    return onSnapshot(
+      doc(db, 'onlinePracticeRooms', roomCode),
+      (docSnap) => {
+        if (docSnap.exists()) {
+          onUpdate(docSnap.data() as OnlinePracticeRoom);
+        } else {
+          onDeleted?.();
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, roomPath);
+      }
+    );
+  }
+
+  /** Isäntä käynnistää pelin (vähintään kaksi pelaajaa). */
+  static async startPracticeRoom(roomCode: string): Promise<void> {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    try {
+      await runTransaction(db, async (transaction) => {
+        const ref = doc(db, 'onlinePracticeRooms', roomCode);
+        const snap = await transaction.get(ref);
+        if (!snap.exists()) throw new Error('Huonetta ei löytynyt');
+        const data = snap.data() as OnlinePracticeRoom;
+        transaction.update(ref, {
+          status: 'playing',
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /** Lähettää pelaajan oman uuden tilan (yksi tikka kerrallaan). Muiden pelaajien tilat eivät muutu. */
+  static async submitPracticeState(roomCode: string, userId: string, state: DuelPlayerState): Promise<void> {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    try {
+      const darts = state.game === 'halveit' ? state.rounds.length * 3 + state.currentDarts.length : state.darts.length;
+      await updateDoc(doc(db, 'onlinePracticeRooms', roomCode), {
+        [`states.${userId}`]: JSON.parse(JSON.stringify(state)),
+        version: darts + 3,
+        updatedAt: Date.now()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /** Poistaa harjoitushuoneen (isäntä tai ylläpitäjä). */
+  static async deletePracticeRoom(roomCode: string): Promise<void> {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    try {
+      await deleteDoc(doc(db, 'onlinePracticeRooms', roomCode));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, roomPath);
     }

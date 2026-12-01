@@ -230,6 +230,7 @@ export interface AtcState {
   playerName: string;
   includeBull: boolean; // Bull lopuksi 20:n jälkeen
   darts: boolean[]; // kaikki heitetyt tikat järjestyksessä (true = osuma nykyiseen kohteeseen)
+  hits?: number; // vain verkkopelissä: osumien määrä (Firestore-säännöt tarkistavat sen jokaisen tikan yhteydessä)
   isFinished: boolean;
   completed?: boolean; // true = kaikki kohteet osuttu, false = peli lopetettu kesken
   createdAt: number;

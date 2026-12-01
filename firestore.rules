@@ -600,5 +600,135 @@ service cloud.firestore {
           );
       }
     }
+
+    // -------------------------------------------------------------------------
+    // 7. Verkkoharjoitushuoneet (onlinePracticeRooms/{roomCode}): Halve-It ja Around the Clock
+    // -------------------------------------------------------------------------
+    // [AI] Kaikki pelaajat heittävät samaa peliä omassa tahdissaan; jokainen kirjoittaa vain oman tilansa (states.<uid>).
+    // Jokainen päivitys on täsmälleen yksi tikka. Säännöt tarkistavat tikan arvon, kierroksen laskennan
+    // (Halve-It: summa, puolitus, kohde) ja osumalaskurin (Around the Clock), joten pisteitä ei voi väärentää.
+    match /onlinePracticeRooms/{roomCode} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(roomCode) && prIsValidNewRoom();
+      allow update: if isSignedIn() && (isAdmin() || prIsJoining() || prIsHostStarting() || prIsPlaying());
+      allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin());
+
+      // Pelaajan alkutila: ei heittoja eikä kierroksia.
+      function prCleanState(s, uid, game) {
+        return s.playerId == uid &&
+          s.game == game &&
+          s.isFinished == false &&
+          s.keys().hasOnly(['id', 'game', 'playerId', 'playerName', 'score', 'rounds', 'currentDarts', 'darts',
+            'hits', 'includeBull', 'isFinished', 'completed', 'createdAt', 'updatedAt', 'finishedAt']) &&
+          (game == 'halveit'
+            ? (s.score == 40 && s.rounds.size() == 0 && s.currentDarts.size() == 0)
+            : (s.darts.size() == 0 && s.hits == 0 && s.includeBull == false));
+      }
+
+      function prIsValidNewRoom() {
+        let uid = request.auth.uid;
+        return incoming().hostUserId == uid &&
+          incoming().roomCode == roomCode &&
+          incoming().status == 'waiting' &&
+          incoming().game in ['halveit', 'atc'] &&
+          incoming().connectedPlayers.size() == 1 &&
+          incoming().connectedPlayers[0].userId == uid &&
+          incoming().states.keys().hasOnly([uid]) &&
+          prCleanState(incoming().states[uid], uid, incoming().game);
+      }
+
+      // Toimenpide A: uusi pelaaja liittyy odottavaan huoneeseen ja lisää vain oman alkutilansa.
+      function prIsJoining() {
+        let uid = request.auth.uid;
+        return incoming().diff(existing()).affectedKeys().hasOnly(['connectedPlayers', 'states', 'version', 'updatedAt']) &&
+          existing().status == 'waiting' &&
+          existing().connectedPlayers.size() < 6 &&
+          incoming().connectedPlayers.size() == existing().connectedPlayers.size() + 1 &&
+          incoming().connectedPlayers.hasAll(existing().connectedPlayers) &&
+          incoming().connectedPlayers[existing().connectedPlayers.size()].userId == uid &&
+          !existing().states.keys().hasAny([uid]) &&
+          incoming().states.diff(existing().states).affectedKeys().hasOnly([uid]) &&
+          prCleanState(incoming().states[uid], uid, existing().game);
+      }
+
+      // Toimenpide B: isäntä käynnistää pelin vähintään kahdella pelaajalla.
+      function prIsHostStarting() {
+        return incoming().diff(existing()).affectedKeys().hasOnly(['status', 'version', 'updatedAt']) &&
+          existing().hostUserId == request.auth.uid &&
+          existing().status == 'waiting' &&
+          incoming().status == 'playing' &&
+          existing().connectedPlayers.size() >= 2;
+      }
+
+      // Toimenpide C: pelaaja kirjaa yhden tikan omaan tilaansa.
+      function prIsPlaying() {
+        let uid = request.auth.uid;
+        return incoming().diff(existing()).affectedKeys().hasOnly(['states', 'version', 'updatedAt']) &&
+          existing().status == 'playing' &&
+          existing().states.keys().hasAny([uid]) &&
+          incoming().states.diff(existing().states).affectedKeys().hasOnly([uid]) &&
+          (existing().game == 'halveit'
+            ? prHalveOk(existing().states[uid], incoming().states[uid], uid)
+            : prAtcOk(existing().states[uid], incoming().states[uid], uid));
+      }
+
+      function prDartOk(p) {
+        return p is int && p >= 0 && p <= 60;
+      }
+
+      function prRoundOk(o, r) {
+        return r.target == ['15', '16', '17', '18', '19', '20', 'D', 'T', 'B'][o.rounds.size()] &&
+          r.darts.size() == 3 &&
+          r.darts[0] == o.currentDarts[0] &&
+          r.darts[1] == o.currentDarts[1] &&
+          prDartOk(r.darts[2]) &&
+          r.gained == r.darts[0] + r.darts[1] + r.darts[2] &&
+          r.halved == (r.gained == 0) &&
+          r.scoreAfter == (r.halved ? math.floor(o.score / 2) : o.score + r.gained);
+      }
+
+      // Halve-It: tikka kesken kierroksen tai kierroksen päättävä kolmas tikka laskuineen.
+      function prHalveOk(o, n, uid) {
+        return o.isFinished == false &&
+          n.playerId == uid && n.game == 'halveit' &&
+          n.keys().hasOnly(['id', 'game', 'playerId', 'playerName', 'score', 'rounds', 'currentDarts',
+            'isFinished', 'completed', 'createdAt', 'updatedAt', 'finishedAt']) &&
+          n.isFinished == (n.rounds.size() == 9) &&
+          (n.isFinished == false || n.get('completed', false) == true) &&
+          n.rounds.hasAll(o.rounds) &&
+          (
+            (
+              o.currentDarts.size() < 2 &&
+              n.rounds.size() == o.rounds.size() &&
+              n.score == o.score &&
+              n.currentDarts.size() == o.currentDarts.size() + 1 &&
+              n.currentDarts.hasAll(o.currentDarts) &&
+              prDartOk(n.currentDarts[o.currentDarts.size()])
+            ) ||
+            (
+              o.currentDarts.size() == 2 &&
+              n.rounds.size() == o.rounds.size() + 1 &&
+              n.currentDarts.size() == 0 &&
+              prRoundOk(o, n.rounds[o.rounds.size()]) &&
+              n.score == n.rounds[o.rounds.size()].scoreAfter
+            )
+          );
+      }
+
+      // Around the Clock: tikka kerrallaan, osumalaskuri kasvaa osuman verran ja peli päättyy 20 osumaan.
+      function prAtcOk(o, n, uid) {
+        return o.isFinished == false &&
+          n.playerId == uid && n.game == 'atc' &&
+          n.includeBull == false &&
+          n.keys().hasOnly(['id', 'game', 'playerId', 'playerName', 'includeBull', 'darts', 'hits',
+            'isFinished', 'completed', 'createdAt', 'updatedAt', 'finishedAt']) &&
+          n.darts.size() == o.darts.size() + 1 &&
+          n.darts[o.darts.size()] is bool &&
+          n.hits == o.hits + (n.darts[o.darts.size()] ? 1 : 0) &&
+          n.isFinished == (n.hits == 20) &&
+          (n.isFinished == false || n.get('completed', false) == true);
+      }
+    }
   }
 }

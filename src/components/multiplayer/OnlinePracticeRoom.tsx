@@ -1,0 +1,342 @@
+/** @file Verkkoharjoitushuone (Halve-It, Around the Clock): odotushuone ja kaksintaistelu, jossa kaikki pelaavat samaa peliä omassa tahdissaan. */
+
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Copy, Play, ShieldAlert, Trophy } from 'lucide-react';
+import { AtcState, HalveItState } from '../../types/darts';
+import { FirestoreService, OnlinePracticeRoom as RoomData } from '../../firebase/service';
+import { DuelPlayerState, duelResult, duelStandings } from '../../engine/practiceDuel';
+import { atcProgress } from '../../engine/atc';
+import { HalveItGame } from '../training/HalveItViews';
+import { AtcGame } from '../training/AtcCatch40Views';
+
+interface OnlinePracticeRoomProps {
+  initialRoom: RoomData;
+  userId: string;
+  language?: 'fi' | 'en';
+  // Poistutaan huoneesta takaisin verkkopelin valikkoon (message = ilmoitus, esim. isäntä sulki huoneen).
+  onExit: (message?: string) => void;
+  // Oma päättynyt peli tallennetaan harjoitushistoriaan täsmälleen kerran.
+  onFinished: (state: DuelPlayerState) => void;
+}
+
+const gameName = (game: RoomData['game']) => (game === 'halveit' ? 'Halve-It' : 'Around the Clock');
+
+/** Pelaajien tilanne reaaliajassa: järjestys pelin säännön mukaan, oma rivi korostettuna. */
+const Standings: React.FC<{ room: RoomData; userId: string; isFi: boolean }> = ({ room, userId, isFi }) => {
+  const states = room.connectedPlayers.map((p) => room.states[p.userId]).filter(Boolean);
+  const rows = duelStandings(room.game, states);
+  return (
+    <div className="bg-panel border border-line rounded-xl p-4" data-testid="practice-standings">
+      <h4 className="eyebrow mb-2">{isFi ? 'Tilanne' : 'Standings'}</h4>
+      <ul className="divide-y divide-line">
+        {rows.map((r, i) => (
+          <li
+            key={r.playerId}
+            className={`flex items-center justify-between py-2 text-sm ${r.playerId === userId ? 'text-chalk' : 'text-stone-300'}`}
+          >
+            <span className="flex items-center gap-2">
+              <span className="w-5 text-xs font-mono text-stone-500">#{i + 1}</span>
+              <span className={r.playerId === userId ? 'font-semibold' : ''}>
+                {r.playerName}
+                {r.playerId === userId ? (isFi ? ' (sinä)' : ' (you)') : ''}
+              </span>
+            </span>
+            <span className="flex items-center gap-3 text-xs font-mono">
+              {room.game === 'halveit' ? (
+                <>
+                  <span className="text-stone-400">
+                    {isFi ? 'Kierros' : 'Round'} {Math.min(r.done + (r.finished ? 0 : 1), r.total)}/{r.total}
+                  </span>
+                  <strong className="text-chalk">{r.score} {isFi ? 'p' : 'pts'}</strong>
+                </>
+              ) : (
+                <>
+                  <span className="text-stone-400">
+                    {r.done}/{r.total}
+                  </span>
+                  <strong className="text-chalk">{r.darts} {isFi ? 'tikkaa' : 'darts'}</strong>
+                </>
+              )}
+              {r.finished && <Check className="w-4 h-4 text-accent" aria-label={isFi ? 'Valmis' : 'Done'} />}
+            </span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
+
+/** Verkkoharjoitushuone: odotushuone ja rinnakkainen kaksintaistelu. */
+export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
+  initialRoom,
+  userId,
+  language = 'fi',
+  onExit,
+  onFinished
+}) => {
+  const isFi = language === 'fi';
+  const [room, setRoom] = useState<RoomData>(initialRoom);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Refit pitävät uusimman tilan kuuntelijan käytössä (kuuntelija luodaan kerran per huone).
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  const onFinishedRef = useRef(onFinished);
+  onFinishedRef.current = onFinished;
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
+  const savedRef = useRef<Set<string>>(new Set());
+
+  const isHost = room.hostUserId === userId;
+  const myState = room.states[userId];
+
+  useEffect(() => {
+    const unsubscribe = FirestoreService.subscribeToPracticeRoom(
+      initialRoom.roomCode,
+      (updated) => {
+        setRoom(updated);
+        const mine = updated.states[userId];
+        if (mine?.isFinished && !savedRef.current.has(mine.id)) {
+          savedRef.current.add(mine.id);
+          onFinishedRef.current(mine);
+        }
+      },
+      () => {
+        // Huone poistui: isäntä poistui tai poisti huoneen.
+        const iAmHost = roomRef.current.hostUserId === userId;
+        const states = roomRef.current.connectedPlayers.map((p) => roomRef.current.states[p.userId]).filter(Boolean);
+        const allDone = duelResult(roomRef.current.game, states).done;
+        onExitRef.current(!iAmHost && !allDone ? (isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.') : undefined);
+      }
+    );
+    return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRoom.roomCode, userId]);
+
+  const handleLeave = async () => {
+    const current = roomRef.current;
+    // Isäntä poistaa odottavan tai valmiiksi pelatun huoneen, jottei vanhoja huoneita jää tietokantaan.
+    // Kesken pelin huonetta ei poisteta, jotta muut voivat pelata loppuun.
+    const states = current.connectedPlayers.map((p) => current.states[p.userId]).filter(Boolean);
+    const finished = duelResult(current.game, states).done;
+    if (current.hostUserId === userId && (current.status === 'waiting' || finished)) {
+      try {
+        await FirestoreService.deletePracticeRoom(current.roomCode);
+      } catch (err) {
+        console.warn('Huoneen poisto epäonnistui:', err);
+      }
+    }
+    onExit();
+  };
+
+  const handleStart = async () => {
+    setError(null);
+    try {
+      await FirestoreService.startPracticeRoom(room.roomCode);
+    } catch (err) {
+      console.error(err);
+      setError(isFi ? 'Pelin käynnistys epäonnistui.' : 'Failed to start game.');
+    }
+  };
+
+  const handleUpdate = (next: DuelPlayerState) => {
+    // Näytetään oma heitto heti; palvelin vahvistaa sen kuuntelijan kautta.
+    setRoom((prev) => ({ ...prev, states: { ...prev.states, [userId]: next } }));
+    FirestoreService.submitPracticeState(room.roomCode, userId, next).catch((err) => {
+      console.warn('Practice sync warning:', err);
+      setError(isFi ? 'Heiton synkronointi epäonnistui.' : 'Failed to sync the throw.');
+    });
+  };
+
+  const copyCode = () => {
+    navigator.clipboard.writeText(room.roomCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const errorBox = error && (
+    <div className="max-w-3xl mx-auto bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-lg text-xs font-medium flex items-center gap-2">
+      <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+      <span>{error}</span>
+    </div>
+  );
+
+  if (room.status === 'playing') {
+    const states = room.connectedPlayers.map((p) => room.states[p.userId]).filter(Boolean);
+    const result = duelResult(room.game, states);
+    const standings = <Standings room={room} userId={userId} isFi={isFi} />;
+
+    // Oma peli on valmis: tulokset ja odotus muita.
+    if (!myState || myState.isFinished) {
+      const iWon = result.done && result.winnerIds.includes(userId);
+      const winnerNames = result.winnerIds
+        .map((id) => room.states[id]?.playerName)
+        .filter(Boolean)
+        .join(', ');
+      return (
+        <div className="w-full max-w-3xl mx-auto space-y-3">
+          {errorBox}
+          <div className="bg-panel border border-line rounded-2xl p-6 text-center space-y-3">
+            <div className="eyebrow">
+              {gameName(room.game)} · {isFi ? 'Kaksintaistelu' : 'Duel'}
+            </div>
+            {result.done ? (
+              <>
+                <div className="text-2xl font-display font-bold text-chalk flex items-center justify-center gap-2" data-testid="practice-result">
+                  <Trophy className="w-6 h-6 text-amber-400" />
+                  {result.winnerIds.length > 1
+                    ? isFi
+                      ? `Tasapeli: ${winnerNames}`
+                      : `Tie: ${winnerNames}`
+                    : isFi
+                      ? `${winnerNames} voitti`
+                      : `${winnerNames} wins`}
+                </div>
+                {iWon && <p className="text-sm text-accent">{isFi ? 'Hyvin pelattu!' : 'Well played!'}</p>}
+              </>
+            ) : (
+              <p className="text-sm text-stone-300">
+                {isFi ? 'Sinun pelisi on valmis. Odotetaan muita pelaajia...' : 'Your game is done. Waiting for the other players...'}
+              </p>
+            )}
+          </div>
+          {standings}
+          <div className="flex justify-center">
+            <button
+              type="button"
+              onClick={handleLeave}
+              className="px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink min-h-[48px]"
+            >
+              {isFi ? 'Poistu' : 'Leave'}
+            </button>
+          </div>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-3">
+        {errorBox}
+        {room.game === 'halveit' ? (
+          <HalveItGame
+            key={myState.id}
+            state={myState as HalveItState}
+            isFi={isFi}
+            inputBlocked={false}
+            online
+            extra={standings}
+            onUpdate={handleUpdate}
+            onAbandon={handleLeave}
+          />
+        ) : (
+          <AtcGame
+            key={myState.id}
+            state={myState as AtcState}
+            isFi={isFi}
+            inputBlocked={false}
+            online
+            extra={standings}
+            onUpdate={(next) => handleUpdate({ ...next, hits: atcProgress(next) })}
+            onAbandon={handleLeave}
+          />
+        )}
+        <div className="max-w-3xl mx-auto flex justify-end">
+          <button
+            type="button"
+            onClick={handleLeave}
+            className="px-4 py-2.5 rounded-lg text-xs font-medium bg-raised text-stone-400 hover:text-chalk min-h-[44px]"
+          >
+            {isFi ? 'Poistu huoneesta' : 'Leave room'}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-3xl mx-auto space-y-4">
+      <div className="bg-panel border border-line rounded-xl p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-line">
+          <div>
+            <span className="text-xs font-medium text-stone-400 uppercase tracking-wider block">
+              {gameName(room.game)} · {isFi ? 'Pelihuone' : 'Match Lobby'}
+            </span>
+            <div className="flex items-center gap-3 mt-1">
+              <span className="text-3xl font-display font-bold tracking-wider text-chalk" data-testid="practice-room-code">
+                {room.roomCode}
+              </span>
+              <button
+                type="button"
+                onClick={copyCode}
+                className="p-2.5 rounded-lg bg-raised hover:bg-raised-2 text-stone-300 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                title={isFi ? 'Kopioi koodi' : 'Copy code'}
+              >
+                {copied ? <Check className="w-4 h-4 text-stone-500" /> : <Copy className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleLeave}
+            className="px-4 py-2.5 rounded-lg text-xs font-medium bg-raised text-stone-400 hover:text-chalk min-h-[44px]"
+          >
+            {isFi ? 'Poistu' : 'Exit'}
+          </button>
+        </div>
+
+        {errorBox}
+
+        <p className="text-xs text-stone-400">
+          {isFi
+            ? 'Kaikki pelaavat samaa peliä omassa tahdissaan, ja toistensa tilanne näkyy reaaliajassa. Tulokset eivät näy tilastoissa eivätkä tulostaulussa.'
+            : 'Everyone plays the same game at their own pace and sees each other’s progress live. Results are not included in statistics or the leaderboard.'}
+        </p>
+
+        <div>
+          <h4 className="eyebrow mb-3">
+            {isFi ? 'Liittyneet pelaajat' : 'Connected Players'} ({room.connectedPlayers.length})
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            {room.connectedPlayers.map((p) => (
+              <div key={p.userId} className="bg-sunk border border-line p-3.5 rounded-lg flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-3.5 h-3.5 rounded-full ring-2 ring-white/20" style={{ backgroundColor: p.avatarColor }} />
+                  <span className="text-sm font-medium text-chalk">{p.name}</span>
+                </div>
+                {p.isHost && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-accent/20 text-accent border border-accent/30">
+                    Host
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {isHost ? (
+          <div className="pt-4 border-t border-line flex flex-col items-end gap-2">
+            <button
+              type="button"
+              onClick={handleStart}
+              disabled={room.connectedPlayers.length < 2}
+              className="flex items-center gap-2 px-7 py-3.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi disabled:opacity-40 text-ink transition-all min-h-[48px]"
+            >
+              <Play className="w-4 h-4 fill-ink" />
+              {isFi ? 'Aloita peli' : 'Start Match'}
+            </button>
+            {room.connectedPlayers.length < 2 && (
+              <span className="text-[11px] text-stone-500">
+                {isFi ? 'Tarvitaan vähintään kaksi pelaajaa.' : 'At least two players are needed.'}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="text-center py-4 text-xs font-medium text-stone-400">
+            {isFi ? 'Odotetaan huoneen ylläpitäjän käynnistystä...' : 'Waiting for host to start match...'}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

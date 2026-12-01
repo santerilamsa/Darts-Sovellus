@@ -12,7 +12,11 @@
 import { initializeTestEnvironment, assertFails, assertSucceeds, RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { initializeMatch, processThrow, createDartThrow } from '../src/engine/scoring';
 import { createCricket, cricketThrow, cricketEndTurn } from '../src/engine/cricket';
-import type { CricketDart, CricketState, MatchState, Multiplier, Player } from '../src/types/darts';
+import { createDuelState, duelThrowAtc, duelThrowHalveIt } from '../src/engine/practiceDuel';
+import type { AtcState, CricketDart, CricketState, HalveItState, MatchState, Multiplier, Player } from '../src/types/darts';
+const must = (ok: boolean, message: string) => {
+  if (!ok) throw new Error(message);
+};
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -657,6 +661,128 @@ export async function runEmulatorRulesTests() {
     await assertFails(lbDoc(bobDb, 'alice').delete());
     await assertSucceeds(lbDoc(aliceDb, 'alice').delete());
     console.log('PASS 34: Leaderboard stats are readable by signed-in users, writable only by the owner with validated fields.');
+
+    // -----------------------------------------------------------------------
+    // 36-38: verkkoharjoitushuoneet (onlinePracticeRooms): Halve-It ja Around the Clock
+    // -----------------------------------------------------------------------
+    const prDoc = (db: typeof aliceDb, code: string) => db.collection('onlinePracticeRooms').doc(code);
+    const prPlayers = (ids: string[]) =>
+      ids.map((id, i) => ({ userId: id, name: id, avatarColor: '#fff', isHost: i === 0 }));
+    const prRoom = (game: string, code: string, stateOverride: Record<string, unknown> = {}) => ({
+      roomCode: code,
+      hostUserId: 'alice',
+      hostName: 'alice',
+      game,
+      status: 'waiting',
+      version: 1,
+      connectedPlayers: prPlayers(['alice']),
+      states: { alice: { ...strip(createDuelState(game as 'halveit' | 'atc', 'alice', 'alice', 1000)), ...stateOverride } },
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
+    const prJoin = (db: typeof aliceDb, code: string, uid: string, game: 'halveit' | 'atc', stateOverride: Record<string, unknown> = {}) =>
+      prDoc(db, code).update({
+        connectedPlayers: prPlayers(['alice', uid]),
+        [`states.${uid}`]: { ...strip(createDuelState(game, uid, uid, 1000)), ...stateOverride },
+        version: 2,
+        updatedAt: Date.now()
+      });
+    const prStart = (db: typeof aliceDb, code: string) =>
+      prDoc(db, code).update({ status: 'playing', version: 3, updatedAt: Date.now() });
+    const prPut = (db: typeof aliceDb, code: string, uid: string, state: unknown) =>
+      prDoc(db, code).update({ [`states.${uid}`]: strip(state), version: 4, updatedAt: Date.now() });
+
+    // 36: huoneen luonti, liittyminen ja käynnistys
+    await assertSucceeds(prDoc(aliceDb, 'PHALVE').set(prRoom('halveit', 'PHALVE')));
+    await assertFails(prDoc(aliceDb, 'PBAD1').set(prRoom('halveit', 'PBAD1', { score: 100 }))); // väärennetyt alkupisteet
+    await assertFails(prDoc(aliceDb, 'PBAD2').set(prRoom('xyz', 'PBAD2'))); // tuntematon peli
+    await assertFails(prDoc(bobDb, 'PBAD3').set(prRoom('halveit', 'PBAD3'))); // isäntä ei ole kirjautunut käyttäjä
+    await assertFails(prJoin(bobDb, 'PHALVE', 'bob', 'halveit', { score: 100 })); // väärennetty liittyvän tila
+    await assertFails(prStart(aliceDb, 'PHALVE')); // yksin ei voi aloittaa
+    await assertSucceeds(prJoin(bobDb, 'PHALVE', 'bob', 'halveit'));
+    await assertFails(prStart(bobDb, 'PHALVE')); // vain isäntä käynnistää
+    await assertFails(prDoc(aliceDb, 'PHALVE').update({ states: { alice: strip(createDuelState('halveit', 'alice', 'alice', 1000)) }, version: 9, updatedAt: Date.now() })); // heittäminen ennen alkua / bobin tilan poisto
+    await assertSucceeds(prStart(aliceDb, 'PHALVE'));
+    await assertFails(prJoin(carolDb, 'PHALVE', 'carol', 'halveit')); // peli on jo alkanut
+    console.log('PASS 36: Practice rooms: clean creation, join and host-only start with two players.');
+
+    // 37: Halve-It-heitot
+    let ha = createDuelState('halveit', 'alice', 'alice', 1000) as HalveItState;
+    ha = duelThrowHalveIt(ha, 15, 1001);
+    await assertSucceeds(prPut(aliceDb, 'PHALVE', 'alice', ha));
+    await assertFails(prPut(aliceDb, 'PHALVE', 'bob', createDuelState('halveit', 'bob', 'bob', 1000))); // toisen tilaa ei voi kirjoittaa
+    await assertFails(prPut(carolDb, 'PHALVE', 'carol', createDuelState('halveit', 'carol', 'carol', 1000))); // ei osallistuja
+    await assertFails(prPut(aliceDb, 'PHALVE', 'alice', { ...ha, currentDarts: [15, 61] })); // mahdoton tikka
+    await assertFails(prPut(aliceDb, 'PHALVE', 'alice', { ...ha, currentDarts: [15, 0, 0] })); // kaksi tikkaa kerralla
+    await assertFails(prPut(aliceDb, 'PHALVE', 'alice', { ...ha, score: 500, currentDarts: [15, 0] })); // pisteet muuttuvat kesken kierroksen
+    ha = duelThrowHalveIt(ha, 0, 1002);
+    await assertSucceeds(prPut(aliceDb, 'PHALVE', 'alice', ha));
+    const haRound = duelThrowHalveIt(ha, 30, 1003); // kierros 15: 15 + 0 + 30 = 45 -> 85
+    await assertFails(
+      prPut(aliceDb, 'PHALVE', 'alice', {
+        ...haRound,
+        score: 185,
+        rounds: [{ ...haRound.rounds[0], scoreAfter: 185 }]
+      })
+    ); // väärennetty summa
+    await assertFails(
+      prPut(aliceDb, 'PHALVE', 'alice', {
+        ...haRound,
+        rounds: [{ ...haRound.rounds[0], target: '20' }]
+      })
+    ); // väärä kohde
+    await assertSucceeds(prPut(aliceDb, 'PHALVE', 'alice', haRound));
+    // Kolme huti-tikkaa puolittaa; vääristetty puolitus hylätään.
+    await assertSucceeds(prPut(aliceDb, 'PHALVE', 'alice', duelThrowHalveIt(haRound, 0, 1004)));
+    await assertSucceeds(prPut(aliceDb, 'PHALVE', 'alice', duelThrowHalveIt(duelThrowHalveIt(haRound, 0, 1004), 0, 1005)));
+    const halved = duelThrowHalveIt(duelThrowHalveIt(duelThrowHalveIt(haRound, 0, 1004), 0, 1005), 0, 1006);
+    await assertFails(
+      prPut(aliceDb, 'PHALVE', 'alice', {
+        ...halved,
+        score: 85,
+        rounds: [halved.rounds[0], { ...halved.rounds[1], scoreAfter: 85 }]
+      })
+    ); // puolitus jätetty tekemättä
+    await assertSucceeds(prPut(aliceDb, 'PHALVE', 'alice', halved));
+    // Loput kierrokset rehellisesti (kierrokset 3-9, kussakin yksi 20 ja kaksi huti-tikkaa).
+    let walk = halved;
+    for (let i = 0; i < 7; i++) {
+      for (const p of [20, 0, 0]) {
+        walk = duelThrowHalveIt(walk, p, 1100 + i);
+        await assertSucceeds(prPut(aliceDb, 'PHALVE', 'alice', walk));
+      }
+    }
+    must(walk.isFinished && walk.completed === true && walk.rounds.length === 9, 'practice room walk-through did not finish');
+    await assertFails(prPut(aliceDb, 'PHALVE', 'alice', { ...walk, currentDarts: [5], isFinished: false })); // valmista peliä ei voi jatkaa
+    // Ennen valmistumista isFinished-lippua ei voi väärentää.
+    await assertFails(prPut(bobDb, 'PHALVE', 'bob', { ...strip(createDuelState('halveit', 'bob', 'bob', 1000)), isFinished: true, completed: true, score: 999 }));
+    console.log('PASS 37: Halve-It darts: one dart per update, own state only, round arithmetic and finishing verified.');
+
+    // 38: Around the Clock
+    await assertSucceeds(prDoc(aliceDb, 'PATC').set(prRoom('atc', 'PATC')));
+    await assertFails(prJoin(bobDb, 'PATC', 'bob', 'atc', { hits: 5 })); // väärennetty alkutila
+    await assertSucceeds(prJoin(bobDb, 'PATC', 'bob', 'atc'));
+    await assertSucceeds(prStart(aliceDb, 'PATC'));
+    let at = createDuelState('atc', 'alice', 'alice', 1000) as AtcState;
+    at = duelThrowAtc(at, true, 1);
+    await assertSucceeds(prPut(aliceDb, 'PATC', 'alice', at));
+    await assertFails(prPut(aliceDb, 'PATC', 'alice', { ...at, darts: [...at.darts, true], hits: 3 })); // osumalaskuri hyppää
+    await assertFails(prPut(aliceDb, 'PATC', 'alice', { ...at, darts: [...at.darts, false], hits: 2 })); // huti ei kasvata osumia
+    await assertFails(prPut(aliceDb, 'PATC', 'alice', { ...at, darts: [...at.darts, true, true], hits: 3 })); // kaksi tikkaa kerralla
+    await assertFails(prPut(aliceDb, 'PATC', 'alice', { ...at, darts: [...at.darts, true], hits: 2, isFinished: true, completed: true })); // ennenaikainen valmistuminen
+    for (let i = 0; i < 19; i++) {
+      at = duelThrowAtc(at, true, 10 + i);
+      await assertSucceeds(prPut(aliceDb, 'PATC', 'alice', at));
+    }
+    must(at.isFinished && at.hits === 20 && at.completed === true, 'practice room walk-through did not finish');
+    await assertFails(prPut(aliceDb, 'PATC', 'alice', { ...at, darts: [...at.darts, true], hits: 21 })); // valmista peliä ei voi jatkaa
+    await assertFails(prPut(bobDb, 'PATC', 'alice', { ...at, darts: [...at.darts, false] })); // toisen tilaa ei voi kirjoittaa
+    await assertSucceeds(prDoc(bobDb, 'PATC').get());
+    await assertFails(prDoc(unauthedDb, 'PATC').get());
+    await assertFails(prDoc(bobDb, 'PATC').delete());
+    await assertSucceeds(prDoc(aliceDb, 'PATC').delete());
+    await assertSucceeds(prDoc(aliceDb, 'PHALVE').delete());
+    console.log('PASS 38: Around the Clock: hit counter and finish verified; only the host can delete; non-signed-in blocked.');
 
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {

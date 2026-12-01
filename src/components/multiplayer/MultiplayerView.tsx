@@ -3,9 +3,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User } from 'firebase/auth';
 import { UserProfile, MatchState, GameMode, FinishRule, CricketState } from '../../types/darts';
-import { FirestoreService, OnlineRoomData, OnlineCricketRoom as CricketRoomData } from '../../firebase/service';
+import { DuelGame, DuelPlayerState } from '../../engine/practiceDuel';
+import { FirestoreService, OnlineRoomData, OnlineCricketRoom as CricketRoomData, OnlinePracticeRoom as PracticeRoomData } from '../../firebase/service';
 import { createCricket } from '../../engine/cricket';
 import { OnlineCricketRoom } from './OnlineCricketRoom';
+import { OnlinePracticeRoom } from './OnlinePracticeRoom';
 import { loginWithGoogle } from '../../firebase/config';
 import { initializeMatch } from '../../engine/scoring';
 import { ActiveGameView } from '../game/ActiveGameView';
@@ -30,6 +32,8 @@ interface MultiplayerViewProps {
   preferredDouble?: number;
   // [AI] Päättynyt verkko-Cricket tallennetaan tilastoihin (paikalliseen Cricket-historiaan).
   onFinishCricket?: (game: CricketState) => void;
+  // [AI] Päättynyt verkkoharjoituspeli (Halve-It, Around the Clock) tallennetaan harjoitushistoriaan.
+  onFinishTraining?: (state: DuelPlayerState) => void;
 }
 
 // [AI] Huonekoodi kryptografisesti satunnaisista merkeistä. Sekoittuvat merkit (0/O, 1/I/L) on jätetty pois.
@@ -48,7 +52,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   language = 'fi',
   onLogin,
   preferredDouble,
-  onFinishCricket
+  onFinishCricket,
+  onFinishTraining
 }) => {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [currentRoom, setCurrentRoom] = useState<OnlineRoomData | null>(null);
@@ -62,7 +67,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   // [AI] Cricket-huone ja huonetyypin valinnat: Cricket on oma pelimuotonsa, harjoituspeli valitaan pudotusvalikosta.
   const [currentCricketRoom, setCurrentCricketRoom] = useState<CricketRoomData | null>(null);
   const [isCricketMode, setIsCricketMode] = useState(false);
-  const [practiceGame, setPracticeGame] = useState<'' | '101'>('');
+  const [practiceGame, setPracticeGame] = useState<'' | '101' | DuelGame>('');
+  const [currentPracticeRoom, setCurrentPracticeRoom] = useState<PracticeRoomData | null>(null);
   const [finishRule, setFinishRule] = useState<FinishRule>('double_out');
   const [setsToWin] = useState(1);
   const [legsToWin] = useState(2);
@@ -149,6 +155,11 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         ...profile,
         id: currentUser.uid
       };
+      if (practiceGame === 'halveit' || practiceGame === 'atc') {
+        const room = await FirestoreService.createPracticeRoom(code, hostUser, practiceGame);
+        setCurrentPracticeRoom(room);
+        return;
+      }
       if (isCricketMode && practiceGame === '') {
         const game = createCricket([
           {
@@ -250,7 +261,13 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         if (cricketRoom) {
           setCurrentCricketRoom(cricketRoom);
         } else {
-          setErrorMsg(isFi ? 'Huonetta ei löytynyt.' : 'Room not found.');
+          // [AI] Koodi voi olla harjoitushuoneen (Halve-It, Around the Clock) koodi.
+          const practiceRoom = await FirestoreService.joinPracticeRoom(cleanCode, userToJoin);
+          if (practiceRoom) {
+            setCurrentPracticeRoom(practiceRoom);
+          } else {
+            setErrorMsg(isFi ? 'Huonetta ei löytynyt.' : 'Room not found.');
+          }
         }
       }
     } catch (err: unknown) {
@@ -300,6 +317,23 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
   };
+
+  // [AI] Verkkoharjoitushuone (Halve-It, Around the Clock) korvaa koko näkymän.
+  if (currentUser && currentPracticeRoom) {
+    return (
+      <OnlinePracticeRoom
+        key={currentPracticeRoom.roomCode}
+        initialRoom={currentPracticeRoom}
+        userId={currentUser.uid}
+        language={language}
+        onExit={(message) => {
+          setCurrentPracticeRoom(null);
+          if (message) setErrorMsg(message);
+        }}
+        onFinished={(state) => onFinishTraining?.(state)}
+      />
+    );
+  }
 
   // [AI] Verkko-Cricket-huone (odotushuone ja peli) korvaa koko näkymän.
   if (currentUser && currentCricketRoom) {
@@ -563,11 +597,13 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   id="mp-practice"
                   value={practiceGame}
                   onChange={(e) => {
-                    const value = e.target.value as '' | '101';
+                    const value = e.target.value as '' | '101' | DuelGame;
                     setPracticeGame(value);
                     if (value === '101') {
                       setIsCricketMode(false);
                       setMode(101);
+                    } else if (value === 'halveit' || value === 'atc') {
+                      setIsCricketMode(false);
                     } else if (mode === 101) {
                       setMode(501);
                     }
@@ -576,6 +612,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                 >
                   <option value="">{isFi ? 'Ei harjoittelua (ottelu)' : 'No practice (match)'}</option>
                   <option value="101">{isFi ? '101 harjoitusottelu' : '101 practice match'}</option>
+                  <option value="halveit">Halve-It</option>
+                  <option value="atc">Around the Clock</option>
                 </select>
                 {practiceGame !== '' && (
                   <p className="text-[11px] text-stone-500 mt-1">
@@ -586,7 +624,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                 )}
               </div>
 
-              {!(isCricketMode && practiceGame === '') && (
+              {!(isCricketMode && practiceGame === '') && practiceGame !== 'halveit' && practiceGame !== 'atc' && (
               <div>
                 <label className="text-xs font-medium text-stone-400 block mb-1">
                   {isFi ? 'Lopetussääntö' : 'Finish Rule'}
