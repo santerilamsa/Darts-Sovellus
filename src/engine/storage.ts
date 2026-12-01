@@ -1,6 +1,6 @@
 /** @file Persists settings, profiles and matches with an in-memory fallback. Code provenance requires author verification. */
 
-import { AppSettings, MatchState, Player, TrainingSession, UserProfile } from '../types/darts';
+import { AppSettings, CricketState, MatchState, Player, TrainingSession, UserProfile } from '../types/darts';
 import { DEFAULT_SETTINGS, sanitizeSettings } from './settings'; // [A]
 
 // [A] Oletusasetukset määritellään nyt tiedostossa settings.ts; viedään edelleen täältä vanhoja importteja varten.
@@ -15,6 +15,9 @@ const GUEST_KEY = 'darts_pro_guest_v1';
 // [AI] Harjoituspelit (esim. Bob's 27) omissa avaimissaan, erillään otteluhistoriasta.
 const TRAINING_HISTORY_KEY = 'darts_pro_training_history_v1';
 const ACTIVE_TRAINING_KEY = 'darts_pro_active_training_v1';
+// [AI] Cricket-pelit omissa avaimissaan: eivät sekoitu x01-otteluhistoriaan eikä niitä synkronoida pilveen.
+const CRICKET_HISTORY_KEY = 'darts_pro_cricket_history_v1';
+const ACTIVE_CRICKET_KEY = 'darts_pro_active_cricket_v1';
 
 // In-memory fallback cache when window.localStorage is unavailable (Node.js test runners / restricted storage)
 const memoryStore: Record<string, string> = {};
@@ -192,6 +195,7 @@ export class StorageService {
     // [AI] Keskeneräinen peli ei ole historiaa: se säilyy, kun pelattujen otteluiden historia tyhjennetään.
     safeRemoveItem(MATCH_HISTORY_KEY);
     safeRemoveItem(TRAINING_HISTORY_KEY);
+    safeRemoveItem(CRICKET_HISTORY_KEY);
   }
 
   // [AI] Harjoituspelit: keskeneräinen peli ja päättyneiden pelien historia.
@@ -244,6 +248,51 @@ export class StorageService {
     }
   }
 
+  // [AI] Cricket: keskeneräinen peli ja päättyneiden pelien historia.
+  static getActiveCricket(): CricketState | null {
+    const data = safeGetItem(ACTIVE_CRICKET_KEY);
+    if (data) {
+      try {
+        return JSON.parse(data) as CricketState;
+      } catch {
+        // ignore
+      }
+    }
+    return null;
+  }
+
+  /** Tallentaa tai tyhjentää keskeneräisen Cricket-pelin. */
+  static saveActiveCricket(game: CricketState | null): void {
+    if (game) {
+      safeSetItem(ACTIVE_CRICKET_KEY, JSON.stringify(game));
+    } else {
+      safeRemoveItem(ACTIVE_CRICKET_KEY);
+    }
+  }
+
+  /** Päättyneet Cricket-pelit, uusin ensin. */
+  static getCricketHistory(): CricketState[] {
+    const data = safeGetItem(CRICKET_HISTORY_KEY);
+    if (data) {
+      try {
+        const parsed = JSON.parse(data);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch {
+        // ignore
+      }
+    }
+    return [];
+  }
+
+  /** Lisää päättyneen Cricket-pelin historiaan ja tyhjentää sen keskeneräisistä. */
+  static saveCompletedCricket(game: CricketState): void {
+    const updated = [game, ...this.getCricketHistory().filter((g) => g.id !== game.id)];
+    safeSetItem(CRICKET_HISTORY_KEY, JSON.stringify(updated));
+    if (this.getActiveCricket()?.id === game.id) {
+      this.saveActiveCricket(null);
+    }
+  }
+
   // Poistaa kaiken käyttäjäkohtaisen tiedon selaimen muistista (uloskirjautuessa
   // tai kun kirjautuja vaihtuu). Asetukset (kieli, äänet) säilyvät.
   static clearUserData(): void {
@@ -255,5 +304,6 @@ export class StorageService {
     // [AI] Harjoitushistoriaa ei tyhjennetä: sitä ei vielä synkronoida pilveen, ja näkymä näyttää
     // vain kirjautuneen pelaajan omat tulokset (playerId). Keskeneräinen harjoitus poistetaan.
     safeRemoveItem(ACTIVE_TRAINING_KEY);
+    safeRemoveItem(ACTIVE_CRICKET_KEY);
   }
 }

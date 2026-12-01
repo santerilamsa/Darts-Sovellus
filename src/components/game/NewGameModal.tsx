@@ -14,6 +14,8 @@ import { BoardIcon } from '../navigation/BrandMark';
 
 interface NewGameModalProps {
   onStartMatch: (newMatch: ReturnType<typeof initializeMatch>) => void;
+  // [AI] Cricket on oma ottelumuotonsa: aloitetaan valituilla pelaajilla.
+  onStartCricket?: (players: Player[]) => void;
   onClose: () => void;
   defaultPlayers: Player[];
   language?: 'fi' | 'en';
@@ -25,6 +27,9 @@ interface NewGameModalProps {
   defaultSetsToWin?: number;
   defaultLegsToWin?: number;
 }
+
+/** Uusi ottelu -ikkunan pelimuodot: 501, 301 tai Cricket. */
+type GameKind = 501 | 301 | 'cricket';
 
 const AVATAR_COLORS = [
   '#5DB283', // Emerald
@@ -38,6 +43,7 @@ const AVATAR_COLORS = [
 /** Collects players and rules before creating a match.  @remarks Code provenance requires author verification. */
 export const NewGameModal: React.FC<NewGameModalProps> = ({
   onStartMatch,
+  onStartCricket,
   onClose,
   defaultPlayers,
   language = 'fi',
@@ -47,7 +53,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   defaultSetsToWin = 1,
   defaultLegsToWin = 2
 }) => {
-  const [mode, setMode] = useState<GameMode>(defaultMode);
+  // [AI] 101 on siirretty Harjoitteluun; asetuksissa vanhana oletuksena ollut 101 muutetaan 501:ksi.
+  const [gameKind, setGameKind] = useState<GameKind>(defaultMode === 101 ? 501 : defaultMode);
+  const isCricket = gameKind === 'cricket';
   const [finishRule, setFinishRule] = useState<FinishRule>(defaultFinishRule);
   const [gameType] = useState<GameType>('local');
   const [setsToWin, setSetsToWin] = useState<number>(defaultSetsToWin);
@@ -97,9 +105,13 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   /** Builds a match using the selected players and rules.  @remarks Code provenance requires author verification. */
   const handleStart = () => {
     if (players.length === 0) return;
+    if (gameKind === 'cricket') {
+      onStartCricket?.(players);
+      return;
+    }
     const match = initializeMatch(
       players,
-      mode,
+      gameKind,
       finishRule,
       setsToWin,
       legsToWin,
@@ -136,29 +148,32 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
         </div>
 
         <div className="py-4 space-y-5">
-          {/* Game Mode: 501 / 301 / 101 */}
+          {/* Pelimuoto: 501 / 301 / Cricket (101 on harjoittelussa) */}
           <div>
             <label className="eyebrow block mb-2">
               {isFi ? '1. Pelimuoto' : '1. Game Mode'}
             </label>
             <div className="grid grid-cols-3 gap-2">
-              {([501, 301, 101] as GameMode[]).map((m) => (
+              {([501, 301, 'cricket'] as GameKind[]).map((m) => (
                 <button
                   key={m}
                   type="button"
-                  onClick={() => setMode(m)}
+                  onClick={() => setGameKind(m)}
+                  aria-pressed={gameKind === m}
                   className={`py-3.5 rounded-lg font-semibold text-lg transition-all min-h-[48px] ${
-                    mode === m
+                    gameKind === m
                       ? 'bg-chalk text-ink'
                       : 'bg-raised text-stone-300 hover:bg-raised-2'
                   }`}
                 >
-                  {m}
+                  {m === 'cricket' ? 'Cricket' : m}
                 </button>
               ))}
             </div>
           </div>
 
+          {!isCricket && (
+          <>
           {/* Finish Rule: Double Out vs Straight Out */}
           <div>
             <label className="eyebrow block mb-2">
@@ -258,6 +273,17 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               </select>
             </div>
           </div>
+
+          </>
+          )}
+
+          {isCricket && (
+            <p className="text-xs text-stone-400 bg-raised rounded-lg p-3">
+              {isFi
+                ? 'Cricket: numerot 15–20 ja Bull. Kolme merkintää sulkee numeron, ylimääräiset osumat tuovat pisteitä niin kauan kuin vastustaja ei ole sulkenut numeroa. Voittaja sulkee kaikki numerot ja johtaa pisteissä. Cricketillä on omat tilastonsa.'
+                : 'Cricket: numbers 15–20 and Bull. Three marks close a number; extra hits score points while an opponent has not closed it. Win by closing every number while leading on points. Cricket has its own statistics.'}
+            </p>
+          )}
 
           {/* Players Management */}
           <div>

@@ -1,8 +1,10 @@
 /** @file Displays player statistics and practice suggestions from recorded matches. Code provenance requires author verification. */
 
 import React, { useState } from 'react';
-import { MatchState, Player, PlayerStats, GameMode } from '../../types/darts';
+import { CricketState, MatchState, Player, PlayerStats } from '../../types/darts';
 import { ModeFilter } from './ModeFilter';
+import { CricketStatsPanel } from './CricketStatsPanel';
+import { computeCricketStats } from '../../engine/cricketStats';
 import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
 import { ChartLengths } from '../../types/darts'; // [A]
 import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [A]
@@ -19,10 +21,12 @@ interface StatisticsViewProps {
   language?: 'fi' | 'en';
   // [A] Käyttäjän asettamat kehitysgraafien pituudet (montako viimeisintä tulosta).
   chartLengths?: ChartLengths;
-  // [AI] Pelimuoto (501 / 301 / 101); App rajaa ottelut valintaan.
-  mode?: GameMode;
-  onModeChange?: (mode: GameMode) => void;
+  // [AI] Päättyneet Cricket-pelit (omat tilastot).
+  cricketGames?: CricketState[];
 }
+
+/** Tilastojen pelimuotonäkymä: 501, 301, kaikki '01-pelit yhteensä tai Cricket. 101 on harjoittelua eikä kuulu tilastoihin. */
+type StatsView = 501 | 301 | 'all01' | 'cricket';
 
 /** Displays player statistics and practice suggestions from recorded matches.  @remarks Code provenance requires author verification. */
 export const StatisticsView: React.FC<StatisticsViewProps> = ({
@@ -30,9 +34,10 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   players,
   language = 'fi',
   chartLengths = DEFAULT_CHART_LENGTHS, // [A]
-  mode = 501,
-  onModeChange
+  cricketGames = []
 }) => {
+  // [AI] Oletuksena virallinen 501.
+  const [view, setView] = useState<StatsView>(501);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(
     players[0]?.id || 'user_testaaja'
   );
@@ -42,10 +47,20 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
 
   const isFi = language === 'fi';
   const periodDays = period === 'week' ? 7 : period === 'month' ? 30 : null;
-  const matches =
-    periodDays === null
-      ? allMatches
-      : allMatches.filter((m) => m.createdAt >= Date.now() - periodDays * 24 * 60 * 60 * 1000);
+  const isCricket = view === 'cricket';
+  const since = periodDays === null ? 0 : Date.now() - periodDays * 24 * 60 * 60 * 1000;
+  // 101 on harjoittelua: sitä ei lasketa tilastoihin. Cricketillä ei ole x01-otteluita.
+  const matches = allMatches
+    .filter((m) => m.mode !== 101)
+    .filter((m) => (view === 'all01' ? true : view === 'cricket' ? false : m.mode === view))
+    .filter((m) => m.createdAt >= since);
+  const cricketInPeriod = cricketGames.filter((g) => (g.finishedAt ?? g.createdAt) >= since);
+  const viewOptions = [
+    { value: 501 as StatsView, label: '501' },
+    { value: 301 as StatsView, label: '301' },
+    { value: 'all01' as StatsView, label: isFi ? "'01 yhteensä" : "'01 total" },
+    { value: 'cricket' as StatsView, label: 'Cricket' }
+  ];
   const periodOptions: { id: 'all' | 'month' | 'week'; label: string }[] = [
     { id: 'all', label: isFi ? 'Kaikki' : 'All time' },
     { id: 'month', label: isFi ? 'Kuukausi' : 'Month' },
@@ -144,9 +159,11 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             <span className="eyebrow">
               {isFi ? 'Suorituskyky' : 'Analytics'}
             </span>
-            <span className={`text-xs px-2.5 py-0.5 rounded-full border font-medium ${skill.color}`}>
-              {isFi ? skill.titleFi : skill.titleEn}
-            </span>
+            {!isCricket && (
+              <span className={`text-xs px-2.5 py-0.5 rounded-full border font-medium ${skill.color}`}>
+                {isFi ? skill.titleFi : skill.titleEn}
+              </span>
+            )}
           </div>
           <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
             {isFi ? 'Pelaajatilastot' : 'Player Statistics'}
@@ -158,14 +175,15 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                 ? isFi ? 'Viimeiset 30 päivää' : 'Last 30 days'
                 : isFi ? 'Kaikki ottelut' : 'All matches'}
             {' · '}
-            {mode}
+            {viewOptions.find((o) => o.value === view)?.label}
             {' · '}
-            {matches.length} {isFi ? 'ottelua' : matches.length === 1 ? 'match' : 'matches'}
+            {isCricket ? cricketInPeriod.filter((g) => g.isFinished).length : matches.length}{' '}
+            {isFi ? 'ottelua' : (isCricket ? cricketInPeriod.length : matches.length) === 1 ? 'match' : 'matches'}
           </p>
         </div>
 
         <div className="flex flex-col items-start sm:items-end gap-3">
-          {onModeChange && <ModeFilter mode={mode} onChange={onModeChange} language={language} />}
+          <ModeFilter<StatsView> mode={view} onChange={setView} options={viewOptions} language={language} />
           {/* [AI] Ajanjakson valinta */}
           <div className="inline-flex rounded-lg bg-raised p-1" role="group" aria-label={isFi ? 'Ajanjakso' : 'Time period'}>
             {periodOptions.map((o) => (
@@ -204,6 +222,10 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
         </div>
       </div>
 
+      {isCricket ? (
+        <CricketStatsPanel stats={computeCricketStats(cricketInPeriod, selectedPlayerId)} isFi={isFi} />
+      ) : (
+      <>
       {/* Metrics Row */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
         <div className="bg-panel border border-line rounded-lg p-4 sm:p-5 shadow-sm">
@@ -464,6 +486,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
           chartLengths={chartLengths}
           language={language}
         />
+      )}
+      </>
       )}
     </div>
   );

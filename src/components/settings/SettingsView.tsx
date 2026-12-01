@@ -377,7 +377,6 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 <option value={501}>501 Darts</option>
                 <option value={301}>301 Darts</option>
-                <option value={101}>101 Darts</option>
               </select>
             </div>
 

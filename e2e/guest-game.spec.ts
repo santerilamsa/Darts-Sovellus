@@ -2,18 +2,12 @@
 
 import { test, expect, Page } from '@playwright/test';
 
-/** Avaa sovelluksen vieraana ja käynnistää yhden pelaajan 101-pelin, jossa riittää yksi legi. */
+/** Avaa sovelluksen vieraana ja käynnistää yksin pelattavan 101-harjoitusottelun (yksi legi) Harjoittelu-näkymästä. */
 async function startGuestGame(page: Page) {
   await page.goto('/');
   await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
-  await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
-
-  await page.getByRole('button', { name: '101', exact: true }).click();
-  // Erät voittoon on oletuksena 1; legit voittoon vaihdetaan 1:een, jotta yksi legivoitto päättää ottelun.
-  const legsSelect = page.locator('select').filter({ has: page.locator('option', { hasText: /^1 (leg|legi)$/ }) });
-  await legsSelect.selectOption({ index: 0 });
-
-  await page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ }).click();
+  await page.getByRole('button', { name: /^(Harjoittelu|Training)$/ }).first().click();
+  await page.getByRole('button', { name: /^(Aloita 101|Start 101)$/ }).click();
   await expect(page.getByRole('button', { name: /Kumoa viimeisin tikka|Undo last dart/ })).toBeVisible();
 }
 
@@ -53,6 +47,17 @@ test.describe('Vierasvuoro', () => {
     await page.getByRole('button', { name: 'D20', exact: true }).click(); // 40 -> 0, tupla
     await expect(page.getByText(/Ottelu päättynyt|Match Finished/)).toBeVisible();
     await expect(page.getByRole('button', { name: /Kumoa viimeisin tikka|Undo last dart/ })).toBeDisabled();
+  });
+
+  test('Uusi ottelu -ikkunassa ei ole 101:tä ja Cricket käynnistyy', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+    await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
+    await expect(page.getByRole('button', { name: '101', exact: true })).toHaveCount(0);
+    await page.getByRole('button', { name: 'Cricket', exact: true }).click();
+    await page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ }).click();
+    await page.getByRole('button', { name: /^(Kolmoinen|Triple) 20$/ }).click();
+    await expect(page.getByRole('button', { name: /^(Kumoa|Undo)$/ })).toBeEnabled();
   });
 
   test('Lopeta peli -painike kysyy vahvistuksen ja palauttaa valikkoon', async ({ page }) => {
