@@ -24,10 +24,10 @@ import {
 } from '../../engine/catch40';
 import { getCheckoutRoute } from '../../engine/checkouts';
 
-const dateOf = (ms: number, isFi: boolean) => new Date(ms).toLocaleDateString(isFi ? 'fi-FI' : 'en-GB');
+export const dateOf = (ms: number, isFi: boolean) => new Date(ms).toLocaleDateString(isFi ? 'fi-FI' : 'en-GB');
 
 /** Näppäinoikotie ei saa laueta kirjoituskentistä. */
-const isTypingTarget = (e: KeyboardEvent): boolean => {
+export const isTypingTarget = (e: KeyboardEvent): boolean => {
   const el = e.target as HTMLElement | null;
   return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT');
 };
@@ -41,7 +41,7 @@ interface EndDialogProps {
 }
 
 /** "Lopetetaanko harjoitus?" -ikkuna: jatka, tallenna tähänastinen tulos tai hylkää. */
-const EndDialog: React.FC<EndDialogProps> = ({ isFi, canSave, onKeep, onSave, onDiscard }) => (
+export const EndDialog: React.FC<EndDialogProps> = ({ isFi, canSave, onKeep, onSave, onDiscard }) => (
   <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true">
     <div className="bg-panel border border-line rounded-xl max-w-sm w-full p-5 space-y-4">
       <h2 className="text-lg font-semibold text-chalk">{isFi ? 'Lopetetaanko harjoitus?' : 'End this practice?'}</h2>
@@ -92,7 +92,7 @@ interface ResultActionsProps {
 }
 
 /** Lopputuloksen kolme painiketta: kumoa, takaisin, pelaa uudelleen. */
-const ResultActions: React.FC<ResultActionsProps> = ({ isFi, undoLabel, onUndo, onClose, onPlayAgain }) => (
+export const ResultActions: React.FC<ResultActionsProps> = ({ isFi, undoLabel, onUndo, onClose, onPlayAgain }) => (
   <div className="flex flex-wrap justify-center gap-2 pt-2">
     <button
       type="button"
