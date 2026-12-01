@@ -321,7 +321,7 @@ export default function App() {
 
   // Compute stats for current profile
   const userStats: PlayerStats = aggregatePlayerStats(
-    matchHistory.filter((m) => m.mode !== 101), // [AI] 101 on harjoittelua eikä kuulu tilastoihin
+    matchHistory.filter((m) => m.mode === 301 || m.mode === 501), // [AI] Harjoitusottelut (101, vapaa pistemäärä) eivät kuulu tilastoihin
     profile.id,
     profile.nickname || profile.firstName
   );
@@ -338,7 +338,7 @@ export default function App() {
   };
 
   // [AI] 101 on harjoittelua: aloitetaan yksin pelattava 101-ottelu Harjoittelu-näkymästä.
-  const handleStartPractice101 = () => {
+  const handleStartPractice101 = (startScore: number = 101) => {
     const self: Player = {
       id: profile.id,
       name: profile.nickname || profile.firstName,
@@ -346,7 +346,7 @@ export default function App() {
       avatarColor: profile.avatarColor
     };
     handleStartNewMatch(
-      initializeMatch([self], 101, settings.defaultFinishRule, 1, 1, 'solo')
+      initializeMatch([self], startScore, settings.defaultFinishRule, 1, 1, 'solo')
     );
   };
 

@@ -51,7 +51,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   const since = periodDays === null ? 0 : Date.now() - periodDays * 24 * 60 * 60 * 1000;
   // 101 on harjoittelua: sitä ei lasketa tilastoihin. Cricketillä ei ole x01-otteluita.
   const matches = allMatches
-    .filter((m) => m.mode !== 101)
+    .filter((m) => m.mode === 301 || m.mode === 501)
     .filter((m) => (view === 'all01' ? true : view === 'cricket' ? false : m.mode === view))
     .filter((m) => m.createdAt >= since);
   const cricketInPeriod = cricketGames.filter((g) => (g.finishedAt ?? g.createdAt) >= since);

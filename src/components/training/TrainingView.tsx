@@ -48,10 +48,13 @@ interface TrainingViewProps {
   // Modaali tai valikko on auki: näppäinoikotiet eivät saa kirjata tikkoja taustalla olevaan peliin.
   inputBlocked?: boolean;
   // Käynnistää 101-harjoitusottelun (tulokset eivät mene tilastoihin).
-  onStartPractice101?: () => void;
+  onStartPractice101?: (startScore?: number) => void;
 }
 
 /** Harjoituspelien näkymä. Uudet harjoituspelit lisätään valintalistaan ja omaksi pelikomponentikseen. */
+const PRACTICE_MIN = 2;
+const PRACTICE_MAX = 1001;
+
 export const TrainingView: React.FC<TrainingViewProps> = ({
   language = 'fi',
   playerId,
@@ -72,6 +75,13 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const [atcIncludeBull, setAtcIncludeBull] = useState(false);
   const [finishedAtc, setFinishedAtc] = useState<AtcState | null>(null);
   const [finishedCatch40, setFinishedCatch40] = useState<Catch40State | null>(null);
+  // [AI] X01-harjoituksen vapaa aloituspistemäärä; null = syöte ei kelpaa.
+  const [practiceScoreText, setPracticeScoreText] = useState('101');
+  const practiceScoreNum = Number(practiceScoreText);
+  const practiceScore =
+    Number.isInteger(practiceScoreNum) && practiceScoreNum >= PRACTICE_MIN && practiceScoreNum <= PRACTICE_MAX
+      ? practiceScoreNum
+      : null;
 
   const ownHistory = history.filter((s): s is Bobs27State => s.game === 'bobs27' && s.playerId === playerId);
   const ownHistory121 = history.filter(
@@ -447,23 +457,44 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       {onStartPractice101 && (
         <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
           <div>
-            <h2 className="text-lg font-semibold text-chalk">101</h2>
+            <h2 className="text-lg font-semibold text-chalk">{isFi ? 'X01-harjoitus' : 'X01 practice'}</h2>
             <p className="text-sm text-stone-400 mt-1">
               {isFi
-                ? 'Lyhyt harjoitusottelu 101 pisteestä. Pelataan kuten tavallinen ottelu, mutta tulokset eivät näy tilastoissa.'
-                : 'A short practice match from 101. Played like a normal match, but results are not included in statistics.'}
+                ? 'Harjoitusottelu valitsemastasi pistemäärästä (esim. 101 tai 170). Pelataan kuten tavallinen ottelu, mutta tulokset eivät näy tilastoissa.'
+                : 'A practice match from a score of your choice (e.g. 101 or 170). Played like a normal match, but results are not included in statistics.'}
             </p>
           </div>
-          <div className="flex justify-end">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <label className="block">
+              <span className="eyebrow block mb-1.5">{isFi ? 'Aloituspisteet' : 'Starting score'}</span>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={PRACTICE_MIN}
+                max={PRACTICE_MAX}
+                value={practiceScoreText}
+                onChange={(e) => setPracticeScoreText(e.target.value)}
+                data-testid="practice-start-score"
+                className="w-32 bg-sunk border border-line rounded-lg px-3 py-2.5 text-chalk min-h-[44px]"
+              />
+            </label>
             <button
               type="button"
-              onClick={onStartPractice101}
-              className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+              disabled={practiceScore === null}
+              onClick={() => practiceScore !== null && onStartPractice101(practiceScore)}
+              className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi disabled:opacity-40 text-ink transition-all min-h-[44px]"
             >
               <Play className="w-4 h-4 fill-ink" />
-              {isFi ? 'Aloita 101' : 'Start 101'}
+              {isFi ? 'Aloita' : 'Start'} {practiceScore ?? ''}
             </button>
           </div>
+          {practiceScore === null && (
+            <p className="text-xs text-stone-500">
+              {isFi
+                ? `Anna pistemäärä väliltä ${PRACTICE_MIN}–${PRACTICE_MAX}.`
+                : `Enter a score between ${PRACTICE_MIN} and ${PRACTICE_MAX}.`}
+            </p>
+          )}
         </div>
       )}
     </div>

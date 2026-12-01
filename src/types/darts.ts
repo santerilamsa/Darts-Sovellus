@@ -72,7 +72,8 @@ export interface SetRecord {
 export interface MatchState {
   id: string;
   type: GameType;
-  mode: GameMode;
+  // [AI] Viralliset 301/501; harjoitusotteluissa mikä tahansa aloituspistemäärä (esim. 101, 170).
+  mode: number;
   finishRule: FinishRule;
   setsToWin: number;
   legsToWin: number;
