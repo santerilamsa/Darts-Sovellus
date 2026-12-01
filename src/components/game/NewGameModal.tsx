@@ -8,16 +8,13 @@ import {
   Plus,
   Trash2,
   Play,
-  X,
-  Dumbbell
+  X
 } from 'lucide-react';
 import { BoardIcon } from '../navigation/BrandMark';
 
 interface NewGameModalProps {
   onStartMatch: (newMatch: ReturnType<typeof initializeMatch>) => void;
   onClose: () => void;
-  // [AI] Avaa harjoituspelit (esim. Bob's 27) ottelun sijaan.
-  onOpenTraining?: () => void;
   defaultPlayers: Player[];
   language?: 'fi' | 'en';
   // [AI] Asetuksissa valittu suosikkitupla, joka on valmiiksi valittuna uudessa pelissä.
@@ -42,7 +39,6 @@ const AVATAR_COLORS = [
 export const NewGameModal: React.FC<NewGameModalProps> = ({
   onStartMatch,
   onClose,
-  onOpenTraining,
   defaultPlayers,
   language = 'fi',
   defaultPreferredDouble = null,
@@ -140,28 +136,6 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
         </div>
 
         <div className="py-4 space-y-5">
-          {/* [AI] Harjoituspelit omassa näkymässään */}
-          {onOpenTraining && (
-            <button
-              type="button"
-              onClick={onOpenTraining}
-              className="w-full flex items-center justify-between gap-3 p-3.5 rounded-lg bg-raised border border-line-strong text-left hover:bg-raised-2 transition-colors min-h-[54px]"
-            >
-              <span className="flex items-center gap-2.5">
-                <Dumbbell className="w-4 h-4 text-accent" />
-                <span>
-                  <span className="block text-sm font-semibold text-chalk">
-                    {isFi ? 'Harjoituspeli: Bob’s 27' : 'Practice game: Bob’s 27'}
-                  </span>
-                  <span className="block text-[11px] text-stone-400">
-                    {isFi ? 'Tuplaharjoitus yksin, ei vaikuta ottelutilastoihin' : 'Solo doubles practice, not counted in match stats'}
-                  </span>
-                </span>
-              </span>
-              <Play className="w-4 h-4 text-stone-400" />
-            </button>
-          )}
-
           {/* Game Mode: 501 / 301 / 101 */}
           <div>
             <label className="eyebrow block mb-2">
