@@ -1,7 +1,7 @@
 /** @file Harjoituspelien näkymä: pelin valinta, Bob's 27 -peli ja tulokset. */
 
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Check, Dumbbell, Flag, Play, RotateCcw, Trophy, X } from 'lucide-react';
+import { ArrowLeft, Check, Flag, Play, RotateCcw, Trophy, X, Zap } from 'lucide-react';
 import { Bobs27State, TrainingSession } from '../../types/darts';
 import {
   BOBS27_DARTS_PER_ROUND,
@@ -106,7 +106,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   return (
     <div className="w-full max-w-3xl mx-auto space-y-5">
       <div className="flex items-center gap-3">
-        <Dumbbell className="w-6 h-6 text-accent" />
+        <Zap className="w-6 h-6 text-accent" />
         <div>
           <h1 className="text-xl font-semibold text-chalk">{isFi ? 'Harjoittelu' : 'Training'}</h1>
           <p className="text-xs text-stone-400">

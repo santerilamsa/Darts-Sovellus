@@ -14,7 +14,7 @@ import {
   BarChart2,
   LogIn,
   LogOut,
-  Dumbbell
+  Zap
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 
@@ -49,7 +49,7 @@ export const MobileMenuDrawer: React.FC<MobileMenuDrawerProps> = ({
       items: [
         { id: 'new_game', label: isFi ? 'Uusi ottelu' : 'New Match', icon: PlayCircle },
         { id: 'multiplayer', label: isFi ? 'Verkkomoninpeli' : 'Multiplayer', icon: Globe },
-        { id: 'training', label: isFi ? 'Harjoittelu' : 'Training', icon: Dumbbell }
+        { id: 'training', label: isFi ? 'Harjoittelu' : 'Training', icon: Zap }
       ]
     },
     {

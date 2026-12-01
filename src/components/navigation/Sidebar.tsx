@@ -14,7 +14,7 @@ import {
   Globe,
   LogIn,
   LogOut,
-  Dumbbell
+  Zap
 } from 'lucide-react';
 import { BrandMark } from './BrandMark';
 
@@ -74,13 +74,18 @@ export const Sidebar: React.FC<SidebarProps> = ({
           label: isFi ? 'Uusi ottelu' : 'New Match',
           icon: PlayCircle
         },
-        {
-          id: 'active_game',
-          label: isFi ? 'Peli' : 'Active Game',
-          icon: Target,
-          badge: hasActiveGame ? (isFi ? 'Käynnissä' : 'Live') : undefined,
-          pulse: hasActiveGame
-        },
+        // [AI] Peli-kohta näkyy vain, kun ottelu on käynnissä (ei uuden ottelun rinnalla ilman peliä).
+        ...(hasActiveGame
+          ? [
+              {
+                id: 'active_game',
+                label: isFi ? 'Peli' : 'Active Game',
+                icon: Target,
+                badge: isFi ? 'Käynnissä' : 'Live',
+                pulse: true
+              }
+            ]
+          : []),
         {
           id: 'multiplayer',
           label: isFi ? 'Verkkomoninpeli' : 'Multiplayer',
@@ -89,7 +94,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
         {
           id: 'training',
           label: isFi ? 'Harjoittelu' : 'Training',
-          icon: Dumbbell
+          icon: Zap
         }
       ]
     },
