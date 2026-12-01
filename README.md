@@ -47,7 +47,7 @@ Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (pro
 
 ## Jatkokehitysehdotukset
 
-- Harjoituspelit: 121 checkout, Bob's 27, Around the World (= Around the Clock), Halve It
+- Harjoituspelit: 121 checkout, Around the World (= Around the Clock), Halve It
 - Useampi suosikkitupla ja useampi reittivaihtoehto
 - Ylläpitäjän näkymä ja järjestelmäasetukset
 - Pistelaskennan tarkistus palvelimella (Cloud Functions) ja Firebase App Check
