@@ -132,6 +132,7 @@ export async function deleteUserAccount(password?: string): Promise<void> {
   // [AI] 3. Profiilit. Virhe keskeyttää poiston, jottei tiliä poisteta tietojen jäädessä tietokantaan.
   await deleteDoc(doc(db, 'users', uid));
   await deleteDoc(doc(db, 'publicProfiles', uid));
+  await deleteDoc(doc(db, 'leaderboardStats', uid));
 
   // 4. Lopuksi käyttäjätili Firebase Authenticationista
   await deleteUser(user);

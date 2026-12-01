@@ -79,6 +79,43 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
+    // 3b. Julkinen tulostaulu (leaderboardStats/{userId})
+    // -------------------------------------------------------------------------
+    // [AI] Jokaisen pelaajan oma, lasketuista luvuista koostuva yhteenveto pelimuodoittain (501 ja 301).
+    // Ei sisällä otteluita, heittoja eikä sähköpostia. Kaikki kirjautuneet voivat lukea, vain omistaja kirjoittaa.
+    match /leaderboardStats/{userId} {
+      function lbNum(v, max) {
+        return (v is int || v is float) && v >= 0 && v <= max;
+      }
+
+      function lbModeOk(m) {
+        return m is map &&
+          m.keys().hasOnly(['matchesPlayed', 'matchesWon', 'threeDartAvg', 'checkoutPercentage',
+            'checkoutSuccesses', 'checkoutAttempts', 'count180']) &&
+          lbNum(m.matchesPlayed, 100000) && lbNum(m.matchesWon, 100000) &&
+          lbNum(m.threeDartAvg, 180) && lbNum(m.checkoutPercentage, 100) &&
+          lbNum(m.checkoutSuccesses, 1000000) && lbNum(m.checkoutAttempts, 1000000) &&
+          lbNum(m.count180, 1000000);
+      }
+
+      function isValidStats() {
+        return incoming().id == userId &&
+          incoming().keys().hasOnly(['id', 'nickname', 'avatarColor', 'updatedAt', 'modes']) &&
+          incoming().nickname is string && incoming().nickname.size() > 0 && incoming().nickname.size() <= 40 &&
+          incoming().avatarColor is string && incoming().avatarColor.size() <= 20 &&
+          incoming().updatedAt is number &&
+          incoming().modes is map &&
+          incoming().modes.keys().hasOnly(['301', '501']) &&
+          (!('501' in incoming().modes) || lbModeOk(incoming().modes['501'])) &&
+          (!('301' in incoming().modes) || lbModeOk(incoming().modes['301']));
+      }
+
+      allow get, list: if isSignedIn();
+      allow create, update: if isOwner(userId) && isValidStats();
+      allow delete: if isOwner(userId) || isAdmin();
+    }
+
+    // -------------------------------------------------------------------------
     // 4. Otteluhistoria ja tilastot (matches/{matchId})
     // -------------------------------------------------------------------------
     // [AI] Jokainen pelaaja tallentaa ottelusta oman kopionsa: dokumentin tunnus on <uid>_<ottelun id>.

@@ -17,6 +17,7 @@ import { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './config';
 import { MatchState, UserProfile, DartThrow, CricketState } from '../types/darts';
 import { processThrow } from '../engine/scoring';
+import type { LeaderboardEntry } from '../engine/leaderboard';
 
 export interface OnlineRoomData {
   roomCode: string;
@@ -183,6 +184,27 @@ export class FirestoreService {
     }
   }
 
+  /** [AI] Päivittää pelaajan julkisen tulostaulu-yhteenvedon (vain lasketut luvut). */
+  static async saveLeaderboardEntry(entry: LeaderboardEntry): Promise<void> {
+    const path = `leaderboardStats/${entry.id}`;
+    try {
+      await setDoc(doc(db, 'leaderboardStats', entry.id), entry);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.WRITE, path);
+    }
+  }
+
+  /** [AI] Hakee kaikkien pelaajien tulostaulu-yhteenvedot (vaatii kirjautumisen). */
+  static async getLeaderboardEntries(): Promise<LeaderboardEntry[]> {
+    const path = 'leaderboardStats';
+    try {
+      const snap = await getDocs(collection(db, path));
+      return snap.docs.map((d) => d.data() as LeaderboardEntry);
+    } catch (error) {
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+
   /**
    * [AI] Poistaa kaikki käyttäjän omat ottelukopiot pilvestä ("Tyhjennä historia").
    * Muiden pelaajien kopiot eivät muutu, koska jokaisella on oma dokumenttinsa.
@@ -192,6 +214,8 @@ export class FirestoreService {
     try {
       const own = await getDocs(query(collection(db, matchesPath), where('createdBy', '==', userId)));
       await Promise.all(own.docs.map((docSnap) => deleteDoc(docSnap.ref)));
+      // Tulostaulu-yhteenveto perustuu poistettuun historiaan, joten se poistetaan myös.
+      await deleteDoc(doc(db, 'leaderboardStats', userId));
     } catch (error) {
       handleFirestoreError(error, OperationType.DELETE, matchesPath);
     }

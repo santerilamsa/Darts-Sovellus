@@ -629,6 +629,35 @@ export async function runEmulatorRulesTests() {
     await assertSucceeds(aliceDb.collection('onlineCricketRooms').doc('CRA').delete());
     console.log('PASS 33: Only the host can delete a Cricket room; signed-in users can read it.');
 
+    // 34: julkinen tulostaulu (leaderboardStats)
+    const modeStats = { matchesPlayed: 3, matchesWon: 2, threeDartAvg: 61.4, checkoutPercentage: 25, checkoutSuccesses: 3, checkoutAttempts: 12, count180: 1 };
+    const lbDoc = (db: typeof aliceDb, id: string) =>
+      db.collection('leaderboardStats').doc(id);
+    const lbStats = (id: string, extra: Record<string, unknown> = {}) => ({
+      id,
+      nickname: 'Pelaaja',
+      avatarColor: '#10b981',
+      updatedAt: Date.now(),
+      modes: { '501': modeStats },
+      ...extra
+    });
+    await assertSucceeds(lbDoc(aliceDb, 'alice').set(lbStats('alice')));
+    await assertSucceeds(lbDoc(aliceDb, 'alice').set(lbStats('alice', { modes: { '501': modeStats, '301': modeStats } })));
+    await assertSucceeds(bobDb.collection('leaderboardStats').get()); // kaikki kirjautuneet voivat listata
+    await assertSucceeds(lbDoc(bobDb, 'alice').get());
+    await assertFails(unauthedDb.collection('leaderboardStats').doc('alice').get());
+    await assertFails(lbDoc(bobDb, 'alice').set(lbStats('alice'))); // toisen tilastoja ei voi kirjoittaa
+    await assertFails(lbDoc(bobDb, 'bob').set(lbStats('alice'))); // tunnus ei vastaa omaa
+    await assertFails(lbDoc(aliceDb, 'alice').set(lbStats('alice', { modes: { '101': modeStats } }))); // harjoituspelimuoto
+    await assertFails(lbDoc(aliceDb, 'alice').set(lbStats('alice', { email: 'alice@example.com' }))); // ylimääräinen kenttä
+    await assertFails(lbDoc(aliceDb, 'alice').set(lbStats('alice', { modes: { '501': { ...modeStats, threeDartAvg: 999 } } }))); // mahdoton keskiarvo
+    await assertFails(lbDoc(aliceDb, 'alice').set(lbStats('alice', { modes: { '501': { ...modeStats, matchesPlayed: -1 } } })));
+    await assertFails(lbDoc(aliceDb, 'alice').set(lbStats('alice', { modes: { '501': { ...modeStats, secret: 1 } } })));
+    await assertFails(lbDoc(aliceDb, 'alice').set(lbStats('alice', { nickname: '' })));
+    await assertFails(lbDoc(bobDb, 'alice').delete());
+    await assertSucceeds(lbDoc(aliceDb, 'alice').delete());
+    console.log('PASS 34: Leaderboard stats are readable by signed-in users, writable only by the owner with validated fields.');
+
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {
     console.error('Firebase Emulator Test Execution Error:', error);

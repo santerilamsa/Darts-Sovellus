@@ -21,6 +21,7 @@ import {
 } from './engine/scoring';
 import { auth, logoutUser } from './firebase/config';
 import { FirestoreService } from './firebase/service';
+import { LeaderboardEntry, buildLeaderboardEntry } from './engine/leaderboard';
 import { consumeRegistrationHint } from './firebase/auth';
 import { AuthView } from './components/auth/AuthView';
 import { Sidebar } from './components/navigation/Sidebar';
@@ -71,6 +72,44 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   // [A] Ajastin, jolla asetusten pilvitallennusta viivästetään (ei tallennusta joka näppäilyllä).
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // [AI] Julkinen tulostaulu: muiden pelaajien yhteenvedot pilvestä (vain kirjautuneille).
+  const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
+  const lastLeaderboardUpload = useRef<string>('');
+
+  // Päivittää oman yhteenvedon pilveen, kun 301/501-tilastot muuttuvat.
+  useEffect(() => {
+    if (!currentUser || !profile || profile.id !== currentUser.uid || !authReady) return;
+    const entry = buildLeaderboardEntry(
+      matchHistory,
+      currentUser.uid,
+      profile.nickname || profile.firstName,
+      profile.avatarColor
+    );
+    if (!entry) return;
+    const { updatedAt: _ignored, ...stable } = entry;
+    const key = JSON.stringify(stable);
+    if (key === lastLeaderboardUpload.current) return;
+    lastLeaderboardUpload.current = key;
+    FirestoreService.saveLeaderboardEntry(entry).catch((err) => {
+      lastLeaderboardUpload.current = ''; // yritetään uudelleen seuraavalla muutoksella
+      console.warn('Leaderboard upload warning:', err);
+    });
+  }, [matchHistory, currentUser, profile, authReady]);
+
+  // Haetaan muiden yhteenvedot, kun tulostaulu avataan.
+  useEffect(() => {
+    if (currentPage !== 'leaderboard' || !currentUser) return;
+    let cancelled = false;
+    FirestoreService.getLeaderboardEntries()
+      .then((entries) => {
+        if (!cancelled) setLeaderboardEntries(entries);
+      })
+      .catch((err) => console.warn('Leaderboard load warning:', err));
+    return () => {
+      cancelled = true;
+    };
+  }, [currentPage, currentUser]);
 
   // Synchronize audio setting
   useEffect(() => {
@@ -233,7 +272,7 @@ export default function App() {
           setMatchHistory(merged);
           StorageService.saveMatchHistory(merged);
         }
-        adoptedMatches.forEach((m) => {
+        adoptedMatches.filter((m) => [101, 301, 501].includes(m.mode)).forEach((m) => {
           FirestoreService.saveMatch(m, user.uid).catch((err) =>
             console.warn('Guest match cloud save warning:', err)
           );
@@ -407,7 +446,8 @@ export default function App() {
     setMatchHistory(StorageService.getMatchHistory());
 
     // Save to Firestore if authenticated
-    if (currentUser) {
+    // [AI] Pilveen vain pelimuodot, jotka Firestore-säännöt sallivat; vapaan pistemäärän harjoitusottelut jäävät paikallisiksi.
+    if (currentUser && [101, 301, 501].includes(completedMatch.mode)) {
       try {
         await FirestoreService.saveMatch(completedMatch, currentUser.uid);
       } catch (err) {
@@ -635,6 +675,8 @@ export default function App() {
             onModeChange={setStatsMode}
             players={players}
             language={settings.language}
+            remoteEntries={leaderboardEntries}
+            selfId={currentUser?.uid ?? null}
             leaderboardSize={settings.leaderboardSize} // [A]
           />
         )}
