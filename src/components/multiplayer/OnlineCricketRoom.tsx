@@ -1,0 +1,209 @@
+/** @file Verkko-Cricket-huone: odotushuone ja synkronoitu peli kaveria vastaan. */
+
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, Copy, Play, ShieldAlert } from 'lucide-react';
+import { CricketState } from '../../types/darts';
+import { FirestoreService, OnlineCricketRoom as RoomData } from '../../firebase/service';
+import { CricketGameView } from '../game/CricketGameView';
+
+interface OnlineCricketRoomProps {
+  initialRoom: RoomData;
+  userId: string;
+  language?: 'fi' | 'en';
+  // Poistutaan huoneesta takaisin verkkopelin valikkoon (message = ilmoitus, esim. isäntä sulki huoneen).
+  onExit: (message?: string) => void;
+  // Päättynyt peli tallennetaan jokaiselle pelaajalle täsmälleen kerran (tilastoihin).
+  onFinished: (game: CricketState) => void;
+}
+
+/** Verkko-Cricket-huone: odotushuone ja synkronoitu peli. */
+export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
+  initialRoom,
+  userId,
+  language = 'fi',
+  onExit,
+  onFinished
+}) => {
+  const isFi = language === 'fi';
+  const [room, setRoom] = useState<RoomData>(initialRoom);
+  const [copied, setCopied] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // Ref pitää uusimman tilan kuuntelijan käyttöön (kuuntelija luodaan kerran per huone).
+  const roomRef = useRef(room);
+  roomRef.current = room;
+  const onFinishedRef = useRef(onFinished);
+  onFinishedRef.current = onFinished;
+  const onExitRef = useRef(onExit);
+  onExitRef.current = onExit;
+  const savedRef = useRef<Set<string>>(new Set());
+
+  const isHost = room.hostUserId === userId;
+
+  useEffect(() => {
+    const unsubscribe = FirestoreService.subscribeToCricketRoom(
+      initialRoom.roomCode,
+      (updated) => {
+        setRoom(updated);
+        if (updated.cricket.isFinished && !savedRef.current.has(updated.cricket.id)) {
+          savedRef.current.add(updated.cricket.id);
+          onFinishedRef.current(updated.cricket);
+        }
+      },
+      () => {
+        // Huone poistui: isäntä poistui tai poisti huoneen.
+        const finished = roomRef.current.status === 'finished';
+        const iAmHost = roomRef.current.hostUserId === userId;
+        onExitRef.current(!finished && !iAmHost ? (isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.') : undefined);
+      }
+    );
+    return () => unsubscribe();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialRoom.roomCode, userId]);
+
+  const handleLeave = async () => {
+    const current = roomRef.current;
+    // Isäntä poistaa odottavan tai päättyneen huoneen, jottei vanhoja huoneita jää tietokantaan.
+    if (current.hostUserId === userId && (current.status === 'waiting' || current.status === 'finished')) {
+      try {
+        await FirestoreService.deleteCricketRoom(current.roomCode);
+      } catch (err) {
+        console.warn('Huoneen poisto epäonnistui:', err);
+      }
+    }
+    onExit();
+  };
+
+  const handleStart = async () => {
+    setError(null);
+    try {
+      await FirestoreService.startCricketRoom(room.roomCode);
+    } catch (err) {
+      console.error(err);
+      setError(isFi ? 'Pelin käynnistys epäonnistui.' : 'Failed to start game.');
+    }
+  };
+
+  const handleUpdate = (next: CricketState) => {
+    // Näytetään oma heitto heti; palvelin vahvistaa sen kuuntelijan kautta.
+    setRoom((prev) => ({ ...prev, cricket: next, status: next.isFinished ? 'finished' : 'playing' }));
+    FirestoreService.submitCricketState(room.roomCode, next).catch((err) => {
+      console.warn('Cricket sync warning:', err);
+      setError(isFi ? 'Heiton synkronointi epäonnistui.' : 'Failed to sync the throw.');
+    });
+  };
+
+  const copyCode = () => {
+    navigator.clipboard.writeText(room.roomCode);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  if (room.status === 'playing' || room.status === 'finished') {
+    return (
+      <div className="space-y-3">
+        {error && (
+          <div className="max-w-3xl mx-auto bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-lg text-xs font-medium flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+        <CricketGameView
+          key={room.cricket.id}
+          state={room.cricket}
+          language={language}
+          myPlayerId={userId}
+          onUpdate={handleUpdate}
+          onFinish={handleLeave}
+          onRematch={handleLeave}
+          onAbandon={handleLeave}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="w-full max-w-3xl mx-auto space-y-4">
+      <div className="bg-panel border border-line rounded-xl p-6 space-y-6">
+        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-line">
+          <div>
+            <span className="text-xs font-medium text-stone-400 uppercase tracking-wider block">
+              Cricket · {isFi ? 'Pelihuone' : 'Match Lobby'}
+            </span>
+            <div className="flex items-center gap-3 mt-1">
+              <span className="text-3xl font-display font-bold tracking-wider text-chalk" data-testid="cricket-room-code">
+                {room.roomCode}
+              </span>
+              <button
+                type="button"
+                onClick={copyCode}
+                className="p-2.5 rounded-lg bg-raised hover:bg-raised-2 text-stone-300 transition-colors min-h-[44px] min-w-[44px] flex items-center justify-center"
+                title={isFi ? 'Kopioi koodi' : 'Copy code'}
+              >
+                {copied ? <Check className="w-4 h-4 text-stone-500" /> : <Copy className="w-4 h-4" />}
+              </button>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={handleLeave}
+            className="px-4 py-2.5 rounded-lg text-xs font-medium bg-raised text-stone-400 hover:text-chalk min-h-[44px]"
+          >
+            {isFi ? 'Poistu' : 'Exit'}
+          </button>
+        </div>
+
+        {error && (
+          <div className="bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-lg text-xs font-medium flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <div>
+          <h4 className="eyebrow mb-3">
+            {isFi ? 'Liittyneet pelaajat' : 'Connected Players'} ({room.connectedPlayers.length})
+          </h4>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            {room.connectedPlayers.map((p) => (
+              <div key={p.userId} className="bg-sunk border border-line p-3.5 rounded-lg flex items-center justify-between">
+                <div className="flex items-center gap-2.5">
+                  <div className="w-3.5 h-3.5 rounded-full ring-2 ring-white/20" style={{ backgroundColor: p.avatarColor }} />
+                  <span className="text-sm font-medium text-chalk">{p.name}</span>
+                </div>
+                {p.isHost && (
+                  <span className="text-[10px] px-2 py-0.5 rounded-full font-medium bg-accent/20 text-accent border border-accent/30">
+                    Host
+                  </span>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {isHost ? (
+          <div className="pt-4 border-t border-line flex flex-col items-end gap-2">
+            <button
+              type="button"
+              onClick={handleStart}
+              disabled={room.connectedPlayers.length < 2}
+              className="flex items-center gap-2 px-7 py-3.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi disabled:opacity-40 text-ink transition-all min-h-[48px]"
+            >
+              <Play className="w-4 h-4 fill-ink" />
+              {isFi ? 'Aloita peli' : 'Start Match'}
+            </button>
+            {room.connectedPlayers.length < 2 && (
+              <span className="text-[11px] text-stone-500">
+                {isFi ? 'Tarvitaan vähintään kaksi pelaajaa.' : 'At least two players are needed.'}
+              </span>
+            )}
+          </div>
+        ) : (
+          <div className="text-center py-4 text-xs font-medium text-stone-400">
+            {isFi ? 'Odotetaan huoneen ylläpitäjän käynnistystä...' : 'Waiting for host to start match...'}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+};

@@ -23,8 +23,10 @@ interface CricketGameViewProps {
   onFinish: (finished: CricketState) => void;
   // Tallentaa päättyneen pelin ja aloittaa uuden samoilla pelaajilla.
   onRematch: (finished: CricketState) => void;
-  // Hylkää keskeneräisen pelin tallentamatta.
+  // Hylkää keskeneräisen pelin tallentamatta (verkkopelissä: poistuu huoneesta).
   onAbandon: () => void;
+  // [AI] Verkkopeli: oma pelaajatunnus. Tikat voi syöttää vain omalla vuorolla, eikä kumoaminen ole käytössä.
+  myPlayerId?: string;
 }
 
 /** Merkintöjen symboli: / = 1, X = 2, suljettu = ympyröity X. */
@@ -46,12 +48,16 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
   onUpdate,
   onFinish,
   onRematch,
-  onAbandon
+  onAbandon,
+  myPlayerId
 }) => {
   const isFi = language === 'fi';
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const activePlayer = state.players[state.activePlayerIndex];
   const solo = state.players.length === 1;
+  const online = myPlayerId !== undefined;
+  // Verkossa vain vuorossa oleva pelaaja syöttää tikat; paikallisesti aina.
+  const canInput = !online || activePlayer?.id === myPlayerId;
 
   const throwDart = (sector: number, multiplier: 1 | 2 | 3) => {
     const dart: CricketDart = { sector, multiplier };
@@ -65,9 +71,15 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
       {confirmAbandon && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true">
           <div className="bg-panel border border-line rounded-xl max-w-sm w-full p-5 space-y-4">
-            <h2 className="text-lg font-semibold text-chalk">{isFi ? 'Lopetetaanko peli?' : 'End this game?'}</h2>
+            <h2 className="text-lg font-semibold text-chalk">{online ? (isFi ? 'Poistutaanko huoneesta?' : 'Leave the room?') : isFi ? 'Lopetetaanko peli?' : 'End this game?'}</h2>
             <p className="text-sm text-stone-400">
-              {isFi ? 'Keskeneräistä peliä ei tallenneta tilastoihin.' : 'The unfinished game will not be saved to statistics.'}
+              {online
+                ? isFi
+                  ? 'Peli keskeytyy muilta pelaajilta eikä sitä tallenneta tilastoihin.'
+                  : 'The game is interrupted for the other players and is not saved to statistics.'
+                : isFi
+                  ? 'Keskeneräistä peliä ei tallenneta tilastoihin.'
+                  : 'The unfinished game will not be saved to statistics.'}
             </p>
             <div className="flex gap-2 justify-end">
               <button
@@ -82,7 +94,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
                 onClick={onAbandon}
                 className="px-4 py-2.5 rounded-lg text-sm font-semibold bg-red-950/60 text-red-200 border border-red-500/40 hover:bg-red-900/60 min-h-[44px]"
               >
-                {isFi ? 'Lopeta' : 'End'}
+                {online ? (isFi ? 'Poistu' : 'Leave') : isFi ? 'Lopeta' : 'End'}
               </button>
             </div>
           </div>
@@ -103,7 +115,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
             className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
           >
             <Flag className="w-4 h-4" />
-            {isFi ? 'Lopeta' : 'End'}
+            {online ? (isFi ? 'Poistu' : 'Leave') : isFi ? 'Lopeta' : 'End'}
           </button>
         )}
       </div>
@@ -178,29 +190,33 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
             })}
           </div>
           <div className="flex flex-wrap justify-center gap-2 pt-2">
-            <button
-              type="button"
-              onClick={() => onUpdate(cricketUndo(state))}
-              className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px] flex items-center gap-1.5"
-            >
-              <RotateCcw className="w-4 h-4" />
-              {isFi ? 'Kumoa viimeinen tikka' : 'Undo last dart'}
-            </button>
+            {!online && (
+              <button
+                type="button"
+                onClick={() => onUpdate(cricketUndo(state))}
+                className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px] flex items-center gap-1.5"
+              >
+                <RotateCcw className="w-4 h-4" />
+                {isFi ? 'Kumoa viimeinen tikka' : 'Undo last dart'}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onFinish(state)}
               className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px]"
             >
-              {isFi ? 'Tallenna ja sulje' : 'Save and close'}
+              {online ? (isFi ? 'Tallenna ja poistu' : 'Save and leave') : isFi ? 'Tallenna ja sulje' : 'Save and close'}
             </button>
-            <button
-              type="button"
-              onClick={() => onRematch(state)}
-              className="px-5 py-2.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink min-h-[44px] flex items-center gap-1.5"
-            >
-              <Play className="w-4 h-4 fill-ink" />
-              {isFi ? 'Uusi peli samoilla' : 'Rematch'}
-            </button>
+            {!online && (
+              <button
+                type="button"
+                onClick={() => onRematch(state)}
+                className="px-5 py-2.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink min-h-[44px] flex items-center gap-1.5"
+              >
+                <Play className="w-4 h-4 fill-ink" />
+                {isFi ? 'Uusi peli samoilla' : 'Rematch'}
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -229,7 +245,15 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
           </div>
 
           {/* Syöttö */}
-          <div className="bg-panel border border-line rounded-xl p-3 space-y-2">
+          {!canInput && (
+            <p className="text-center text-xs text-stone-400 py-1" role="status">
+              {isFi ? `Odotetaan pelaajaa ${activePlayer?.name ?? ''}...` : `Waiting for ${activePlayer?.name ?? ''}...`}
+            </p>
+          )}
+          <div
+            className={`bg-panel border border-line rounded-xl p-3 space-y-2 ${canInput ? '' : 'opacity-40 pointer-events-none'}`}
+            aria-disabled={!canInput}
+          >
             {CRICKET_NUMBERS.map((n) => {
               const allClosed = state.players.every((p) => (state.marks[p.id]?.[n] ?? 0) >= CRICKET_MARKS_TO_CLOSE);
               return (
@@ -253,7 +277,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
                 </div>
               );
             })}
-            <div className="grid grid-cols-3 gap-2 pt-1">
+            <div className={`grid ${online ? 'grid-cols-2' : 'grid-cols-3'} gap-2 pt-1`}>
               <button
                 type="button"
                 onClick={() => throwDart(0, 1)}
@@ -270,6 +294,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
                 <SkipForward className="w-4 h-4" />
                 {solo ? (isFi ? 'Uusi kierros' : 'New round') : isFi ? 'Päätä vuoro' : 'End turn'}
               </button>
+              {!online && (
               <button
                 type="button"
                 onClick={() => onUpdate(cricketUndo(state))}
@@ -279,6 +304,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
                 <RotateCcw className="w-4 h-4" />
                 {isFi ? 'Kumoa' : 'Undo'}
               </button>
+              )}
             </div>
           </div>
 

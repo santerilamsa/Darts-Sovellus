@@ -15,7 +15,7 @@ import {
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './config';
-import { MatchState, UserProfile, DartThrow } from '../types/darts';
+import { MatchState, UserProfile, DartThrow, CricketState } from '../types/darts';
 import { processThrow } from '../engine/scoring';
 
 export interface OnlineRoomData {
@@ -23,6 +23,24 @@ export interface OnlineRoomData {
   hostUserId: string;
   hostName: string;
   matchState: MatchState;
+  status: 'waiting' | 'playing' | 'finished';
+  version?: number;
+  connectedPlayers: {
+    userId: string;
+    name: string;
+    avatarColor: string;
+    isHost: boolean;
+  }[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** [AI] Verkko-Cricket-huone (oma kokoelma onlineCricketRooms, omat säännöt). */
+export interface OnlineCricketRoom {
+  roomCode: string;
+  hostUserId: string;
+  hostName: string;
+  cricket: CricketState;
   status: 'waiting' | 'playing' | 'finished';
   version?: number;
   connectedPlayers: {
@@ -242,7 +260,10 @@ export class FirestoreService {
     const roomPath = `onlineRooms/${roomCode}`;
     try {
       const snap = await getDoc(doc(db, 'onlineRooms', roomCode));
-      return !snap.exists();
+      if (snap.exists()) return false;
+      // [AI] Koodi ei saa olla käytössä myöskään Cricket-huoneena, jotta liittyminen koodilla on yksiselitteinen.
+      const cricketSnap = await getDoc(doc(db, 'onlineCricketRooms', roomCode));
+      return !cricketSnap.exists();
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, roomPath);
     }
@@ -426,6 +447,141 @@ export class FirestoreService {
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // [AI] Verkko-Cricket: huoneet tallennetaan omaan kokoelmaansa (onlineCricketRooms).
+  // ---------------------------------------------------------------------------
+
+  /** Luo Cricket-huoneen isännälle (huoneessa on aluksi vain isäntä). */
+  static async createCricketRoom(roomCode: string, hostUser: UserProfile, initial: CricketState): Promise<void> {
+    const roomPath = `onlineCricketRooms/${roomCode}`;
+    try {
+      const name = hostUser.nickname || hostUser.firstName;
+      const roomData: OnlineCricketRoom = {
+        roomCode,
+        hostUserId: hostUser.id,
+        hostName: name,
+        cricket: initial,
+        status: 'waiting',
+        version: 1,
+        connectedPlayers: [{ userId: hostUser.id, name, avatarColor: hostUser.avatarColor || '#00C896', isHost: true }],
+        createdAt: Date.now(),
+        updatedAt: Date.now()
+      };
+      // Firestore ei hyväksy undefined-arvoja.
+      await setDoc(doc(db, 'onlineCricketRooms', roomCode), JSON.parse(JSON.stringify(roomData)));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.CREATE, roomPath);
+    }
+  }
+
+  /** Liittyy Cricket-huoneeseen. Palauttaa null, jos huonetta ei ole. */
+  static async joinCricketRoom(roomCode: string, user: UserProfile): Promise<OnlineCricketRoom | null> {
+    const roomPath = `onlineCricketRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineCricketRooms', roomCode);
+      return await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) return null;
+        const data = snap.data() as OnlineCricketRoom;
+        if (data.connectedPlayers.some((p) => p.userId === user.id)) return data;
+        if (data.status !== 'waiting') {
+          throw new Error('Peli on jo alkanut, huoneeseen ei voi enää liittyä. / The game has already started.');
+        }
+        if (data.connectedPlayers.length >= 6) {
+          throw new Error('Room is full (maximum 6 players).');
+        }
+
+        const name = user.nickname || user.firstName;
+        const avatarColor = user.avatarColor || '#00C896';
+        const connectedPlayers = [...data.connectedPlayers, { userId: user.id, name, avatarColor, isHost: false }];
+        const cricket: CricketState = {
+          ...data.cricket,
+          players: [...data.cricket.players, { id: user.id, name, isGuest: false, avatarColor }],
+          marks: { ...data.cricket.marks, [user.id]: { 15: 0, 16: 0, 17: 0, 18: 0, 19: 0, 20: 0, 25: 0 } },
+          points: { ...data.cricket.points, [user.id]: 0 },
+          updatedAt: Date.now()
+        };
+        transaction.update(roomRef, {
+          connectedPlayers,
+          cricket,
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+        return { ...data, connectedPlayers, cricket };
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /** Kuuntelee Cricket-huonetta reaaliajassa. */
+  static subscribeToCricketRoom(
+    roomCode: string,
+    onUpdate: (room: OnlineCricketRoom) => void,
+    onDeleted?: () => void
+  ): () => void {
+    const roomPath = `onlineCricketRooms/${roomCode}`;
+    return onSnapshot(
+      doc(db, 'onlineCricketRooms', roomCode),
+      (docSnap) => {
+        if (docSnap.exists()) {
+          onUpdate(docSnap.data() as OnlineCricketRoom);
+        } else {
+          onDeleted?.();
+        }
+      },
+      (error) => {
+        handleFirestoreError(error, OperationType.GET, roomPath);
+      }
+    );
+  }
+
+  /** Isäntä käynnistää Cricket-pelin (vähintään kaksi pelaajaa). */
+  static async startCricketRoom(roomCode: string): Promise<void> {
+    const roomPath = `onlineCricketRooms/${roomCode}`;
+    try {
+      await runTransaction(db, async (transaction) => {
+        const ref = doc(db, 'onlineCricketRooms', roomCode);
+        const snap = await transaction.get(ref);
+        if (!snap.exists()) throw new Error('Huonetta ei löytynyt');
+        const data = snap.data() as OnlineCricketRoom;
+        transaction.update(ref, {
+          status: 'playing',
+          cricket: { ...data.cricket, updatedAt: Date.now() },
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /** Lähettää uuden Cricket-tilan (yksi tikka tai vuoron päättäminen kerrallaan). */
+  static async submitCricketState(roomCode: string, cricket: CricketState): Promise<void> {
+    const roomPath = `onlineCricketRooms/${roomCode}`;
+    try {
+      await updateDoc(doc(db, 'onlineCricketRooms', roomCode), {
+        cricket: JSON.parse(JSON.stringify(cricket)),
+        status: cricket.isFinished ? 'finished' : 'playing',
+        version: cricket.events.length + 3,
+        updatedAt: Date.now()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /** Poistaa Cricket-huoneen (isäntä tai ylläpitäjä). */
+  static async deleteCricketRoom(roomCode: string): Promise<void> {
+    const roomPath = `onlineCricketRooms/${roomCode}`;
+    try {
+      await deleteDoc(doc(db, 'onlineCricketRooms', roomCode));
+    } catch (error) {
+      handleFirestoreError(error, OperationType.DELETE, roomPath);
     }
   }
 }

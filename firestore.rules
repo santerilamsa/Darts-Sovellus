@@ -368,5 +368,200 @@ service cloud.firestore {
             (inM().winnerPlayerId == me() && inM().playerScores[me()] == 0));
       }
     }
+
+    // -------------------------------------------------------------------------
+    // 6. Verkko-Cricket-huoneet (onlineCricketRooms/{roomCode})
+    // -------------------------------------------------------------------------
+    // [AI] Cricket on oma pelimuotonsa, joten sillä on oma kokoelmansa ja omat säännöt (x01-huoneet eivät muutu).
+    // Jokainen heitto on yksi päivitys: tapahtumalistaan (events) tulee täsmälleen yksi tapahtuma, vain heittäjän
+    // omat merkinnät ja pisteet muuttuvat, ja merkintöjen lisäys vastaa heitettyä tikkaa. Säännöt eivät voi
+    // todentaa jokaista tikkaa täydellisesti (esim. sitä, onko vastustaja sulkenut numeron), mutta mahdolliset
+    // väärennökset (toisen pelaajan tila, ylimääräiset merkinnät, väärä vuoro, väärennetty voitto) hylätään.
+    match /onlineCricketRooms/{roomCode} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(roomCode) && crIsValidNewRoom();
+      allow update: if isSignedIn() && (isAdmin() || crIsJoining() || crIsHostStarting() || crIsThrowing());
+      allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin());
+
+      function crMe() {
+        return request.auth.uid;
+      }
+
+      function crEx() {
+        return existing().cricket;
+      }
+
+      function crIn() {
+        return incoming().cricket;
+      }
+
+      // Kaikki numerot suljettavissa: 15-20 ja Bull (25); aloitustila on nollamerkinnät.
+      function crZeroMarks() {
+        return {'15': 0, '16': 0, '17': 0, '18': 0, '19': 0, '20': 0, '25': 0};
+      }
+
+      // Uusi huone alkaa puhtaalta pöydältä: isäntä on ainoa pelaaja eikä heittoja ole.
+      function crIsValidNewRoom() {
+        let c = incoming().cricket;
+        let uid = request.auth.uid;
+        return incoming().hostUserId == uid &&
+          incoming().roomCode == roomCode &&
+          incoming().status == 'waiting' &&
+          incoming().connectedPlayers.size() == 1 &&
+          incoming().connectedPlayers[0].userId == uid &&
+          c.game == 'cricket' &&
+          c.isFinished == false &&
+          c.activePlayerIndex == 0 &&
+          c.players.size() == 1 && c.players[0].id == uid &&
+          c.marks.keys().hasOnly([uid]) && c.marks[uid] == crZeroMarks() &&
+          c.points.keys().hasOnly([uid]) && c.points[uid] == 0 &&
+          c.events.size() == 0 && c.turns.size() == 0 && c.currentTurnDarts.size() == 0;
+      }
+
+      // Toimenpide A: uusi pelaaja liittyy odottavaan huoneeseen ja lisää vain itsensä.
+      function crIsJoining() {
+        let uid = request.auth.uid;
+        return incoming().diff(existing()).affectedKeys().hasOnly(['connectedPlayers', 'cricket', 'version', 'updatedAt']) &&
+          existing().status == 'waiting' &&
+          incoming().status == 'waiting' &&
+          incoming().hostUserId == existing().hostUserId &&
+          incoming().roomCode == existing().roomCode &&
+          existing().connectedPlayers.size() < 6 &&
+          incoming().connectedPlayers.size() == existing().connectedPlayers.size() + 1 &&
+          incoming().connectedPlayers.hasAll(existing().connectedPlayers) &&
+          incoming().connectedPlayers[existing().connectedPlayers.size()].userId == uid &&
+          !crEx().marks.keys().hasAny([uid]) &&
+          crIn().diff(crEx()).affectedKeys().hasOnly(['players', 'marks', 'points', 'updatedAt']) &&
+          crIn().players.size() == crEx().players.size() + 1 &&
+          crIn().players.hasAll(crEx().players) &&
+          crIn().players[crEx().players.size()].id == uid &&
+          crIn().marks.diff(crEx().marks).affectedKeys().hasOnly([uid]) &&
+          crIn().marks[uid] == crZeroMarks() &&
+          crIn().points.diff(crEx().points).affectedKeys().hasOnly([uid]) &&
+          crIn().points[uid] == 0;
+      }
+
+      // Toimenpide B: isäntä käynnistää pelin (vähintään kaksi pelaajaa), peli ei muutu muuten.
+      function crIsHostStarting() {
+        return existing().hostUserId == request.auth.uid &&
+          existing().status == 'waiting' &&
+          incoming().status == 'playing' &&
+          existing().connectedPlayers.size() >= 2 &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cricket', 'version', 'updatedAt']) &&
+          crIn().diff(crEx()).affectedKeys().hasOnly(['updatedAt']) &&
+          crEx().isFinished == false;
+      }
+
+      // Heitetyn numeron (sektori == nv) tarkistus: vain tämän numeron merkinnät muuttuvat, uusi arvo on
+      // enintään kolme, ja pisteitä tulee vain ylimääräisistä osumista (osumat yli kolmen kertaa numeron arvo).
+      // Muiden numeroiden kutsut palaavat heti (s != nv), jotta sääntöjen 1000 lausekkeen raja ei ylity.
+      function crSectorOk(k, nv, s, m) {
+        return s != nv || (
+          crIn().marks[crMe()].diff(crEx().marks[crMe()]).affectedKeys().hasOnly([k]) &&
+          crIn().marks[crMe()][k] ==
+            (crEx().marks[crMe()][k] + m > 3 ? 3 : crEx().marks[crMe()][k] + m) &&
+          (crIn().points[crMe()] == crEx().points[crMe()] ||
+            (crEx().marks[crMe()][k] + m > 3 &&
+              crIn().points[crMe()] == crEx().points[crMe()] + (crEx().marks[crMe()][k] + m - 3) * s))
+        );
+      }
+
+      // Pelaajan i pisteet eivät ylitä voittajan pisteitä (pelaajaa i ei ole tai se on heittäjä itse).
+      function crLeads(i) {
+        return i >= crEx().players.size() ||
+          crEx().players[i].id == request.auth.uid ||
+          crIn().points[request.auth.uid] >= crIn().points[crEx().players[i].id];
+      }
+
+      function crAllClosed() {
+        let m = crIn().marks[request.auth.uid];
+        return m['15'] == 3 && m['16'] == 3 && m['17'] == 3 && m['18'] == 3 && m['19'] == 3 && m['20'] == 3 && m['25'] == 3;
+      }
+
+      // Tikan vaikutus: sallitut sektorit sekä oikea merkintöjen ja pisteiden muutos.
+      function crDartValid(e) {
+        let s = e.dart.sector;
+        let m = e.dart.multiplier;
+        return e.type == 'dart' &&
+          m in [1, 2, 3] &&
+          s in [0, 15, 16, 17, 18, 19, 20, 25] &&
+          (s != 25 || m < 3) &&
+          (s == 0 ?
+            (crIn().marks[crMe()] == crEx().marks[crMe()] && crIn().points[crMe()] == crEx().points[crMe()]) :
+            (crSectorOk('15', 15, s, m) && crSectorOk('16', 16, s, m) && crSectorOk('17', 17, s, m) &&
+              crSectorOk('18', 18, s, m) && crSectorOk('19', 19, s, m) && crSectorOk('20', 20, s, m) &&
+              crSectorOk('25', 25, s, m)));
+      }
+
+      // Vuoron rakenne tikan jälkeen: seuraava tikka, kolmannen tikan jälkeen vuoronvaihto tai voitto.
+      function crDartTurnOk() {
+        return (
+          crIn().isFinished != true && (
+            (
+              crIn().currentTurnDarts.size() == crEx().currentTurnDarts.size() + 1 &&
+              crEx().currentTurnDarts.size() <= 1 &&
+              crIn().currentTurnDarts.hasAll(crEx().currentTurnDarts) &&
+              crIn().turns == crEx().turns &&
+              crIn().activePlayerIndex == crEx().activePlayerIndex
+            ) || (
+              crEx().currentTurnDarts.size() == 2 &&
+              crIn().currentTurnDarts.size() == 0 &&
+              crIn().turns.size() == crEx().turns.size() + 1 &&
+              crIn().turns[crEx().turns.size()].playerId == crMe() &&
+              crIn().activePlayerIndex == (crEx().activePlayerIndex + 1) % crEx().players.size()
+            )
+          )
+        ) || (
+          crIn().isFinished == true &&
+          crIn().winnerPlayerId == crMe() &&
+          incoming().status == 'finished' &&
+          crIn().currentTurnDarts.size() == 0 &&
+          crIn().turns.size() == crEx().turns.size() + 1 &&
+          crIn().turns[crEx().turns.size()].playerId == crMe() &&
+          crIn().activePlayerIndex == crEx().activePlayerIndex &&
+          crAllClosed() &&
+          crLeads(0) && crLeads(1) && crLeads(2) && crLeads(3) && crLeads(4) && crLeads(5)
+        );
+      }
+
+      // Vuoron päättäminen ennen kolmatta tikkaa: merkinnät ja pisteet eivät muutu, vuoro siirtyy.
+      function crEndTurnValid(e) {
+        return e.type == 'end_turn' &&
+          crIn().marks == crEx().marks &&
+          crIn().points == crEx().points &&
+          crIn().isFinished != true &&
+          crIn().currentTurnDarts.size() == 0 &&
+          crIn().turns.size() == crEx().turns.size() + 1 &&
+          crIn().turns[crEx().turns.size()].playerId == crMe() &&
+          crIn().turns[crEx().turns.size()].darts == crEx().currentTurnDarts &&
+          crIn().activePlayerIndex == (crEx().activePlayerIndex + 1) % crEx().players.size();
+      }
+
+      // Toimenpide C: vuorossa oleva pelaaja lähettää tikan tai päättää vuoronsa.
+      function crIsThrowing() {
+        return incoming().diff(existing()).affectedKeys().hasOnly(['cricket', 'status', 'version', 'updatedAt']) &&
+          existing().status == 'playing' &&
+          crEx().isFinished != true &&
+          incoming().hostUserId == existing().hostUserId &&
+          incoming().roomCode == existing().roomCode &&
+          incoming().connectedPlayers == existing().connectedPlayers &&
+          crEx().players[crEx().activePlayerIndex].id == crMe() &&
+          crIn().players == crEx().players &&
+          crIn().diff(crEx()).affectedKeys().hasOnly([
+            'marks', 'points', 'currentTurnDarts', 'turns', 'events', 'activePlayerIndex',
+            'isFinished', 'winnerPlayerId', 'finishedAt', 'updatedAt'
+          ]) &&
+          incoming().status == (crIn().isFinished == true ? 'finished' : 'playing') &&
+          crIn().marks.diff(crEx().marks).affectedKeys().hasOnly([crMe()]) &&
+          crIn().points.diff(crEx().points).affectedKeys().hasOnly([crMe()]) &&
+          crIn().events.size() == crEx().events.size() + 1 &&
+          (crIn().isFinished == true || !('winnerPlayerId' in crIn())) &&
+          (
+            (crDartValid(crIn().events[crEx().events.size()]) && crDartTurnOk()) ||
+            crEndTurnValid(crIn().events[crEx().events.size()])
+          );
+      }
+    }
   }
 }
