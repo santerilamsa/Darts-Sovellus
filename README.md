@@ -42,6 +42,8 @@ Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (pro
 | `npm run build` | Tekee tuotantobuildin (`dist/`) |
 | `npm run lint` | Tyyppitarkistus |
 | `npm test` | Ajaa yksikkötestit |
+| `npm run test:e2e` | Ajaa Playwright-päästä päähän -testit selaimessa |
+| `npm run test:rules:emulator` | Testaa Firestore-säännöt Firebase-emulaattorilla |
 
 ## Jatkokehitysehdotukset
 
