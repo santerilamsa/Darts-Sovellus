@@ -155,15 +155,19 @@ interface AtcGameProps {
   inputBlocked: boolean;
   onUpdate: (next: AtcState) => void;
   onAbandon: () => void;
+  // Verkkopeli: ei kumoamista eikä kesken lopettamista (säännöt sallivat vain etenevät tikat).
+  online?: boolean;
+  // Lisäsisältö otsikon alla (esim. vastustajien tilanne).
+  extra?: React.ReactNode;
 }
 
 /** Käynnissä oleva Around the Clock: osuma tai huti nykyiseen kohteeseen. */
-export const AtcGame: React.FC<AtcGameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon }) => {
+export const AtcGame: React.FC<AtcGameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon, online = false, extra }) => {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const target = atcCurrentTarget(state);
   const targets = getAtcTargets(state.includeBull);
   const sum = atcSummary(state);
-  const canUndo = state.darts.length > 0;
+  const canUndo = !online && state.darts.length > 0;
 
   // Näppäimistö: H/1 = osuma, M/0 = huti, Backspace = kumoa.
   useEffect(() => {
@@ -197,15 +201,19 @@ export const AtcGame: React.FC<AtcGameProps> = ({ state, isFi, inputBlocked, onU
           <span className="font-semibold text-chalk">Around the Clock</span>
           <span className="text-xs text-stone-400">{state.playerName}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => setConfirmEnd(true)}
-          className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
-        >
-          <Flag className="w-4 h-4" />
-          {isFi ? 'Lopeta' : 'End'}
-        </button>
+        {!online && (
+          <button
+            type="button"
+            onClick={() => setConfirmEnd(true)}
+            className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
+          >
+            <Flag className="w-4 h-4" />
+            {isFi ? 'Lopeta' : 'End'}
+          </button>
+        )}
       </div>
+
+      {extra}
 
       <div className="relative overflow-hidden rounded-2xl bg-panel border border-line p-5 text-center space-y-3">
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent opacity-60" aria-hidden="true" />
@@ -260,21 +268,27 @@ export const AtcGame: React.FC<AtcGameProps> = ({ state, isFi, inputBlocked, onU
         </button>
       </div>
 
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onUpdate(atcUndo(state))}
-          disabled={!canUndo}
-          className="ml-auto px-3 py-2 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk disabled:opacity-40 min-h-[44px] flex items-center gap-1.5"
-        >
-          <RotateCcw className="w-4 h-4" />
-          {isFi ? 'Kumoa' : 'Undo'}
-        </button>
-      </div>
+      {!online && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onUpdate(atcUndo(state))}
+            disabled={!canUndo}
+            className="ml-auto px-3 py-2 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk disabled:opacity-40 min-h-[44px] flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-4 h-4" />
+            {isFi ? 'Kumoa' : 'Undo'}
+          </button>
+        </div>
+      )}
       <p className="hidden md:block text-[11px] text-stone-500">
-        {isFi
-          ? 'Näppäimet: H tai 1 = osuma, M tai 0 = huti, Backspace = kumoa.'
-          : 'Keys: H or 1 = hit, M or 0 = miss, Backspace = undo.'}
+        {online
+          ? isFi
+            ? 'Näppäimet: H tai 1 = osuma, M tai 0 = huti. Verkkopelissä tikkaa ei voi kumota.'
+            : 'Keys: H or 1 = hit, M or 0 = miss. Darts cannot be undone in online games.'
+          : isFi
+            ? 'Näppäimet: H tai 1 = osuma, M tai 0 = huti, Backspace = kumoa.'
+            : 'Keys: H or 1 = hit, M or 0 = miss, Backspace = undo.'}
       </p>
     </div>
   );

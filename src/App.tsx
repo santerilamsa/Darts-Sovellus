@@ -537,6 +537,12 @@ export default function App() {
     StorageService.saveActiveTraining(session);
   };
 
+  // [AI] Päättynyt verkkoharjoituspeli (Halve-It, Around the Clock) tallennetaan harjoitushistoriaan koskematta käynnissä olevaan yksinpeliin.
+  const handleSaveOnlineTraining = (session: TrainingSession) => {
+    StorageService.saveCompletedTraining(session);
+    setTrainingHistory(StorageService.getTrainingHistory());
+  };
+
   const handleFinishTraining = (session: TrainingSession) => {
     StorageService.saveCompletedTraining(session);
     setActiveTraining(null);
@@ -628,6 +634,7 @@ export default function App() {
             profile={profile}
             onFinishMatch={handleFinishMatch}
             onFinishCricket={handleSaveOnlineCricket}
+            onFinishTraining={handleSaveOnlineTraining}
             language={settings.language}
             onLogin={handleLeaveGuest}
           />

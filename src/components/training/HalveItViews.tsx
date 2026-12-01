@@ -49,14 +49,18 @@ interface HalveItGameProps {
   inputBlocked: boolean;
   onUpdate: (next: HalveItState) => void;
   onAbandon: () => void;
+  // Verkkopeli: ei kumoamista eikä kesken lopettamista (säännöt sallivat vain etenevät tikat).
+  online?: boolean;
+  // Lisäsisältö otsikon alla (esim. vastustajien tilanne).
+  extra?: React.ReactNode;
 }
 
 /** Käynnissä oleva Halve-It: kolme tikkaa per kierros, valitaan kunkin tikan pisteet. */
-export const HalveItGame: React.FC<HalveItGameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon }) => {
+export const HalveItGame: React.FC<HalveItGameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon, online = false, extra }) => {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const target = halveItTarget(state);
   const sum = halveItSummary(state);
-  const canUndo = state.currentDarts.length > 0 || state.rounds.length > 0;
+  const canUndo = !online && (state.currentDarts.length > 0 || state.rounds.length > 0);
   const dartNo = state.currentDarts.length + 1;
 
   const add = (points: number) => {
@@ -165,15 +169,19 @@ export const HalveItGame: React.FC<HalveItGameProps> = ({ state, isFi, inputBloc
           <span className="font-semibold text-chalk">Halve-It</span>
           <span className="text-xs text-stone-400">{state.playerName}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => setConfirmEnd(true)}
-          className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
-        >
-          <Flag className="w-4 h-4" />
-          {isFi ? 'Lopeta' : 'End'}
-        </button>
+        {!online && (
+          <button
+            type="button"
+            onClick={() => setConfirmEnd(true)}
+            className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
+          >
+            <Flag className="w-4 h-4" />
+            {isFi ? 'Lopeta' : 'End'}
+          </button>
+        )}
       </div>
+
+      {extra}
 
       <div className="relative overflow-hidden rounded-2xl bg-panel border border-line p-5 text-center space-y-3">
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent opacity-60" aria-hidden="true" />
@@ -228,17 +236,19 @@ export const HalveItGame: React.FC<HalveItGameProps> = ({ state, isFi, inputBloc
 
       {renderInput()}
 
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onUpdate(halveItUndo(state))}
-          disabled={!canUndo}
-          className="ml-auto px-3 py-2 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk disabled:opacity-40 min-h-[44px] flex items-center gap-1.5"
-        >
-          <RotateCcw className="w-4 h-4" />
-          {isFi ? 'Kumoa' : 'Undo'}
-        </button>
-      </div>
+      {!online && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onUpdate(halveItUndo(state))}
+            disabled={!canUndo}
+            className="ml-auto px-3 py-2 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk disabled:opacity-40 min-h-[44px] flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-4 h-4" />
+            {isFi ? 'Kumoa' : 'Undo'}
+          </button>
+        </div>
+      )}
       <p className="text-[11px] text-stone-500">
         {isFi
           ? 'Valitse jokaisen tikan pisteet. Jos kaikki kolme tikkaa menevät ohi, pisteet puolitetaan.'
