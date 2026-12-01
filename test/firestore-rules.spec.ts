@@ -11,7 +11,8 @@
 
 import { initializeTestEnvironment, assertFails, assertSucceeds, RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { initializeMatch, processThrow, createDartThrow } from '../src/engine/scoring';
-import type { MatchState, Multiplier, Player } from '../src/types/darts';
+import { createCricket, cricketThrow, cricketEndTurn } from '../src/engine/cricket';
+import type { CricketDart, CricketState, MatchState, Multiplier, Player } from '../src/types/darts';
 import * as fs from 'fs';
 import * as path from 'path';
 
@@ -444,6 +445,189 @@ export async function runEmulatorRulesTests() {
     // [AI] Bob yrittää lisätä ottelun Alicen historiaan omalla nimellään
     await assertFails(bobDb.collection('matches').doc('alice_match_205').set({ ...aliceMatch, id: 'match_205', createdBy: 'bob' }));
     console.log('PASS 24: Pushing a match into another users history blocked.');
+
+    // -----------------------------------------------------------------------
+    // [AI] Verkko-Cricket-huoneet (onlineCricketRooms): luonti, liittyminen, käynnistys, tikat ja väärennökset
+    // -----------------------------------------------------------------------
+    const carolDb = testEnv.authenticatedContext('carol', { email: 'carol@example.com' }).firestore();
+    const crPlayer = (id: string): Player => ({ id, name: id, isGuest: false, avatarColor: '#fff' });
+    const crDart = (sector: number, multiplier: 1 | 2 | 3 = 1): CricketDart => ({ sector, multiplier });
+    // Firestore ei hyväksy undefined-arvoja: poistetaan ne samalla tavalla kuin sovellus tallentaa tilan.
+    const strip = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+    const roomDoc = (db: typeof aliceDb, code: string) => db.collection('onlineCricketRooms').doc(code);
+    const hostRoom = (state: CricketState, code: string) => ({
+      roomCode: code,
+      hostUserId: 'alice',
+      hostName: 'alice',
+      status: 'waiting',
+      version: 1,
+      connectedPlayers: [{ userId: 'alice', name: 'alice', avatarColor: '#fff', isHost: true }],
+      cricket: strip(state),
+      createdAt: Date.now(),
+      updatedAt: Date.now()
+    });
+    /** Kirjoittaa Cricket-tilan huoneeseen yhtenä päivityksenä (kuten sovellus tekee). */
+    const writeCricket = (db: typeof aliceDb, code: string, state: CricketState, version = 3) =>
+      roomDoc(db, code).update({
+        cricket: strip(state),
+        status: state.isFinished ? 'finished' : 'playing',
+        version,
+        updatedAt: Date.now()
+      });
+    /** Luo huoneen, jossa alice (isäntä) ja bob pelaavat ja peli on käynnissä. */
+    const startedRoom = async (code: string) => {
+      const hostState = createCricket([crPlayer('alice')], 1000, `cr_${code}`);
+      await assertSucceeds(roomDoc(aliceDb, code).set(hostRoom(hostState, code)));
+      const bothState = createCricket([crPlayer('alice'), crPlayer('bob')], 1000, `cr_${code}`);
+      await assertSucceeds(
+        roomDoc(bobDb, code).update({
+          connectedPlayers: [
+            { userId: 'alice', name: 'alice', avatarColor: '#fff', isHost: true },
+            { userId: 'bob', name: 'bob', avatarColor: '#fff', isHost: false }
+          ],
+          cricket: strip(bothState),
+          version: 2,
+          updatedAt: Date.now()
+        })
+      );
+      await assertSucceeds(
+        roomDoc(aliceDb, code).update({ status: 'playing', cricket: strip({ ...bothState, updatedAt: Date.now() }), version: 3, updatedAt: Date.now() })
+      );
+      return bothState;
+    };
+
+    // 25: huoneen luonti. Väärennetyt aloitustilat hylätään.
+    const crHostState = createCricket([crPlayer('alice')], 1000, 'cr_a');
+    await assertSucceeds(roomDoc(aliceDb, 'CRA').set(hostRoom(crHostState, 'CRA')));
+    await assertFails(roomDoc(bobDb, 'CRB').set(hostRoom(crHostState, 'CRB'))); // toisen nimissä
+    await assertFails(roomDoc(aliceDb, 'CRC').set({ ...hostRoom(crHostState, 'CRC'), cricket: strip({ ...crHostState, points: { alice: 50 } }) }));
+    await assertFails(
+      roomDoc(aliceDb, 'CRD').set({
+        ...hostRoom(crHostState, 'CRD'),
+        cricket: strip({ ...crHostState, marks: { alice: { 15: 0, 16: 0, 17: 0, 18: 0, 19: 0, 20: 3, 25: 0 } } })
+      })
+    );
+    await assertFails(unauthedDb.collection('onlineCricketRooms').doc('CRE').set(hostRoom(crHostState, 'CRE')));
+    console.log('PASS 25: Cricket room creation accepted only as the host with a clean starting state.');
+
+    // 26: liittyminen. Liittyjä lisää vain itsensä nollamerkinnöillä.
+    const crBoth = createCricket([crPlayer('alice'), crPlayer('bob')], 1000, 'cr_a');
+    const joinUpdate = (state: CricketState, players: string[]) => ({
+      connectedPlayers: players.map((id) => ({ userId: id, name: id, avatarColor: '#fff', isHost: id === 'alice' })),
+      cricket: strip(state),
+      version: 2,
+      updatedAt: Date.now()
+    });
+    await assertFails(roomDoc(bobDb, 'CRA').update(joinUpdate({ ...crBoth, marks: { ...crBoth.marks, bob: { ...crBoth.marks.bob, 20: 3 } } }, ['alice', 'bob'])));
+    await assertFails(roomDoc(bobDb, 'CRA').update(joinUpdate({ ...crBoth, points: { ...crBoth.points, bob: 100 } }, ['alice', 'bob'])));
+    await assertFails(roomDoc(bobDb, 'CRA').update(joinUpdate(createCricket([crPlayer('alice'), crPlayer('carol')], 1000, 'cr_a'), ['alice', 'carol']))); // lisää toisen
+    await assertSucceeds(roomDoc(bobDb, 'CRA').update(joinUpdate(crBoth, ['alice', 'bob'])));
+    console.log('PASS 26: Joining a Cricket room adds only the joiner with zero marks.');
+
+    // 27: käynnistys. Vain isäntä, vähintään kaksi pelaajaa, peli ei muutu.
+    await assertFails(roomDoc(bobDb, 'CRA').update({ status: 'playing', version: 3, updatedAt: Date.now() }));
+    await assertFails(roomDoc(aliceDb, 'CRA').update({ status: 'playing', cricket: strip({ ...crBoth, points: { alice: 40, bob: 0 } }), version: 3, updatedAt: Date.now() }));
+    await assertSucceeds(roomDoc(aliceDb, 'CRA').update({ status: 'playing', version: 3, updatedAt: Date.now() }));
+    await assertSucceeds(roomDoc(aliceDb, 'CRSOLO').set(hostRoom(createCricket([crPlayer('alice')], 1000, 'cr_s'), 'CRSOLO')));
+    await assertFails(roomDoc(aliceDb, 'CRSOLO').update({ status: 'playing', version: 2, updatedAt: Date.now() }));
+    console.log('PASS 27: Only the host can start, with at least two players and no state changes.');
+
+    // 28: tikat. Vain vuorossa oleva heittää, ja tikka vaikuttaa oikein.
+    const t1 = cricketThrow(crBoth, crDart(20, 3), 2000);
+    await assertFails(writeCricket(bobDb, 'CRA', t1)); // ei bobin vuoro
+    await assertFails(writeCricket(carolDb, 'CRA', t1)); // ulkopuolinen
+    await assertSucceeds(writeCricket(aliceDb, 'CRA', t1));
+    const t2 = cricketThrow(t1, crDart(20, 3), 2001); // 20 on suljettu, bob ei ole sulkenut: +60
+    await assertSucceeds(writeCricket(aliceDb, 'CRA', t2));
+    console.log('PASS 28: Active player throws are accepted; others are blocked; extra hits score.');
+
+    // 29: väärennökset aktiivisen heittäjän tilassa
+    const cheat = async (mutate: (s: CricketState) => CricketState, base: CricketState = t1) => {
+      await assertFails(writeCricket(aliceDb, 'CRA', mutate(strip(cricketThrow(base, crDart(19, 1), 2100)))));
+    };
+    await cheat((s) => ({ ...s, marks: { ...s.marks, alice: { ...s.marks.alice, 19: 3 } } })); // yhdellä tikalla kolme merkintää
+    await cheat((s) => ({ ...s, marks: { ...s.marks, bob: { ...s.marks.bob, 19: 2 } } })); // toisen pelaajan tila
+    await cheat((s) => ({ ...s, points: { ...s.points, alice: s.points.alice + 100 } })); // ylimääräiset pisteet
+    await cheat((s) => ({ ...s, points: { ...s.points, bob: 50 } })); // toisen pisteet
+    await cheat((s) => ({ ...s, events: s.events.slice(0, -1) })); // tapahtumaa ei lisätty
+    await cheat((s) => ({ ...s, activePlayerIndex: 1 })); // vuoro vaihtuu kesken vuoron
+    await cheat((s) => ({ ...s, players: [...s.players].reverse() })); // pelaajalista muutettu
+    await cheat((s) => ({ ...s, isFinished: true, winnerPlayerId: 'alice' })); // väärennetty voitto
+    await cheat((s) => ({ ...s, currentTurnDarts: [] })); // vuoron tikat tyhjennetty
+    await assertFails(
+      roomDoc(aliceDb, 'CRA').update({ cricket: strip({ ...cricketThrow(t1, crDart(19, 1), 2100) }), status: 'finished', version: 9, updatedAt: Date.now() })
+    ); // status ei vastaa tilaa
+    await assertFails(roomDoc(aliceDb, 'CRA').update({ hostUserId: 'bob', version: 9, updatedAt: Date.now() })); // ylimääräinen kenttä
+    // Heitto ohi ei saa tuottaa merkintöjä eikä pisteitä
+    await assertFails(writeCricket(aliceDb, 'CRA', { ...strip(cricketThrow(t1, crDart(0, 1), 2100)), marks: { ...t1.marks, alice: { ...t1.marks.alice, 18: 1 } } }));
+    console.log('PASS 29: Forged marks, points, turn order, history and wins are blocked.');
+
+    // 30: vuoron vaihto kolmannella tikalla, manuaalinen vuoron päättäminen ja uuden heittäjän vuoro
+    const t3 = cricketThrow(t2, crDart(19, 3), 2002); // kolmas tikka: vuoro siirtyy bobille
+    await assertSucceeds(writeCricket(aliceDb, 'CRA', t3));
+    await assertFails(writeCricket(aliceDb, 'CRA', cricketThrow(t3, crDart(18, 1), 2003))); // alice ei ole enää vuorossa
+    const b1 = cricketThrow(t3, crDart(18, 2), 2003);
+    await assertSucceeds(writeCricket(bobDb, 'CRA', b1));
+    const bEnd = cricketEndTurn(b1, 2004);
+    await assertFails(writeCricket(bobDb, 'CRA', { ...strip(bEnd), activePlayerIndex: 1 })); // vuoro ei vaihtunut
+    await assertSucceeds(writeCricket(bobDb, 'CRA', bEnd));
+    console.log('PASS 30: Turn passes after three darts or an explicit end turn.');
+
+    // 31: täysi voittopeli tikka tikalta ja väärennetty voitto
+    let g = await startedRoom('CRWIN');
+    const play = async (db: typeof aliceDb, darts: CricketDart[]) => {
+      for (const d of darts) {
+        g = cricketThrow(g, d, 3000);
+        await assertSucceeds(writeCricket(db, 'CRWIN', g));
+      }
+    };
+    await play(aliceDb, [crDart(20, 3), crDart(19, 3), crDart(18, 3)]);
+    await play(bobDb, [crDart(0), crDart(0), crDart(0)]);
+    await play(aliceDb, [crDart(17, 3), crDart(16, 3), crDart(15, 3)]);
+    await play(bobDb, [crDart(0), crDart(0), crDart(0)]);
+    // Väärennetty voitto: bull vielä auki
+    await assertFails(
+      writeCricket(aliceDb, 'CRWIN', {
+        ...strip(cricketThrow(g, crDart(25, 1), 3001)),
+        isFinished: true,
+        winnerPlayerId: 'alice'
+      })
+    );
+    await play(aliceDb, [crDart(25, 2), crDart(25, 1)]);
+    if (!(g.isFinished && g.winnerPlayerId === 'alice')) throw new Error('Cricket winner was not detected');
+    await assertFails(writeCricket(aliceDb, 'CRWIN', cricketThrow(g, crDart(20, 1), 3002))); // päättynyttä peliä ei voi jatkaa
+    console.log('PASS 31: Full Cricket game accepted dart by dart; forged win blocked; finished game locked.');
+
+    // 32: vastustajalla enemmän pisteitä: sulkeminen ei vielä voita
+    let h = await startedRoom('CRLEAD');
+    const playH = async (db: typeof aliceDb, darts: CricketDart[]) => {
+      for (const d of darts) {
+        h = cricketThrow(h, d, 4000);
+        await assertSucceeds(writeCricket(db, 'CRLEAD', h));
+      }
+    };
+    await playH(aliceDb, [crDart(20, 3), crDart(0), crDart(0)]);
+    await playH(bobDb, [crDart(19, 3), crDart(19, 3), crDart(0)]); // bob +57
+    await playH(aliceDb, [crDart(19, 3), crDart(18, 3), crDart(17, 3)]);
+    await playH(bobDb, [crDart(0), crDart(0), crDart(0)]);
+    await playH(aliceDb, [crDart(16, 3), crDart(15, 3), crDart(25, 2)]);
+    await playH(bobDb, [crDart(0), crDart(0), crDart(0)]);
+    await assertFails(
+      writeCricket(aliceDb, 'CRLEAD', {
+        ...strip(cricketThrow(h, crDart(25, 1), 4001)),
+        isFinished: true,
+        winnerPlayerId: 'alice'
+      })
+    ); // alice on sulkenut kaiken, mutta bob johtaa pisteissä
+    await assertSucceeds(writeCricket(aliceDb, 'CRLEAD', cricketThrow(h, crDart(25, 1), 4001)));
+    console.log('PASS 32: Closing everything while behind on points does not win.');
+
+    // 33: poisto ja luku
+    await assertFails(bobDb.collection('onlineCricketRooms').doc('CRA').delete());
+    await assertSucceeds(roomDoc(bobDb, 'CRA').get());
+    await assertFails(unauthedDb.collection('onlineCricketRooms').doc('CRA').get());
+    await assertSucceeds(aliceDb.collection('onlineCricketRooms').doc('CRA').delete());
+    console.log('PASS 33: Only the host can delete a Cricket room; signed-in users can read it.');
 
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {

@@ -379,6 +379,12 @@ export default function App() {
     handleStartCricket(finished.players);
   };
 
+  // [AI] Päättynyt verkko-Cricket tallennetaan tilastoihin (paikalliseen Cricket-historiaan), kuten paikallinen peli.
+  const handleSaveOnlineCricket = (finished: CricketState) => {
+    StorageService.saveCompletedCricket(finished);
+    setCricketHistory(StorageService.getCricketHistory());
+  };
+
   const handleAbandonCricket = () => {
     StorageService.saveActiveCricket(null);
     setActiveCricket(null);
@@ -581,6 +587,7 @@ export default function App() {
             currentUser={currentUser}
             profile={profile}
             onFinishMatch={handleFinishMatch}
+            onFinishCricket={handleSaveOnlineCricket}
             language={settings.language}
             onLogin={handleLeaveGuest}
           />

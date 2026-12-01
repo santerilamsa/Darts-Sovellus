@@ -2,8 +2,10 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { User } from 'firebase/auth';
-import { UserProfile, MatchState, GameMode, FinishRule } from '../../types/darts';
-import { FirestoreService, OnlineRoomData } from '../../firebase/service';
+import { UserProfile, MatchState, GameMode, FinishRule, CricketState } from '../../types/darts';
+import { FirestoreService, OnlineRoomData, OnlineCricketRoom as CricketRoomData } from '../../firebase/service';
+import { createCricket } from '../../engine/cricket';
+import { OnlineCricketRoom } from './OnlineCricketRoom';
 import { loginWithGoogle } from '../../firebase/config';
 import { initializeMatch } from '../../engine/scoring';
 import { ActiveGameView } from '../game/ActiveGameView';
@@ -26,6 +28,8 @@ interface MultiplayerViewProps {
   language?: 'fi' | 'en';
   onLogin?: () => void;
   preferredDouble?: number;
+  // [AI] Päättynyt verkko-Cricket tallennetaan tilastoihin (paikalliseen Cricket-historiaan).
+  onFinishCricket?: (game: CricketState) => void;
 }
 
 // [AI] Huonekoodi kryptografisesti satunnaisista merkeistä. Sekoittuvat merkit (0/O, 1/I/L) on jätetty pois.
@@ -43,7 +47,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   onFinishMatch,
   language = 'fi',
   onLogin,
-  preferredDouble
+  preferredDouble,
+  onFinishCricket
 }) => {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [currentRoom, setCurrentRoom] = useState<OnlineRoomData | null>(null);
@@ -54,6 +59,10 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
 
   // Match configuration for new room
   const [mode, setMode] = useState<GameMode>(501);
+  // [AI] Cricket-huone ja huonetyypin valinnat: Cricket on oma pelimuotonsa, harjoituspeli valitaan pudotusvalikosta.
+  const [currentCricketRoom, setCurrentCricketRoom] = useState<CricketRoomData | null>(null);
+  const [isCricketMode, setIsCricketMode] = useState(false);
+  const [practiceGame, setPracticeGame] = useState<'' | '101'>('');
   const [finishRule, setFinishRule] = useState<FinishRule>('double_out');
   const [setsToWin] = useState(1);
   const [legsToWin] = useState(2);
@@ -140,6 +149,36 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         ...profile,
         id: currentUser.uid
       };
+      if (isCricketMode && practiceGame === '') {
+        const game = createCricket([
+          {
+            id: currentUser.uid,
+            name: profile.nickname || profile.firstName,
+            isGuest: false,
+            avatarColor: profile.avatarColor || '#00C896'
+          }
+        ]);
+        await FirestoreService.createCricketRoom(code, hostUser, game);
+        setCurrentCricketRoom({
+          roomCode: code,
+          hostUserId: currentUser.uid,
+          hostName: profile.nickname || profile.firstName,
+          cricket: game,
+          status: 'waiting',
+          version: 1,
+          connectedPlayers: [
+            {
+              userId: currentUser.uid,
+              name: profile.nickname || profile.firstName,
+              avatarColor: profile.avatarColor || '#00C896',
+              isHost: true
+            }
+          ],
+          createdAt: Date.now(),
+          updatedAt: Date.now()
+        });
+        return;
+      }
       const initialMatch = initializeMatch(
         [
           {
@@ -206,7 +245,13 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       if (room) {
         setCurrentRoom(room);
       } else {
-        setErrorMsg(isFi ? 'Huonetta ei löytynyt.' : 'Room not found.');
+        // [AI] Koodi voi olla Cricket-huoneen koodi.
+        const cricketRoom = await FirestoreService.joinCricketRoom(cleanCode, userToJoin);
+        if (cricketRoom) {
+          setCurrentCricketRoom(cricketRoom);
+        } else {
+          setErrorMsg(isFi ? 'Huonetta ei löytynyt.' : 'Room not found.');
+        }
       }
     } catch (err: unknown) {
       console.error(err);
@@ -255,6 +300,23 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     setCopiedCode(true);
     setTimeout(() => setCopiedCode(false), 2000);
   };
+
+  // [AI] Verkko-Cricket-huone (odotushuone ja peli) korvaa koko näkymän.
+  if (currentUser && currentCricketRoom) {
+    return (
+      <OnlineCricketRoom
+        key={currentCricketRoom.roomCode}
+        initialRoom={currentCricketRoom}
+        userId={currentUser.uid}
+        language={language}
+        onExit={(message) => {
+          setCurrentCricketRoom(null);
+          if (message) setErrorMsg(message);
+        }}
+        onFinished={(game) => onFinishCricket?.(game)}
+      />
+    );
+  }
 
   // If in active online match
   if (currentRoom && (currentRoom.status === 'playing' || currentRoom.status === 'finished') && currentRoom.matchState) {
@@ -465,23 +527,66 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   {isFi ? 'Pelimuoto' : 'Mode'}
                 </label>
                 <div className="grid grid-cols-3 gap-2">
-                  {([501, 301, 101] as GameMode[]).map((m) => (
-                    <button
-                      key={m}
-                      type="button"
-                      onClick={() => setMode(m)}
-                      className={`py-2.5 rounded-lg text-xs font-semibold transition-all min-h-[44px] ${
-                        mode === m
-                          ? 'bg-chalk text-ink'
-                          : 'bg-raised text-stone-400 hover:text-chalk'
-                      }`}
-                    >
-                      {m}
-                    </button>
-                  ))}
+                  {([501, 301, 'cricket'] as const).map((m) => {
+                    const selected = practiceGame === '' && (m === 'cricket' ? isCricketMode : !isCricketMode && mode === m);
+                    return (
+                      <button
+                        key={m}
+                        type="button"
+                        onClick={() => {
+                          setPracticeGame('');
+                          if (m === 'cricket') {
+                            setIsCricketMode(true);
+                          } else {
+                            setIsCricketMode(false);
+                            setMode(m);
+                          }
+                        }}
+                        aria-pressed={selected}
+                        className={`py-2.5 rounded-lg text-xs font-semibold transition-all min-h-[44px] ${
+                          selected ? 'bg-chalk text-ink' : 'bg-raised text-stone-400 hover:text-chalk'
+                        }`}
+                      >
+                        {m === 'cricket' ? 'Cricket' : m}
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 
+              {/* [AI] Harjoittelupelit pudotusvalikossa: valinta korvaa yllä olevan pelimuodon */}
+              <div>
+                <label htmlFor="mp-practice" className="text-xs font-medium text-stone-400 block mb-1">
+                  {isFi ? 'Harjoittelu' : 'Practice'}
+                </label>
+                <select
+                  id="mp-practice"
+                  value={practiceGame}
+                  onChange={(e) => {
+                    const value = e.target.value as '' | '101';
+                    setPracticeGame(value);
+                    if (value === '101') {
+                      setIsCricketMode(false);
+                      setMode(101);
+                    } else if (mode === 101) {
+                      setMode(501);
+                    }
+                  }}
+                  className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-xs font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
+                >
+                  <option value="">{isFi ? 'Ei harjoittelua (ottelu)' : 'No practice (match)'}</option>
+                  <option value="101">{isFi ? '101 harjoitusottelu' : '101 practice match'}</option>
+                </select>
+                {practiceGame !== '' && (
+                  <p className="text-[11px] text-stone-500 mt-1">
+                    {isFi
+                      ? 'Harjoitusottelun tulokset eivät näy tilastoissa eikä tulostaulussa.'
+                      : 'Practice match results are not included in statistics or the leaderboard.'}
+                  </p>
+                )}
+              </div>
+
+              {!(isCricketMode && practiceGame === '') && (
               <div>
                 <label className="text-xs font-medium text-stone-400 block mb-1">
                   {isFi ? 'Lopetussääntö' : 'Finish Rule'}
@@ -495,6 +600,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   <option value="straight_out">Straight Out</option>
                 </select>
               </div>
+              )}
             </div>
 
             <button
