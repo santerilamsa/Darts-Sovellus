@@ -155,7 +155,7 @@ export function evaluateThrow(
   @remarks Code provenance requires author verification. */
 export function initializeMatch(
   players: Player[],
-  mode: GameMode = 501,
+  mode: number = 501,
   finishRule: FinishRule = 'double_out',
   setsToWin: number = 1,
   legsToWin: number = 2,
