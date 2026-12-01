@@ -173,7 +173,7 @@ export interface ChartLengths {
 
 // [AI] Harjoituspelit tallennetaan erillään otteluhistoriasta, jotta ottelutilastot eivät sotkeudu.
 // Uusi harjoituspeli lisätään tähän unioniin omalla game-tunnisteellaan.
-export type TrainingGameId = 'bobs27' | 'checkout121' | 'atc' | 'catch40';
+export type TrainingGameId = 'bobs27' | 'checkout121' | 'atc' | 'catch40' | 'halveit';
 
 /** Yksi Bob's 27 -kierros (kolme tikkaa yhteen tuplaan). */
 export interface Bobs27Round {
@@ -250,8 +250,33 @@ export interface Catch40State {
   finishedAt?: number;
 }
 
+/** Yksi Halve-It-kierros: kolme tikkaa kohteeseen. Jos mikään tikka ei osu, pisteet puolitetaan. */
+export interface HalveItRound {
+  target: string; // '15'–'20', 'D' (mikä tahansa tupla), 'T' (mikä tahansa tripla) tai 'B' (Bull)
+  darts: number[]; // jokaisen tikan pisteet (0 = ohi)
+  gained: number; // kierroksen pisteet
+  halved: boolean; // true = kaikki ohi, pisteet puolitettiin
+  scoreAfter: number;
+}
+
+/** Halve-It-pelin tila; päättynyt peli tallennetaan sellaisenaan harjoitushistoriaan. */
+export interface HalveItState {
+  id: string;
+  game: 'halveit';
+  playerId: string;
+  playerName: string;
+  score: number;
+  rounds: HalveItRound[];
+  currentDarts: number[]; // keskeneräisen kierroksen tikat
+  isFinished: boolean;
+  completed?: boolean; // true = kaikki kohteet pelattu, false = peli lopetettu kesken
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+}
+
 /** Kaikkien harjoituspelien tila (laajenee uusilla peleillä). */
-export type TrainingSession = Bobs27State | Checkout121State | AtcState | Catch40State;
+export type TrainingSession = Bobs27State | Checkout121State | AtcState | Catch40State | HalveItState;
 
 // [AI] Cricket on oma ottelumuotonsa: pelilogiikka ja historia ovat erillään x01-otteluista (MatchState).
 /** Yksi tikka Cricket-pelissä. sector 0 = huti, 25 = Bull. */

@@ -2,7 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Flag, Play, RotateCcw, Trophy, X, Zap } from 'lucide-react';
-import { AtcState, Bobs27State, Catch40State, Checkout121State, TrainingSession } from '../../types/darts';
+import { AtcState, Bobs27State, Catch40State, Checkout121State, HalveItState, TrainingSession } from '../../types/darts';
+import { HALVEIT_START, HALVEIT_TARGETS, createHalveIt, halveItBest, halveItUndo } from '../../engine/halveit';
+import { HalveItGame, HalveItHistoryList, HalveItResult } from './HalveItViews';
 import { CHECKOUT121_MAX_ATTEMPTS, CHECKOUT121_START, checkout121Undo, createCheckout121 } from '../../engine/checkout121';
 import {
   Checkout121Game,
@@ -75,6 +77,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const [atcIncludeBull, setAtcIncludeBull] = useState(false);
   const [finishedAtc, setFinishedAtc] = useState<AtcState | null>(null);
   const [finishedCatch40, setFinishedCatch40] = useState<Catch40State | null>(null);
+  const [finishedHalveIt, setFinishedHalveIt] = useState<HalveItState | null>(null);
   // [AI] X01-harjoituksen vapaa aloituspistemäärä; null = syöte ei kelpaa.
   const [practiceScoreText, setPracticeScoreText] = useState('101');
   const practiceScoreNum = Number(practiceScoreText);
@@ -92,6 +95,19 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const ownHistoryCatch40 = history.filter(
     (s): s is Catch40State => s.game === 'catch40' && s.playerId === playerId
   );
+
+  const ownHistoryHalveIt = history.filter(
+    (s): s is HalveItState => s.game === 'halveit' && s.playerId === playerId
+  );
+
+  const handleUpdateHalveIt = (next: HalveItState) => {
+    if (next.isFinished) {
+      onFinish(next);
+      setFinishedHalveIt(next);
+    } else {
+      onUpdateActive(next);
+    }
+  };
 
   const handleUpdateAtc = (next: AtcState) => {
     if (next.isFinished) {
@@ -235,6 +251,39 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           onReopen(finishedCatch40, reopened);
         }}
         onClose={() => setFinishedCatch40(null)}
+      />
+    );
+  }
+
+  if (activeSession && !activeSession.isFinished && activeSession.game === 'halveit') {
+    return (
+      <HalveItGame
+        key={activeSession.id}
+        state={activeSession}
+        isFi={isFi}
+        inputBlocked={inputBlocked}
+        onUpdate={handleUpdateHalveIt}
+        onAbandon={() => onUpdateActive(null)}
+      />
+    );
+  }
+
+  if (finishedHalveIt) {
+    return (
+      <HalveItResult
+        state={finishedHalveIt}
+        history={ownHistoryHalveIt}
+        isFi={isFi}
+        onPlayAgain={() => {
+          setFinishedHalveIt(null);
+          onUpdateActive(createHalveIt(playerId, playerName));
+        }}
+        onUndo={() => {
+          const reopened = halveItUndo(finishedHalveIt);
+          setFinishedHalveIt(null);
+          onReopen(finishedHalveIt, reopened);
+        }}
+        onClose={() => setFinishedHalveIt(null)}
       />
     );
   }
@@ -453,6 +502,44 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       </div>
 
       {ownHistoryAtc.length > 0 && <AtcHistoryList history={ownHistoryAtc} isFi={isFi} />}
+
+      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-chalk">Halve-It</h2>
+          <p className="text-sm text-stone-400 mt-1">
+            {isFi
+              ? `Aloitat ${HALVEIT_START} pisteestä ja heität kolme tikkaa jokaiseen kohteeseen: 15, 16, 17, 18, 19, 20, mikä tahansa tupla, mikä tahansa tripla ja Bull. Osumat lisäävät pisteet, mutta jos kaikki kolme tikkaa menevät ohi, pisteesi puolitetaan.`
+              : `Start on ${HALVEIT_START} and throw three darts at each target: 15, 16, 17, 18, 19, 20, any double, any triple and Bull. Hits add to your score, but if all three darts miss, your score is halved.`}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-4 text-xs text-stone-400">
+            <span>
+              {isFi ? 'Paras' : 'Best'}:{' '}
+              <strong className="text-chalk font-mono">{halveItBest(ownHistoryHalveIt) ?? '–'}</strong>
+            </span>
+            <span>
+              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistoryHalveIt.length}</strong>
+            </span>
+            <span>
+              {isFi ? 'Kierroksia' : 'Rounds'}: <strong className="text-chalk font-mono">{HALVEIT_TARGETS.length}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFinishedHalveIt(null);
+              onUpdateActive(createHalveIt(playerId, playerName));
+            }}
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+          >
+            <Play className="w-4 h-4 fill-ink" />
+            {isFi ? 'Aloita Halve-It' : 'Start Halve-It'}
+          </button>
+        </div>
+      </div>
+
+      {ownHistoryHalveIt.length > 0 && <HalveItHistoryList history={ownHistoryHalveIt} isFi={isFi} />}
 
       {onStartPractice101 && (
         <div className="bg-panel border border-line rounded-xl p-5 space-y-4">

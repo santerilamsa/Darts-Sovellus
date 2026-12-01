@@ -60,6 +60,46 @@ test.describe('Vierasvuoro', () => {
     await expect(page.getByRole('button', { name: /^(Kumoa|Undo)$/ })).toBeEnabled();
   });
 
+  test('Halve-It: osuma lisää pisteet, kolme huti-tikkaa puolittaa ja peli päättyy yhdeksän kierroksen jälkeen', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+    await page.getByRole('button', { name: /^(Harjoittelu|Training)$/ }).first().click();
+    await page.getByRole('button', { name: /^(Aloita Halve-It|Start Halve-It)$/ }).click();
+    await expect(page.getByTestId('halveit-score')).toHaveText('40');
+
+    // Kierros 15: yksi triple (45) + kaksi ohi -> 85.
+    await page.getByTestId('halveit-triple').click();
+    await page.getByTestId('halveit-miss').click();
+    await page.getByTestId('halveit-miss').click();
+    await expect(page.getByTestId('halveit-score')).toHaveText('85');
+
+    // Kierros 16: kolme ohi -> puolitus 42.
+    for (let i = 0; i < 3; i++) await page.getByTestId('halveit-miss').click();
+    await expect(page.getByTestId('halveit-score')).toHaveText('42');
+
+    // Kierrokset 17-20: kolme ohi kullakin (puolitukset 21, 10, 5, 2).
+    for (let i = 0; i < 12; i++) await page.getByTestId('halveit-miss').click();
+    await expect(page.getByTestId('halveit-score')).toHaveText('2');
+
+    // Tupla-kierros: D20 (40) + kaksi ohi -> 42.
+    await page.getByTestId('halveit-D20').click();
+    await page.getByTestId('halveit-miss').click();
+    await page.getByTestId('halveit-miss').click();
+    await expect(page.getByTestId('halveit-score')).toHaveText('42');
+
+    // Tripla-kierros: T20 (60) + kaksi ohi -> 102.
+    await page.getByTestId('halveit-T20').click();
+    await page.getByTestId('halveit-miss').click();
+    await page.getByTestId('halveit-miss').click();
+    await expect(page.getByTestId('halveit-score')).toHaveText('102');
+
+    // Bull-kierros: Bull (50) + kaksi ohi -> 152, peli päättyy.
+    await page.getByTestId('halveit-bull').click();
+    await page.getByTestId('halveit-miss').click();
+    await page.getByTestId('halveit-miss').click();
+    await expect(page.getByTestId('halveit-final')).toHaveText('152');
+  });
+
   test('Lopeta peli -painike kysyy vahvistuksen ja palauttaa valikkoon', async ({ page }) => {
     await startGuestGame(page);
     await page.getByRole('button', { name: /Lopeta peli|End game/ }).first().click();
