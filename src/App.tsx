@@ -589,10 +589,6 @@ export default function App() {
         <NewGameModal
           onStartMatch={handleStartNewMatch}
           onClose={() => setIsNewGameModalOpen(false)}
-          onOpenTraining={() => {
-            setIsNewGameModalOpen(false);
-            setCurrentPage('training');
-          }}
           defaultPlayers={players}
           language={settings.language}
           defaultPreferredDouble={settings.preferredDouble ?? null} // [AI]
