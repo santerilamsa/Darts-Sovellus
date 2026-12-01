@@ -1,7 +1,8 @@
 /** @file Displays player statistics and practice suggestions from recorded matches. Code provenance requires author verification. */
 
 import React, { useState } from 'react';
-import { MatchState, Player, PlayerStats } from '../../types/darts';
+import { MatchState, Player, PlayerStats, GameMode } from '../../types/darts';
+import { ModeFilter } from './ModeFilter';
 import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
 import { ChartLengths } from '../../types/darts'; // [A]
 import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [A]
@@ -18,6 +19,9 @@ interface StatisticsViewProps {
   language?: 'fi' | 'en';
   // [A] Käyttäjän asettamat kehitysgraafien pituudet (montako viimeisintä tulosta).
   chartLengths?: ChartLengths;
+  // [AI] Pelimuoto (501 / 301 / 101); App rajaa ottelut valintaan.
+  mode?: GameMode;
+  onModeChange?: (mode: GameMode) => void;
 }
 
 /** Displays player statistics and practice suggestions from recorded matches.  @remarks Code provenance requires author verification. */
@@ -25,7 +29,9 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   matches: allMatches,
   players,
   language = 'fi',
-  chartLengths = DEFAULT_CHART_LENGTHS // [A]
+  chartLengths = DEFAULT_CHART_LENGTHS, // [A]
+  mode = 501,
+  onModeChange
 }) => {
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(
     players[0]?.id || 'user_testaaja'
@@ -152,11 +158,14 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                 ? isFi ? 'Viimeiset 30 päivää' : 'Last 30 days'
                 : isFi ? 'Kaikki ottelut' : 'All matches'}
             {' · '}
+            {mode}
+            {' · '}
             {matches.length} {isFi ? 'ottelua' : matches.length === 1 ? 'match' : 'matches'}
           </p>
         </div>
 
         <div className="flex flex-col items-start sm:items-end gap-3">
+          {onModeChange && <ModeFilter mode={mode} onChange={onModeChange} language={language} />}
           {/* [AI] Ajanjakson valinta */}
           <div className="inline-flex rounded-lg bg-raised p-1" role="group" aria-label={isFi ? 'Ajanjakso' : 'Time period'}>
             {periodOptions.map((o) => (
