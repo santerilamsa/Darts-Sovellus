@@ -1,8 +1,9 @@
 /** @file Ranks player statistics by the selected performance measure. Code provenance requires author verification. */
 
 import React, { useState } from 'react';
-import { MatchState, Player, PlayerStats } from '../../types/darts';
+import { MatchState, Player } from '../../types/darts';
 import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
+import { LeaderboardEntry, LeaderboardRow, mergeLeaderboardRows } from '../../engine/leaderboard';
 import { Trophy } from 'lucide-react';
 import { GameMode } from '../../types/darts';
 import { ModeFilter } from '../stats/ModeFilter';
@@ -16,6 +17,9 @@ interface LeaderboardViewProps {
   // [AI] Pelimuoto (501 / 301 / 101); App rajaa ottelut valintaan.
   mode?: GameMode;
   onModeChange?: (mode: GameMode) => void;
+  // [AI] Muiden pelaajien julkiset yhteenvedot (leaderboardStats) ja oma tunnus.
+  remoteEntries?: LeaderboardEntry[];
+  selfId?: string | null;
 }
 
 type TabType = 'average' | 'wins' | 'checkout' | 'max180';
@@ -27,15 +31,16 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   language = 'fi',
   leaderboardSize = 10, // [A]
   mode = 501,
-  onModeChange
+  onModeChange,
+  remoteEntries = [],
+  selfId = null
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('average');
   const isFi = language === 'fi';
 
-  // Compute stats for all players
-  const playerStatsList: PlayerStats[] = players.map((p) =>
-    aggregatePlayerStats(matches, p.id, p.name)
-  );
+  // Paikalliset pelaajat lasketaan omasta historiasta, muut pelaajat tulevat pilven yhteenvedoista.
+  const localRows: LeaderboardRow[] = players.map((p) => aggregatePlayerStats(matches, p.id, p.name));
+  const playerStatsList: LeaderboardRow[] = mergeLeaderboardRows(localRows, remoteEntries, mode, selfId);
 
   // Sort based on active tab
   const sortedStats = [...playerStatsList].sort((a, b) => {
