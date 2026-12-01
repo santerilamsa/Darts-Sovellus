@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { ArrowLeft, Check, Flag, Play, RotateCcw, Trophy, X, Zap } from 'lucide-react';
-import { Bobs27State, Checkout121State, TrainingSession } from '../../types/darts';
+import { AtcState, Bobs27State, Catch40State, Checkout121State, TrainingSession } from '../../types/darts';
 import { CHECKOUT121_MAX_ATTEMPTS, CHECKOUT121_START, checkout121Undo, createCheckout121 } from '../../engine/checkout121';
 import {
   Checkout121Game,
@@ -10,6 +10,16 @@ import {
   Checkout121Result,
   bestCheckout121
 } from './Checkout121Views';
+import { atcBestDarts, atcUndo, createAtc } from '../../engine/atc';
+import { CATCH40_COUNT, CATCH40_FIRST, catch40Best, catch40Undo, createCatch40 } from '../../engine/catch40';
+import {
+  AtcGame,
+  AtcHistoryList,
+  AtcResult,
+  Catch40Game,
+  Catch40HistoryList,
+  Catch40Result
+} from './AtcCatch40Views';
 import {
   BOBS27_DARTS_PER_ROUND,
   bobs27CurrentTarget,
@@ -59,11 +69,37 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   // Juuri päättynyt peli näytetään tulosnäkymässä, kunnes käyttäjä palaa valintaan.
   const [finished, setFinished] = useState<Bobs27State | null>(null);
   const [finished121, setFinished121] = useState<Checkout121State | null>(null);
+  const [atcIncludeBull, setAtcIncludeBull] = useState(false);
+  const [finishedAtc, setFinishedAtc] = useState<AtcState | null>(null);
+  const [finishedCatch40, setFinishedCatch40] = useState<Catch40State | null>(null);
 
   const ownHistory = history.filter((s): s is Bobs27State => s.game === 'bobs27' && s.playerId === playerId);
   const ownHistory121 = history.filter(
     (s): s is Checkout121State => s.game === 'checkout121' && s.playerId === playerId
   );
+
+  const ownHistoryAtc = history.filter((s): s is AtcState => s.game === 'atc' && s.playerId === playerId);
+  const ownHistoryCatch40 = history.filter(
+    (s): s is Catch40State => s.game === 'catch40' && s.playerId === playerId
+  );
+
+  const handleUpdateAtc = (next: AtcState) => {
+    if (next.isFinished) {
+      onFinish(next);
+      setFinishedAtc(next);
+    } else {
+      onUpdateActive(next);
+    }
+  };
+
+  const handleUpdateCatch40 = (next: Catch40State) => {
+    if (next.isFinished) {
+      onFinish(next);
+      setFinishedCatch40(next);
+    } else {
+      onUpdateActive(next);
+    }
+  };
 
   const handleStart121 = () => {
     setFinished121(null);
@@ -122,6 +158,73 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           onReopen(finished121, reopened);
         }}
         onClose={() => setFinished121(null)}
+      />
+    );
+  }
+
+  if (activeSession && !activeSession.isFinished && activeSession.game === 'atc') {
+    return (
+      <AtcGame
+        key={activeSession.id}
+        state={activeSession}
+        isFi={isFi}
+        inputBlocked={inputBlocked}
+        onUpdate={handleUpdateAtc}
+        onAbandon={() => onUpdateActive(null)}
+      />
+    );
+  }
+
+  if (finishedAtc) {
+    return (
+      <AtcResult
+        state={finishedAtc}
+        history={ownHistoryAtc}
+        isFi={isFi}
+        onPlayAgain={() => {
+          setAtcIncludeBull(finishedAtc.includeBull);
+          setFinishedAtc(null);
+          onUpdateActive(createAtc(playerId, playerName, finishedAtc.includeBull));
+        }}
+        onUndo={() => {
+          const reopened = atcUndo(finishedAtc);
+          setFinishedAtc(null);
+          onReopen(finishedAtc, reopened);
+        }}
+        onClose={() => setFinishedAtc(null)}
+      />
+    );
+  }
+
+  if (activeSession && !activeSession.isFinished && activeSession.game === 'catch40') {
+    return (
+      <Catch40Game
+        key={activeSession.id}
+        state={activeSession}
+        isFi={isFi}
+        inputBlocked={inputBlocked}
+        onUpdate={handleUpdateCatch40}
+        onAbandon={() => onUpdateActive(null)}
+      />
+    );
+  }
+
+  if (finishedCatch40) {
+    return (
+      <Catch40Result
+        state={finishedCatch40}
+        history={ownHistoryCatch40}
+        isFi={isFi}
+        onPlayAgain={() => {
+          setFinishedCatch40(null);
+          onUpdateActive(createCatch40(playerId, playerName));
+        }}
+        onUndo={() => {
+          const reopened = catch40Undo(finishedCatch40);
+          setFinishedCatch40(null);
+          onReopen(finishedCatch40, reopened);
+        }}
+        onClose={() => setFinishedCatch40(null)}
       />
     );
   }
@@ -254,6 +357,92 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       </div>
 
       {ownHistory121.length > 0 && <Checkout121HistoryList history={ownHistory121} isFi={isFi} />}
+
+      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-chalk">Catch 40</h2>
+          <p className="text-sm text-stone-400 mt-1">
+            {isFi
+              ? `Lopetusharjoitus. Kohteet ovat ${CATCH40_FIRST}–${CATCH40_FIRST + CATCH40_COUNT - 1} järjestyksessä, ja jokaiseen on kolme tikkaa. Seuraava luku tulee aina, onnistuitpa tai et. Pisteet ovat onnistuneet lopetukset ${CATCH40_COUNT} yrityksestä.`
+              : `Checkout practice. The targets are ${CATCH40_FIRST}–${CATCH40_FIRST + CATCH40_COUNT - 1} in order, with three darts for each. The next number always follows, whether you make it or not. Your score is the checkouts made out of ${CATCH40_COUNT} attempts.`}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-4 text-xs text-stone-400">
+            <span>
+              {isFi ? 'Paras' : 'Best'}:{' '}
+              <strong className="text-chalk font-mono">
+                {catch40Best(ownHistoryCatch40) ?? '–'}
+                {catch40Best(ownHistoryCatch40) !== null ? ` / ${CATCH40_COUNT}` : ''}
+              </strong>
+            </span>
+            <span>
+              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistoryCatch40.length}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFinishedCatch40(null);
+              onUpdateActive(createCatch40(playerId, playerName));
+            }}
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+          >
+            <Play className="w-4 h-4 fill-ink" />
+            {isFi ? 'Aloita Catch 40' : 'Start Catch 40'}
+          </button>
+        </div>
+      </div>
+
+      {ownHistoryCatch40.length > 0 && <Catch40HistoryList history={ownHistoryCatch40} isFi={isFi} />}
+
+      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-chalk">Around the Clock</h2>
+          <p className="text-sm text-stone-400 mt-1">
+            {isFi
+              ? 'Osu numeroihin 1–20 järjestyksessä (mikä tahansa osuma numeron alueelle kelpaa). Osuma siirtää seuraavaan numeroon, huti ei. Tavoite on mahdollisimman vähän tikkoja.'
+              : 'Hit the numbers 1–20 in order (any hit in the number’s segment counts). A hit moves you to the next number, a miss does not. The goal is to use as few darts as possible.'}
+          </p>
+        </div>
+        <label className="flex items-center gap-3 cursor-pointer select-none min-h-[44px]">
+          <input
+            type="checkbox"
+            checked={atcIncludeBull}
+            onChange={(e) => setAtcIncludeBull(e.target.checked)}
+            className="w-5 h-5 accent-[var(--color-accent)]"
+          />
+          <span className="text-sm text-stone-200">
+            {isFi ? 'Bull lopuksi (20:n jälkeen)' : 'Finish with Bull (after 20)'}
+          </span>
+        </label>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-4 text-xs text-stone-400">
+            <span>
+              {isFi ? 'Paras' : 'Best'}:{' '}
+              <strong className="text-chalk font-mono">
+                {atcBestDarts(ownHistoryAtc, atcIncludeBull) ?? '–'}
+              </strong>
+            </span>
+            <span>
+              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistoryAtc.length}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setFinishedAtc(null);
+              onUpdateActive(createAtc(playerId, playerName, atcIncludeBull));
+            }}
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+          >
+            <Play className="w-4 h-4 fill-ink" />
+            {isFi ? 'Aloita Around the Clock' : 'Start Around the Clock'}
+          </button>
+        </div>
+      </div>
+
+      {ownHistoryAtc.length > 0 && <AtcHistoryList history={ownHistoryAtc} isFi={isFi} />}
 
       {onStartPractice101 && (
         <div className="bg-panel border border-line rounded-xl p-5 space-y-4">

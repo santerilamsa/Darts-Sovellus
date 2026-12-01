@@ -172,7 +172,7 @@ export interface ChartLengths {
 
 // [AI] Harjoituspelit tallennetaan erillään otteluhistoriasta, jotta ottelutilastot eivät sotkeudu.
 // Uusi harjoituspeli lisätään tähän unioniin omalla game-tunnisteellaan.
-export type TrainingGameId = 'bobs27' | 'checkout121';
+export type TrainingGameId = 'bobs27' | 'checkout121' | 'atc' | 'catch40';
 
 /** Yksi Bob's 27 -kierros (kolme tikkaa yhteen tuplaan). */
 export interface Bobs27Round {
@@ -221,8 +221,36 @@ export interface Checkout121State {
   finishedAt?: number;
 }
 
+/** Around the Clock -pelin tila: tikat tallennetaan osuma/huti-listana, ja eteneminen lasketaan osumista. */
+export interface AtcState {
+  id: string;
+  game: 'atc';
+  playerId: string;
+  playerName: string;
+  includeBull: boolean; // Bull lopuksi 20:n jälkeen
+  darts: boolean[]; // kaikki heitetyt tikat järjestyksessä (true = osuma nykyiseen kohteeseen)
+  isFinished: boolean;
+  completed?: boolean; // true = kaikki kohteet osuttu, false = peli lopetettu kesken
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+}
+
+/** Catch 40 -pelin tila: 40 kohdetta (61–100), kullekin kolme tikkaa. Yritys käyttää samaa rakennetta kuin 121. */
+export interface Catch40State {
+  id: string;
+  game: 'catch40';
+  playerId: string;
+  playerName: string;
+  attempts: Checkout121Attempt[];
+  isFinished: boolean;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+}
+
 /** Kaikkien harjoituspelien tila (laajenee uusilla peleillä). */
-export type TrainingSession = Bobs27State | Checkout121State;
+export type TrainingSession = Bobs27State | Checkout121State | AtcState | Catch40State;
 
 // [AI] Cricket on oma ottelumuotonsa: pelilogiikka ja historia ovat erillään x01-otteluista (MatchState).
 /** Yksi tikka Cricket-pelissä. sector 0 = huti, 25 = Bull. */
