@@ -79,20 +79,25 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
 
         {/* Player and Time Filters */}
         <div className="flex flex-wrap items-center gap-2">
-          {players.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setSelectedPlayerId(p.id)}
-              className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all min-h-[44px] ${
-                selectedPlayerId === p.id
-                  ? 'bg-chalk text-ink'
-                  : 'bg-raised text-stone-300 hover:bg-raised-2'
-              }`}
-            >
-              {p.name}
-            </button>
-          ))}
+          {/* Pelaajavalinta näkyy vain, kun pelaajia on useampi kuin yksi */}
+          {players.length > 1 && (
+            <>
+            {players.map((p) => (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => setSelectedPlayerId(p.id)}
+                className={`px-4 py-2 rounded-lg text-xs font-semibold transition-all min-h-[44px] ${
+                  selectedPlayerId === p.id
+                    ? 'bg-chalk text-ink'
+                    : 'bg-raised text-stone-300 hover:bg-raised-2'
+                }`}
+              >
+                {p.name}
+              </button>
+            ))}
+            </>
+          )}
 
           <div className="flex items-center bg-raised rounded-lg p-1 border border-line-strong ml-1">
             <button

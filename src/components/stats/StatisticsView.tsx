@@ -22,7 +22,7 @@ interface StatisticsViewProps {
 
 /** Displays player statistics and practice suggestions from recorded matches.  @remarks Code provenance requires author verification. */
 export const StatisticsView: React.FC<StatisticsViewProps> = ({
-  matches,
+  matches: allMatches,
   players,
   language = 'fi',
   chartLengths = DEFAULT_CHART_LENGTHS // [A]
@@ -31,7 +31,20 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
     players[0]?.id || 'user_testaaja'
   );
 
+  // [AI] Ajanjakso: kaikki, viimeiset 30 päivää tai viimeiset 7 päivää.
+  const [period, setPeriod] = useState<'all' | 'month' | 'week'>('all');
+
   const isFi = language === 'fi';
+  const periodDays = period === 'week' ? 7 : period === 'month' ? 30 : null;
+  const matches =
+    periodDays === null
+      ? allMatches
+      : allMatches.filter((m) => m.createdAt >= Date.now() - periodDays * 24 * 60 * 60 * 1000);
+  const periodOptions: { id: 'all' | 'month' | 'week'; label: string }[] = [
+    { id: 'all', label: isFi ? 'Kaikki' : 'All time' },
+    { id: 'month', label: isFi ? 'Kuukausi' : 'Month' },
+    { id: 'week', label: isFi ? 'Viikko' : 'Week' }
+  ];
   const selectedPlayer = players.find((p) => p.id === selectedPlayerId) || players[0];
   const stats: PlayerStats = aggregatePlayerStats(
     matches,
@@ -132,24 +145,53 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
           <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
             {isFi ? 'Pelaajatilastot' : 'Player Statistics'}
           </h1>
+          <p className="text-[11px] text-stone-400 mt-2">
+            {period === 'week'
+              ? isFi ? 'Viimeiset 7 päivää' : 'Last 7 days'
+              : period === 'month'
+                ? isFi ? 'Viimeiset 30 päivää' : 'Last 30 days'
+                : isFi ? 'Kaikki ottelut' : 'All matches'}
+            {' · '}
+            {matches.length} {isFi ? 'ottelua' : matches.length === 1 ? 'match' : 'matches'}
+          </p>
         </div>
 
-        {/* Player Selector Dropdown / Buttons */}
-        <div className="flex items-center gap-2 flex-wrap">
-          {players.map((p) => (
-            <button
-              key={p.id}
-              type="button"
-              onClick={() => setSelectedPlayerId(p.id)}
-              className={`px-4 py-2.5 rounded-lg text-xs font-semibold transition-all min-h-[44px] ${
-                selectedPlayerId === p.id
-                  ? 'bg-chalk text-ink'
-                  : 'bg-raised text-stone-300 hover:bg-raised-2'
-              }`}
-            >
-              {p.name}
-            </button>
-          ))}
+        <div className="flex flex-col items-start sm:items-end gap-3">
+          {/* [AI] Ajanjakson valinta */}
+          <div className="inline-flex rounded-lg bg-raised p-1" role="group" aria-label={isFi ? 'Ajanjakso' : 'Time period'}>
+            {periodOptions.map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => setPeriod(o.id)}
+                aria-pressed={period === o.id}
+                className={`px-4 py-2 rounded-md text-xs font-semibold transition-all min-h-[40px] ${
+                  period === o.id ? 'bg-chalk text-ink' : 'text-stone-300 hover:text-chalk'
+                }`}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+          {/* Pelaajavalinta näkyy vain, kun pelaajia on useampi kuin yksi */}
+          {players.length > 1 && (
+            <div className="flex items-center gap-2 flex-wrap sm:justify-end">
+              {players.map((p) => (
+                <button
+                  key={p.id}
+                  type="button"
+                  onClick={() => setSelectedPlayerId(p.id)}
+                  className={`px-4 py-2.5 rounded-lg text-xs font-semibold transition-all min-h-[44px] ${
+                    selectedPlayerId === p.id
+                      ? 'bg-chalk text-ink'
+                      : 'bg-raised text-stone-300 hover:bg-raised-2'
+                  }`}
+                >
+                  {p.name}
+                </button>
+              ))}
+            </div>
+          )}
         </div>
       </div>
 
