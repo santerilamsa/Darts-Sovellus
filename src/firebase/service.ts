@@ -5,6 +5,7 @@ import {
   doc,
   setDoc,
   getDoc,
+  getDocFromServer,
   getDocs,
   query,
   where,
@@ -202,6 +203,19 @@ export class FirestoreService {
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.WRITE, matchPath);
+    }
+  }
+
+  /**
+   * [AI] Lähetysjonon tallennus. Päättynyttä ottelua ei saa kirjoittaa uudelleen (säännöt estävät),
+   * joten jos aiempi yritys ehti perille ilman kuittausta, olemassa oleva kopio tulkitaan onnistumiseksi.
+   */
+  static async uploadMatch(match: MatchState, userId: string): Promise<void> {
+    try {
+      await FirestoreService.saveMatch(match, userId);
+    } catch (error) {
+      const existing = await getDocFromServer(doc(db, 'matches', `${userId}_${match.id}`)).catch(() => null);
+      if (!existing?.exists()) throw error;
     }
   }
 
