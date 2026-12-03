@@ -26,7 +26,7 @@ Avaa osoite ja paina osoiterivin oikeassa reunassa näkyvää asennuskuvaketta.
 
 ### Hyvä tietää
 
-- Avaa asennettu sovellus verkossa ennen offline-käyttöä. Sen jälkeen vieraspelit toimivat myös ilman verkkoa. Fontti tallentuu vasta toisella avauskerralla.
+- Avaa asennettu sovellus verkossa ennen offline-käyttöä. Sen jälkeen vieraspelit toimivat myös ilman verkkoa.
 - Kirjautuminen ja verkkopeli vaativat yhteyden. Kirjautuneena ilman verkkoa pelattu ottelu tallentuu laitteelle ja lähetetään pilveen, kun sovellus on taas käytössä verkossa. Uloskirjautuminen ennen sitä poistaa lähettämättömän ottelun.
 - Uusi versio latautuu, kun sovellus avataan tai päivitetään verkossa.
 - iPhonessa asennetun sovelluksen tallennustila on erillään Safarista, joten Safarissa vieraana pelatut pelit eivät näy siinä.

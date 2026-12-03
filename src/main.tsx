@@ -6,10 +6,22 @@ import './index.css';
 
 createRoot(document.getElementById('root')!).render(<App />);
 
+/** Pyytää service workeria tallentamaan jo latautuneet fontit, jotta ne toimivat offline heti ensimmäisen käynnin jälkeen. */
+async function cacheLoadedFonts() {
+  const registration = await navigator.serviceWorker.ready;
+  await document.fonts.ready;
+  const urls = performance
+    .getEntriesByType('resource')
+    .map((entry) => entry.name)
+    .filter((name) => /^https:\/\/fonts\.(googleapis|gstatic)\.com\//.test(name));
+  registration.active?.postMessage({ type: 'cache-fonts', urls });
+}
+
 // Service worker vain julkaistussa versiossa: kehityspalvelimella välimuisti näyttäisi vanhaa koodia.
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('/sw.js').catch((error) => console.warn('Service worker:', error));
+    cacheLoadedFonts().catch((error) => console.warn('Font cache:', error));
   });
 }
 
