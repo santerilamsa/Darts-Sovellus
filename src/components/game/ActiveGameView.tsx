@@ -7,7 +7,8 @@ import {
   formatDartThrow,
   computePlayerStats
 } from '../../engine/scoring';
-import { getCheckoutRoute } from '../../engine/checkouts';
+import { getCheckoutAlternatives, getCheckoutRoute } from '../../engine/checkouts';
+import { resolvePreferredDoubles } from '../../engine/settings';
 import { sounds } from '../../engine/audio';
 import { ScoringKeypad } from './ScoringKeypad';
 import { Celebration180 } from './Celebration180';
@@ -38,7 +39,7 @@ interface ActiveGameViewProps {
   celebrationsEnabled?: boolean;
   // [A] Montako vaihtoehtoista reittiä näytetään optimaalisen lisäksi (0 = vain optimaalinen).
   checkoutAlternatives?: number;
-  preferredDouble?: number | null;
+  preferredDoubles?: number[];
   // [AI] Lopettaa keskeneräisen paikallisen pelin tallentamatta sitä. Puuttuu verkkopelissä.
   onAbandon?: () => void;
 }
@@ -55,7 +56,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   language = 'fi',
   celebrationsEnabled = true,
   checkoutAlternatives = 1, // [A]
-  preferredDouble = null,
+  preferredDoubles = [],
   onAbandon // [AI]
 }) => {
   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
@@ -91,12 +92,15 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   const dartsRemainingThisTurn = 3 - dartsThrownThisTurn;
 
   // Checkout route recommendation
-  const checkoutSuggestion = getCheckoutRoute(
-    currentScore,
+  // Pelin alussa valitut tuplat ohittavat asetusten oletuksen.
+  const favouriteDoubles = resolvePreferredDoubles(match, preferredDoubles);
+  const checkoutSuggestion = getCheckoutRoute(currentScore, dartsRemainingThisTurn, match.finishRule, favouriteDoubles);
+  const alternativeRoutes = getCheckoutAlternatives(
+    checkoutSuggestion,
     dartsRemainingThisTurn,
     match.finishRule,
-    // [AI] Pelin alussa valittu tupla ohittaa asetusten oletuksen.
-    match.preferredDouble !== undefined ? match.preferredDouble : preferredDouble
+    favouriteDoubles,
+    checkoutAlternatives
   );
 
   // Current turn total
@@ -453,11 +457,13 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                 </div>
               </div>
 
-              {checkoutAlternatives >= 1 && checkoutSuggestion.alternate && ( // [A] vaihtoehto vain, jos käyttäjä on sallinut
-                <span className="text-[11px] text-stone-300 font-mono">
-                  {isFi ? 'Vaihtoehto:' : 'Alt:'} {checkoutSuggestion.alternate.join(' - ')}
+              {/* Vaihtoehtoja näytetään enintään asetuksissa valittu määrä */}
+              {alternativeRoutes.map((route, idx) => (
+                <span key={route.join('-')} data-testid="checkout-alternative" className="text-[11px] text-stone-300 font-mono">
+                  {isFi ? 'Vaihtoehto' : 'Alt'}
+                  {alternativeRoutes.length > 1 ? ` ${idx + 1}` : ''}: {route.join(' - ')}
                 </span>
-              )}
+              ))}
               {/* [AI] Petausohje kielen mukaan: mihin pistemäärään vuoro kannattaa jättää */}
               {checkoutSuggestion.leave !== undefined && (
                 <span className="text-[11px] text-amber-400 font-medium">

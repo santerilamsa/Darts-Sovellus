@@ -98,7 +98,9 @@ export interface MatchState {
   
   isFinished: boolean;
   winnerPlayerId?: string;
-  // [AI] Ennen peliä valittu suosikkitupla (1-20). Puuttuu tai null = käytetään asetusten oletusta.
+  // Ennen peliä valitut suosikkituplat (1-20) tärkeysjärjestyksessä. Puuttuu = käytetään asetusten oletusta.
+  preferredDoubles?: number[];
+  // Vanhoissa otteluissa tallennettu yksittäinen suosikkitupla. Uusiin otteluihin ei kirjoiteta.
   preferredDouble?: number | null;
   createdAt: number;
   updatedAt: number;
@@ -142,7 +144,8 @@ export interface PlayerStats {
 export type SkillLevel = 'Aloittelija' | 'Harrastaja' | 'Klubipelaaja' | 'Edistynyt' | 'Kilpapelaaja' | 'Mestari';
 
 export interface AppSettings {
-  preferredDouble?: number | null;
+  // Suosikkituplat (1-20) tärkeysjärjestyksessä; tyhjä lista = ei suosikkia.
+  preferredDoubles: number[];
   language: 'fi' | 'en';
   soundEnabled: boolean;
   defaultMode: GameMode;

@@ -11,6 +11,7 @@ import {
   X
 } from 'lucide-react';
 import { BoardIcon } from '../navigation/BrandMark';
+import { PreferredDoublesPicker } from '../settings/PreferredDoublesPicker';
 
 interface NewGameModalProps {
   onStartMatch: (newMatch: ReturnType<typeof initializeMatch>) => void;
@@ -19,8 +20,8 @@ interface NewGameModalProps {
   onClose: () => void;
   defaultPlayers: Player[];
   language?: 'fi' | 'en';
-  // [AI] Asetuksissa valittu suosikkitupla, joka on valmiiksi valittuna uudessa pelissä.
-  defaultPreferredDouble?: number | null;
+  // Asetuksissa valitut suosikkituplat, jotka ovat valmiiksi valittuina uudessa pelissä.
+  defaultPreferredDoubles?: number[];
   // [AI] Asetuksissa valitut oletukset uuden pelin alkuarvoiksi.
   defaultMode?: GameMode;
   defaultFinishRule?: FinishRule;
@@ -47,7 +48,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   onClose,
   defaultPlayers,
   language = 'fi',
-  defaultPreferredDouble = null,
+  defaultPreferredDoubles = [],
   defaultMode = 501,
   defaultFinishRule = 'double_out',
   defaultSetsToWin = 1,
@@ -60,8 +61,8 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const [gameType] = useState<GameType>('local');
   const [setsToWin, setSetsToWin] = useState<number>(defaultSetsToWin);
   const [legsToWin, setLegsToWin] = useState<number>(defaultLegsToWin);
-  // [AI] Suosikkitupla tälle pelille (vain Double Out).
-  const [preferredDouble, setPreferredDouble] = useState<number | null>(defaultPreferredDouble);
+  // Suosikkituplat tälle pelille (vain Double Out).
+  const [preferredDoubles, setPreferredDoubles] = useState<number[]>(defaultPreferredDoubles);
 
   const [players, setPlayers] = useState<Player[]>(
     defaultPlayers.length > 0
@@ -117,8 +118,8 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
       legsToWin,
       players.length === 1 ? 'solo' : gameType
     );
-    // [AI] Suosikkitupla tallennetaan otteluun, jolloin checkout-ehdotukset päättyvät siihen.
-    onStartMatch({ ...match, preferredDouble: finishRule === 'double_out' ? preferredDouble : null });
+    // Suosikkituplat tallennetaan otteluun, jolloin checkout-ehdotukset päättyvät niihin.
+    onStartMatch({ ...match, preferredDoubles: finishRule === 'double_out' ? preferredDoubles : [] });
   };
 
   return (
@@ -210,30 +211,18 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               </button>
             </div>
 
-            {/* [AI] Suosikkitupla ennen pelin alkua (vain Double Out) */}
+            {/* Suosikkituplat ennen pelin alkua (vain Double Out) */}
             {finishRule === 'double_out' && (
               <div className="mt-3">
-                <label htmlFor="new-game-preferred-double" className="eyebrow block mb-1.5">
-                  {isFi ? 'Suosikkitupla' : 'Preferred double'}
-                </label>
-                <select
-                  id="new-game-preferred-double"
-                  value={preferredDouble ?? ''}
-                  onChange={(e) => setPreferredDouble(e.target.value === '' ? null : Number(e.target.value))}
-                  className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-sm font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
-                >
-                  <option value="">{isFi ? 'Ei suosikkia' : 'No preference'}</option>
-                  {Array.from({ length: 20 }, (_, i) => i + 1).map((double) => (
-                    <option key={double} value={double}>
-                      D{double} ({double * 2})
-                    </option>
-                  ))}
-                </select>
-                <p className="text-[11px] text-stone-400 mt-1">
-                  {isFi
-                    ? 'Lopetusehdotukset päättyvät tähän tuplaan, kun se on mahdollista.'
-                    : 'Checkout suggestions end on this double when possible.'}
-                </p>
+                <span id="new-game-preferred-doubles-label" className="eyebrow block mb-1.5">
+                  {isFi ? 'Suosikkituplat' : 'Preferred doubles'}
+                </span>
+                <PreferredDoublesPicker
+                  labelledBy="new-game-preferred-doubles-label"
+                  value={preferredDoubles}
+                  onChange={setPreferredDoubles}
+                  isFi={isFi}
+                />
               </div>
             )}
           </div>

@@ -1,7 +1,7 @@
 /** @file Tests provides standard checkout routes and routes to a preferred finishing double. Code provenance requires author verification. */
 
 // [A] Yksikkötestit suosikkitupla-reiteille (ajetaan npm test -komennolla).
-import { getRoutesToDouble, getCheckoutRoute, getSetupRoute, BOGEY_NUMBERS, CHECKOUT_MAP } from './checkouts'; 
+import { getRoutesToDouble, getCheckoutRoute, getCheckoutAlternatives, getSetupRoute, BOGEY_NUMBERS, CHECKOUT_MAP } from './checkouts'; 
  
 export interface CheckoutTestResult { 
   name: string; 
@@ -46,7 +46,7 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
   }));
   check('169: T20 + T20 + S17 jättää 32 (D16)', same(getCheckoutRoute(169, 3, 'double_out')?.darts, ['T20', 'T20', 'S17']) &&
     getCheckoutRoute(169, 3, 'double_out')?.leave === 32);
-  check('Yli 170 (176) petataan suosikkituplaan D10', getCheckoutRoute(176, 3, 'double_out', 10)?.leave === 20);
+  check('Yli 170 (176) petataan suosikkituplaan D10', getCheckoutRoute(176, 3, 'double_out', [10])?.leave === 20);
   check('Yksi tikka 100:sta: T20 jättää 40 (D20)', same(getSetupRoute(100, 1)?.darts, ['T20']) && getSetupRoute(100, 1)?.leave === 40);
   check('Straight out 100: oikeat sektorit (T20 + D20)', same(getCheckoutRoute(100, 3, 'straight_out')?.darts, ['T20', 'D20']));
   check('Straight out 21-60: kaikki tikat ovat taulun sektoreita', Array.from({ length: 40 }, (_, i) => i + 21).every((n) => {
@@ -93,6 +93,38 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
   check('101 kahdella tikalla: T17 + Bull', same(getCheckoutRoute(101, 2, 'double_out')?.darts, ['T17', 'Bull']));
   check('104 kahdella tikalla: T18 + Bull', same(getCheckoutRoute(104, 2, 'double_out')?.darts, ['T18', 'Bull']));
   check('107 kahdella tikalla: T19 + Bull', same(getCheckoutRoute(107, 2, 'double_out')?.darts, ['T19', 'Bull']));
+
+  // Useampi suosikkitupla
+  const route = (score: number, favs: number[], darts = 3) => getCheckoutRoute(score, darts, 'double_out', favs);
+  const alts = (score: number, favs: number[], limit = 2, darts = 3) =>
+    getCheckoutAlternatives(route(score, favs, darts), darts, 'double_out', favs, limit);
+  check('Suosikit 16 ja 20, 40: lyhyin reitti D20 voittaa', same(route(40, [16, 20])?.darts, ['D20']));
+  check('Suosikit 16 ja 20, 40: toinen suosikki on ensimmäinen vaihtoehto', same(alts(40, [16, 20])[0], ['S8', 'D16']));
+  check('Yhtä pitkät reitit: ensimmäinen suosikki ratkaisee', same(route(100, [10, 16])?.darts, ['T20', 'S20', 'D10']) &&
+    same(route(100, [16, 10])?.darts, ['T20', 'S8', 'D16']));
+  check('Ensimmäinen suosikki ei onnistu: käytetään seuraavaa', same(route(12, [16, 6])?.darts, ['D6']));
+  check('Suosikkireitin vaihtoehtona näkyy vakioreitti', alts(40, [16]).some((r) => same(r, ['D20'])));
+  check('Ilman suosikkeja saadaan kaksi vaihtoehtoa (61)', alts(61, []).length === 2);
+  check('Vaihtoehtojen raja 0 ja 1', alts(61, [], 0).length === 0 && alts(61, [], 1).length === 1);
+  check('Yhden tikan suositukselle ei keksitä pidempiä yleisiä reittejä', alts(32, []).length === 0);
+  check('Petausehdotuksella ei ole vaihtoehtoja', alts(169, [16]).length === 0);
+  check('Straight Out: ei vaihtoehtoja',
+    getCheckoutAlternatives(getCheckoutRoute(40, 3, 'straight_out'), 3, 'straight_out', [16], 2).length === 0);
+  check('Petaus käyttää suosikkeja tärkeysjärjestyksessä', getSetupRoute(100, 1, [20, 16])?.leave === 40);
+  const badAlternatives: string[] = [];
+  for (let n = 2; n <= 170; n++) {
+    for (const darts of [1, 2, 3]) {
+      for (const favs of [[], [16], [20, 16, 8]]) {
+        const primary = route(n, favs, darts);
+        const list = alts(n, favs, 2, darts);
+        const keys = [primary?.darts, ...list].map((r) => r?.join('-'));
+        if (list.length > 2 || new Set(keys).size !== keys.length ||
+          !list.every((r) => r.length <= darts && routeIsValid(n, r))) badAlternatives.push(`${n}/${darts}/${favs.join(',')}`);
+      }
+    }
+  }
+  if (badAlternatives.length > 0) console.log('Virheelliset vaihtoehdot:', badAlternatives.slice(0, 20).join('; '));
+  check('Kaikki vaihtoehdot ovat kelvollisia, uniikkeja ja mahtuvat tikkoihin', badAlternatives.length === 0);
 
   return { allPassed: results.every((r) => r.passed), results }; 
 } 

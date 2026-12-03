@@ -29,7 +29,8 @@ interface MultiplayerViewProps {
   onFinishMatch: (match: MatchState) => void;
   language?: 'fi' | 'en';
   onLogin?: () => void;
-  preferredDouble?: number;
+  preferredDoubles?: number[];
+  checkoutAlternatives?: number;
   // [AI] Päättynyt verkko-Cricket tallennetaan tilastoihin (paikalliseen Cricket-historiaan).
   onFinishCricket?: (game: CricketState) => void;
   // [AI] Päättynyt verkkoharjoituspeli (Halve-It, Around the Clock) tallennetaan harjoitushistoriaan.
@@ -51,7 +52,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   onFinishMatch,
   language = 'fi',
   onLogin,
-  preferredDouble,
+  preferredDoubles,
+  checkoutAlternatives,
   onFinishCricket,
   onFinishTraining
 }) => {
@@ -372,7 +374,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         </div>
 
         <ActiveGameView
-          preferredDouble={preferredDouble}
+          preferredDoubles={preferredDoubles}
+          checkoutAlternatives={checkoutAlternatives}
           match={currentRoom.matchState}
           onUpdateMatch={handleUpdateOnlineMatch}
           onFinishMatch={(completed) => {

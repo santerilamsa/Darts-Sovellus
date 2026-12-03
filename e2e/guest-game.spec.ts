@@ -114,3 +114,17 @@ test.describe('Vierasvuoro', () => {
     await expect(page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first()).toBeVisible();
   });
 });
+
+test('kaksi suosikkituplaa: lyhin reitti suositellaan ja toinen suosikki näkyy vaihtoehtona', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+  await page.getByRole('button', { name: /^(Asetukset|Settings)$/ }).first().click();
+  await page.getByRole('button', { name: 'D16', exact: true }).click();
+  await page.getByRole('button', { name: 'D20', exact: true }).click();
+  await expect(page.getByText(/(Tärkeysjärjestys|Priority): D16, D20/)).toBeVisible();
+
+  await page.getByRole('button', { name: /^(Harjoittelu|Training)$/ }).first().click();
+  await page.getByTestId('practice-start-score').fill('40');
+  await page.getByRole('button', { name: /^(Aloita 40|Start 40)$/ }).click();
+  await expect(page.getByTestId('checkout-alternative')).toHaveText(/S8 - D16/);
+});

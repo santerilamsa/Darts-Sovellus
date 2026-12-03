@@ -207,19 +207,12 @@ export function getCheckoutRoute(
   score: number,
   dartsRemaining: number,
   finishRule: 'double_out' | 'straight_out',
-  preferredDouble?: number | null
+  preferredDoubles: readonly number[] = []
 ): CheckoutRoute | null {
-  if (
-    finishRule === 'double_out' &&
-    preferredDouble != null &&
-    preferredDouble >= 1 &&
-    preferredDouble <= 20
-  ) {
-    const routes = getRoutesToDouble(score, preferredDouble, dartsRemaining, 1);
-
-    if (routes.length > 0) {
-      return { score, darts: routes[0] };
-    }
+  if (finishRule === 'double_out') {
+    // Lyhin suosikkituplaan päättyvä reitti; tasatilanteessa tärkeysjärjestys ratkaisee.
+    const favourite = getFavouriteRoutes(score, dartsRemaining, preferredDoubles)[0];
+    if (favourite) return { score, darts: favourite };
   }
 
   if (score <= 1) return null;
@@ -240,13 +233,13 @@ export function getCheckoutRoute(
   // Double Out checkouts
   if (BOGEY_NUMBERS.includes(score)) {
     // [AI] Bogey-luvusta ei voi lopettaa: petataan hyvä jättö (aiemmin T20-T20-T20, joka meni yli).
-    return getSetupRoute(score, dartsRemaining, preferredDouble);
+    return getSetupRoute(score, dartsRemaining, preferredDoubles);
   }
 
   const route = CHECKOUT_MAP[score];
   if (!route) {
     // [AI] Ei lopetusta (esim. 171-180): petataan hyvä jättö.
-    return getSetupRoute(score, dartsRemaining, preferredDouble);
+    return getSetupRoute(score, dartsRemaining, preferredDoubles);
   }
 
   // If player has fewer darts remaining than the full route, check if partial route is possible
@@ -259,7 +252,7 @@ export function getCheckoutRoute(
       if (score === 50) {
         return { score, darts: ['Bull'] };
       }
-      return getSetupRoute(score, dartsRemaining, preferredDouble); // [AI] petaus, kun lopetus ei onnistu
+      return getSetupRoute(score, dartsRemaining, preferredDoubles); // [AI] petaus, kun lopetus ei onnistu
     }
     if (dartsRemaining === 2) {
       // [AI] Kahdella tikalla lopetus: mikä tahansa tikka + loppu tupla/Bull (esim. 101 = T17 + Bull).
@@ -271,12 +264,59 @@ export function getCheckoutRoute(
       if (route.alternate && route.alternate.length <= 2) {
         return { score, darts: route.alternate };
       }
-      return getSetupRoute(score, dartsRemaining, preferredDouble); // [AI] petaus, kun lopetus ei onnistu
+      return getSetupRoute(score, dartsRemaining, preferredDoubles); // [AI] petaus, kun lopetus ei onnistu
     }
   }
 
   return route;
 }
+// Paras reitti kuhunkin suosikkituplaan: lyhimmät ensin, muuten pelaajan tärkeysjärjestyksessä.
+function getFavouriteRoutes(score: number, dartsRemaining: number, preferredDoubles: readonly number[]): string[][] {
+  return preferredDoubles
+    .flatMap((double) => getRoutesToDouble(score, double, dartsRemaining, 1))
+    .sort((a, b) => a.length - b.length); // vakaa lajittelu säilyttää tärkeysjärjestyksen
+}
+
+// Täydentävien vaihtoehtojen tuplat yleisessä suosituimmuusjärjestyksessä.
+const COMMON_DOUBLES = [16, 20, 18, 12, 8, 10, 14, 4, 2, 25];
+
+/**
+ * Palauttaa enintään `limit` vaihtoehtoista lopetusreittiä suositellun reitin `primary` lisäksi.
+ * Järjestys: muut suosikkituplat, vakioreitti ja sen vaihtoehto, lopuksi yleiset tuplat.
+ * Yleisiin tupliin päättyvä reitti ei ole koskaan suositusta pidempi eikä valmistele tuplalla tai Bullilla.
+ * Tyhjä lista, jos suositus ei lopeta (petaus) tai pelataan Straight Out -säännöillä.
+ */
+export function getCheckoutAlternatives(
+  primary: CheckoutRoute | null,
+  dartsRemaining: number,
+  finishRule: 'double_out' | 'straight_out',
+  preferredDoubles: readonly number[] = [],
+  limit: number = 1
+): string[][] {
+  if (!primary || primary.leave !== undefined || finishRule !== 'double_out' || limit <= 0) return [];
+
+  const { score } = primary;
+  const standard = getCheckoutRoute(score, dartsRemaining, finishRule);
+  const standardRoutes =
+    standard && standard.leave === undefined
+      ? [standard.darts, ...(standard.alternate ? [standard.alternate] : [])]
+      : [];
+  const commonRoutes = COMMON_DOUBLES.flatMap((double) => getRoutesToDouble(score, double, dartsRemaining, 1)).filter(
+    (route) => route.length <= primary.darts.length && route.slice(0, -1).every((code) => /^[ST]\d/.test(code))
+  );
+
+  const seen = new Set([primary.darts.join(' ')]);
+  const alternatives: string[][] = [];
+  for (const route of [...getFavouriteRoutes(score, dartsRemaining, preferredDoubles), ...standardRoutes, ...commonRoutes]) {
+    const key = route.join(' ');
+    if (seen.has(key) || route.length > dartsRemaining) continue;
+    seen.add(key);
+    alternatives.push(route);
+    if (alternatives.length >= limit) break;
+  }
+  return alternatives;
+}
+
 // [A] Suosikkitupla: laskee lopetusreitit, jotka päättyvät pelaajan valitsemaan tuplaan.
 interface SetupDart {
   code: string;
@@ -293,9 +333,17 @@ const SETUP_DARTS: SetupDart[] = (() => {
   return darts.sort((a, b) => b.value - a.value || rank(a.code) - rank(b.code));
 })();
 
+// Valmistelutikan vaikeus: yksöinen helpoin, tupla vaikein.
+function setupEffort(code: string): number {
+  if (code === 'Bull') return 3;
+  if (code === '25') return 2;
+  if (code.startsWith('D')) return 4;
+  return code.startsWith('T') ? 1 : 0;
+}
+
 /**
 * Palauttaa enintään `limit` reittiä, jotka päättyvät tuplaan `double` (1-20 tai 25 = Bull).
-* Lyhyet reitit tulevat ensin. Tyhjä lista, jos reittiä ei ole.
+* Lyhyet reitit tulevat ensin, ja samanpituisista helpoimmat valmistelutikat. Tyhjä lista, jos reittiä ei ole.
 */
 export function getRoutesToDouble(
   score: number,
@@ -329,11 +377,15 @@ export function getRoutesToDouble(
     }
   }
 
+  // Vakaa lajittelu: samanarvoisista suurin ensimmäinen tikka säilyy kärjessä.
+  const effort = (route: string[]) => route.slice(0, -1).reduce((sum, code) => sum + setupEffort(code), 0);
+  routes.sort((a, b) => a.length - b.length || effort(a) - effort(b));
+
   return routes.slice(0, limit);
 }
 
 // [AI] Hyvät jätöt ammattilaisten suosimassa järjestyksessä: tuplat, joista hudin jälkeen jää vielä tupla
-// (esim. 32 -> S16 -> 16 = D8). Pelaajan suosikkitupla menee listan kärkeen.
+// (esim. 32 -> S16 -> 16 = D8). Pelaajan suosikkituplat menevät listan kärkeen.
 const PREFERRED_LEAVES = [32, 40, 36, 24, 16, 20, 8, 12, 28, 38, 34, 30, 26, 22, 18, 14, 10, 6, 4, 2, 50];
 
 // [AI] Petauksessa käytetään vain yksöisiä ja triploja (ei tuplia eikä bullia).
@@ -374,11 +426,10 @@ function findTwoDartFinish(score: number): string[] | null {
 export function getSetupRoute(
   score: number,
   dartsRemaining: number,
-  preferredDouble?: number | null
+  preferredDoubles: readonly number[] = []
 ): CheckoutRoute | null {
-  const favourite =
-    preferredDouble != null && preferredDouble >= 1 && preferredDouble <= 20 ? preferredDouble * 2 : null;
-  const leaves = favourite ? [favourite, ...PREFERRED_LEAVES.filter((l) => l !== favourite)] : PREFERRED_LEAVES;
+  const favourites = preferredDoubles.filter((d) => Number.isInteger(d) && d >= 1 && d <= 20).map((d) => d * 2);
+  const leaves = [...favourites, ...PREFERRED_LEAVES.filter((l) => !favourites.includes(l))];
 
   for (let count = dartsRemaining; count >= 1; count--) {
     for (const leave of leaves) {
