@@ -2,10 +2,35 @@
 
 Kaksikielinen (suomi/englanti) darts-pistelaskuri ja tilastosovellus selaimeen.
 
+**Kokeile selaimessa:** <https://darts-sovellus.web.app>
 
 ## Asennus puhelimeen tai tabletille
 
-Sovellus on PWA. Android (Chrome): valikko → *Asenna sovellus*. iPhone ja iPad (Safari): jaa → *Lisää Koti-valikkoon*. Vieraspelit toimivat myös ilman verkkoa; kirjautuminen ja verkkopeli vaativat yhteyden. Uusi versio tulee käyttöön, kun sovellus on suljettu kokonaan ja avattu uudelleen.
+Sovellus on PWA, eli sen voi asentaa suoraan selaimesta ilman sovelluskauppaa. Osoite on <https://darts-sovellus.web.app>.
+
+### Android (Chrome)
+
+1. Avaa osoite Chromessa.
+2. Avaa valikko (⋮) oikeasta yläkulmasta.
+3. Valitse **Asenna sovellus** (joissain puhelimissa **Lisää aloitusnäytölle**) ja vahvista.
+
+### iPhone ja iPad (Safari)
+
+1. Avaa osoite Safarissa.
+2. Paina **Jaa**-painiketta (neliö, josta lähtee nuoli ylös).
+3. Valitse **Lisää Koti-valikkoon** ja paina **Lisää**.
+
+### Tietokone (Chrome tai Edge)
+
+Avaa osoite ja paina osoiterivin oikeassa reunassa näkyvää asennuskuvaketta.
+
+### Hyvä tietää
+
+- Avaa asennettu sovellus verkossa ennen offline-käyttöä. Sen jälkeen vieraspelit toimivat myös ilman verkkoa. Fontti tallentuu vasta toisella avauskerralla.
+- Kirjautuminen ja verkkopeli vaativat yhteyden. Kirjautuneena ilman verkkoa pelattu ottelu ei välttämättä siirry pilveen: jos sovellus suljetaan ennen yhteyden palautumista, ottelu jää vain kyseiselle laitteelle.
+- Uusi versio latautuu, kun sovellus avataan tai päivitetään verkossa.
+- iPhonessa asennetun sovelluksen tallennustila on erillään Safarista, joten Safarissa vieraana pelatut pelit eivät näy siinä.
+- Puhelimessa sovelluksen saa pois painamalla kuvaketta pitkään. Tietokoneella se poistetaan sovellusikkunan valikosta.
 
 ## Teknologiapino
 
