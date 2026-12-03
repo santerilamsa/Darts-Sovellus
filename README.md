@@ -2,7 +2,6 @@
 
 Kaksikielinen (suomi/englanti) darts-pistelaskuri ja tilastosovellus selaimeen.
 
-https://darts-sovellus.web.app
 
 ## Teknologiapino
 
