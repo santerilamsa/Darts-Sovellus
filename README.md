@@ -2,7 +2,7 @@
 
 Kaksikielinen (suomi/englanti) darts-pistelaskuri ja tilastosovellus selaimeen.
 
-https://old-project.web.app
+https://darts-sovellus.web.app
 
 ## Teknologiapino
 
@@ -20,8 +20,8 @@ https://old-project.web.app
 Vaatimukset: **Node.js** (CI käyttää versiota 24) ja **npm**.
 
 ```bash
-git clone https://github.com/tekija1/Darts-Pro-App.git
-cd Darts-Pro-App
+git clone https://github.com/santerilamsa/Darts-Sovellus.git
+cd Darts-Sovellus
 npm install
 npm run dev
 ```
@@ -32,7 +32,7 @@ Sovellus aukeaa osoitteessa <http://localhost:3000>.
 
 Firebasen web-avain ei ole salainen, vaan se vain tunnistaa projektin selaimessa ja näkyy kaikissa julkaistuissa Firebase-sovelluksissa. Tietoturva perustuu Firebase Authenticationiin ja Firestore-sääntöihin, jotka estävät oletuksena kaiken pääsyn.
 
-Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (projekti `old-project`), joten kehityskäyttöön ei tarvita erillisiä asetuksia. Omaa Firebase-projektia varten kopioi `firebase-applet-config.example.json` nimellä `firebase-applet-config.json` ja täytä arvot. Ota projektissa käyttöön Email/Password-kirjautuminen ja Firestore, ja julkaise säännöt tiedostosta `firestore.rules`. Ympäristömuuttujien malli on `.env.example`.
+Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (projekti `darts-sovellus`), joten kehityskäyttöön ei tarvita erillisiä asetuksia. Omaa Firebase-projektia varten kopioi `firebase-applet-config.example.json` nimellä `firebase-applet-config.json` ja täytä arvot. Ota projektissa käyttöön Email/Password-kirjautuminen ja Firestore, ja julkaise säännöt tiedostosta `firestore.rules`. Ympäristömuuttujien malli on `.env.example`.
 
 ### Komennot
 
