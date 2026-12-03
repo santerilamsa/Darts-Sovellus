@@ -3,6 +3,10 @@
 Kaksikielinen (suomi/englanti) darts-pistelaskuri ja tilastosovellus selaimeen.
 
 
+## Asennus puhelimeen tai tabletille
+
+Sovellus on PWA. Android (Chrome): valikko → *Asenna sovellus*. iPhone ja iPad (Safari): jaa → *Lisää Koti-valikkoon*. Vieraspelit toimivat myös ilman verkkoa; kirjautuminen ja verkkopeli vaativat yhteyden. Uusi versio tulee käyttöön, kun sovellus on suljettu kokonaan ja avattu uudelleen.
+
 ## Teknologiapino
 
 | Osa | Teknologia |
