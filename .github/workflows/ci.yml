@@ -87,4 +87,4 @@ jobs:
         run: npm ci
 
       - name: Sääntötestit emulaattorissa
-        run: npx --yes firebase-tools@14 emulators:exec --only firestore --project old-project "npx tsx test/firestore-rules.spec.ts"
+        run: npx --yes firebase-tools@14 emulators:exec --only firestore --project darts-sovellus "npx tsx test/firestore-rules.spec.ts"
