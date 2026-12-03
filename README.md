@@ -70,6 +70,3 @@ Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (pro
 | `npm test` | Ajaa yksikkötestit |
 | `npm run test:e2e` | Ajaa Playwright-päästä päähän -testit selaimessa |
 | `npm run test:rules:emulator` | Testaa Firestore-säännöt Firebase-emulaattorilla |
-
-
-- Catch 40
