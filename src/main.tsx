@@ -6,6 +6,13 @@ import './index.css';
 
 createRoot(document.getElementById('root')!).render(<App />);
 
+// Service worker vain julkaistussa versiossa: kehityspalvelimella välimuisti näyttäisi vanhaa koodia.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('/sw.js').catch((error) => console.warn('Service worker:', error));
+  });
+}
+
 // Valokeila: kortin (.bg-panel) taustalle piirtyy kursoria seuraava pehmeä valo.
 // Sijainti välitetään CSS-muuttujina --mx/--my (ks. index.css). Päivitys kerran ruudunpäivityksessä.
 let frame = 0;
