@@ -1,0 +1,51 @@
+// [AI] Yksikkötestit pilvilähetysjonolle (ajetaan npm test -komennolla).
+import { flushPendingUploads, queueMatchUpload } from './cloudSync';
+import { StorageService } from './storage';
+import { initializeMatch } from './scoring';
+import { Player } from '../types/darts';
+
+export interface CloudSyncTestResult {
+  name: string;
+  passed: boolean;
+}
+
+export async function runCloudSyncTests(): Promise<{ allPassed: boolean; results: CloudSyncTestResult[] }> {
+  const results: CloudSyncTestResult[] = [];
+  const check = (name: string, passed: boolean) => results.push({ name, passed });
+
+  const player: Player = { id: 'u1', name: 'Testaaja', isGuest: false, avatarColor: '#00C896' };
+  const match = { ...initializeMatch([player], 501, 'double_out', 1, 1, 'solo'), id: 'm1', isFinished: true };
+  const practice = { ...match, id: 'm2', practice: true };
+  const sent: string[] = [];
+  const ok = async (m: { id: string }) => void sent.push(m.id);
+  const fail = async () => {
+    throw new Error('offline');
+  };
+
+  StorageService.clearHistory();
+  StorageService.saveMatchHistory([match, practice]);
+  queueMatchUpload('u1', match);
+  queueMatchUpload('u1', match);
+  queueMatchUpload('u1', practice);
+  check('Jonoon tulee vain pilveen kuuluva ottelu, kerran', StorageService.getPendingUploads('u1').join() === 'm1');
+
+  // Vastaus, joka ei koskaan tule (ei verkkoa): ottelu pysyy jonossa.
+  void flushPendingUploads('u1', () => new Promise<void>(() => {}));
+  check('Kesken jäänyt lähetys pitää ottelun jonossa', StorageService.getPendingUploads('u1').join() === 'm1');
+  await flushPendingUploads('u1', ok);
+  check('Käynnissä olevaa lähetystä ei aloiteta uudelleen', sent.length === 0);
+
+  // Toinen käyttäjä, jotta edellinen roikkuva lähetys ei vaikuta.
+  queueMatchUpload('u2', match);
+  await flushPendingUploads('u2', fail);
+  check('Epäonnistunut lähetys pitää ottelun jonossa', StorageService.getPendingUploads('u2').join() === 'm1');
+  await flushPendingUploads('u2', ok);
+  check('Onnistunut lähetys poistaa ottelun jonosta', StorageService.getPendingUploads('u2').length === 0 && sent.join() === 'm1');
+
+  queueMatchUpload('u3', match);
+  check('Jonot ovat käyttäjäkohtaisia', StorageService.getPendingUploads('u4').length === 0);
+  StorageService.clearHistory();
+  check('Historian tyhjennys tyhjentää jonon', StorageService.getPendingUploads('u3').length === 0);
+
+  return { allPassed: results.every((r) => r.passed), results };
+}

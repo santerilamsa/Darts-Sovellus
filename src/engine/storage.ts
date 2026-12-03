@@ -12,6 +12,8 @@ const MATCH_HISTORY_KEY = 'darts_pro_history_v1';
 const ACTIVE_MATCH_KEY = 'darts_pro_active_match_v1';
 const PLAYERS_KEY = 'darts_pro_players_v1';
 const GUEST_KEY = 'darts_pro_guest_v1';
+// [AI] Ottelut, joiden pilvitallennusta ei ole vielä vahvistettu.
+const PENDING_UPLOADS_KEY = 'darts_pro_pending_uploads_v1';
 // [AI] Harjoituspelit (esim. Bob's 27) omissa avaimissaan, erillään otteluhistoriasta.
 const TRAINING_HISTORY_KEY = 'darts_pro_training_history_v1';
 const ACTIVE_TRAINING_KEY = 'darts_pro_active_training_v1';
@@ -190,10 +192,38 @@ export class StorageService {
     }
   }
 
+  // [AI] Pilvilähetysjono: avain on käyttäjän ja ottelun tunnus.
+  private static readPendingUploads(): { userId: string; matchId: string }[] {
+    try {
+      const parsed = JSON.parse(safeGetItem(PENDING_UPLOADS_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Käyttäjän pilveen lähettämistä odottavien otteluiden tunnukset. */
+  static getPendingUploads(userId: string): string[] {
+    return this.readPendingUploads().filter((p) => p.userId === userId).map((p) => p.matchId);
+  }
+
+  /** Lisää ottelun lähetysjonoon (kerran). */
+  static addPendingUpload(userId: string, matchId: string): void {
+    if (this.getPendingUploads(userId).includes(matchId)) return;
+    safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify([...this.readPendingUploads(), { userId, matchId }]));
+  }
+
+  /** Poistaa ottelun lähetysjonosta. */
+  static removePendingUpload(userId: string, matchId: string): void {
+    const rest = this.readPendingUploads().filter((p) => p.userId !== userId || p.matchId !== matchId);
+    safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(rest));
+  }
+
   /** Removes saved match history.  @remarks Code provenance requires author verification. */
   static clearHistory(): void {
     // [AI] Keskeneräinen peli ei ole historiaa: se säilyy, kun pelattujen otteluiden historia tyhjennetään.
     safeRemoveItem(MATCH_HISTORY_KEY);
+    safeRemoveItem(PENDING_UPLOADS_KEY);
     safeRemoveItem(TRAINING_HISTORY_KEY);
     safeRemoveItem(CRICKET_HISTORY_KEY);
   }
@@ -299,6 +329,7 @@ export class StorageService {
     safeRemoveItem(PROFILE_KEY);
     safeRemoveItem(PLAYERS_KEY);
     safeRemoveItem(MATCH_HISTORY_KEY);
+    safeRemoveItem(PENDING_UPLOADS_KEY);
     safeRemoveItem(ACTIVE_MATCH_KEY);
     safeRemoveItem(GUEST_KEY);
     // [AI] Harjoitushistoriaa ei tyhjennetä: sitä ei vielä synkronoida pilveen, ja näkymä näyttää

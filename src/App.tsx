@@ -43,6 +43,7 @@ import { MultiplayerView } from './components/multiplayer/MultiplayerView';
 import { TrainingView } from './components/training/TrainingView';
 import { sounds } from './engine/audio';
 import { GUEST_PLAYER_ID, adoptGuestMatch } from './engine/guestMatches';
+import { flushPendingUploads, queueMatchUpload } from './engine/cloudSync';
 
 /** Coordinates authentication, navigation, settings and the active match.  @remarks Code provenance requires author verification. */
 export default function App() {
@@ -227,6 +228,7 @@ export default function App() {
           );
           StorageService.saveProfile(fallbackProfile);
           StorageService.saveMatchHistory(adoptedLocal);
+          adoptedLocal.forEach((m) => queueMatchUpload(user.uid, m));
           setMatchHistory(adoptedLocal);
         }
 
@@ -273,11 +275,6 @@ export default function App() {
           setMatchHistory(merged);
           StorageService.saveMatchHistory(merged);
         }
-        adoptedMatches.filter((m) => !m.practice && [101, 301, 501].includes(m.mode)).forEach((m) => {
-          FirestoreService.saveMatch(m, user.uid).catch((err) =>
-            console.warn('Guest match cloud save warning:', err)
-          );
-        });
       } catch (err) {
         console.warn('Firebase profile/match sync warning:', err);
         if (isStale()) return;
@@ -291,6 +288,9 @@ export default function App() {
           applyOwnPlayer(baseProfile);
         }
       } finally {
+        // [AI] Lähetetään odottavat ottelut (vierasottelut ja aiemmin ilman verkkoa pelatut). Tehdään vasta
+        // synkronoinnin jälkeen, jotta vierasotteluissa on jo pilviprofiilin nimi. Ei odoteta valmistumista.
+        if (!isStale()) void flushPendingUploads(user.uid, FirestoreService.uploadMatch);
         setAuthReady(true);
       }
     });
@@ -449,13 +449,10 @@ export default function App() {
     setMatchHistory(StorageService.getMatchHistory());
 
     // Save to Firestore if authenticated
-    // [AI] Pilveen vain pelimuodot, jotka Firestore-säännöt sallivat; vapaan pistemäärän harjoitusottelut jäävät paikallisiksi.
-    if (currentUser && !completedMatch.practice && [101, 301, 501].includes(completedMatch.mode)) {
-      try {
-        await FirestoreService.saveMatch(completedMatch, currentUser.uid);
-      } catch (err) {
-        console.warn('Cloud save warning:', err);
-      }
+    // [AI] Ottelu merkitään ensin lähetysjonoon, jotta se lähetetään myöhemmin, jos tallennus ei nyt onnistu.
+    if (currentUser) {
+      queueMatchUpload(currentUser.uid, completedMatch);
+      void flushPendingUploads(currentUser.uid, FirestoreService.uploadMatch);
     }
   };
 

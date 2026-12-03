@@ -1,0 +1,48 @@
+// [AI] Pilveen lähettämistä odottavat ottelut. Ottelu pysyy selaimen muistissa olevassa jonossa, kunnes pilvi
+// on vahvistanut tallennuksen. Näin ilman verkkoa pelattu ottelu ei häviä, vaikka sovellus suljetaan.
+import { MatchState } from '../types/darts';
+import { StorageService } from './storage';
+
+/** Käynnissä olevat lähetykset, ettei samaa ottelua lähetetä yhtä aikaa kahdesti. */
+const inFlight = new Set<string>();
+
+/** Pilveen tallennetaan vain pelimuodot, jotka Firestore-säännöt sallivat; harjoitusottelut jäävät laitteelle. */
+export function isCloudMatch(match: MatchState): boolean {
+  return !match.practice && [101, 301, 501].includes(match.mode);
+}
+
+/** Lisää ottelun lähetysjonoon, jos se kuuluu pilveen. */
+export function queueMatchUpload(userId: string, match: MatchState): void {
+  if (isCloudMatch(match)) StorageService.addPendingUpload(userId, match.id);
+}
+
+/**
+ * Lähettää käyttäjän jonossa olevat ottelut. Onnistunut lähetys poistaa ottelun jonosta, epäonnistunut jää
+ * odottamaan seuraavaa yritystä. Ilman verkkoa lähetys voi jäädä odottamaan, jolloin ottelu pysyy jonossa.
+ */
+export async function flushPendingUploads(
+  userId: string,
+  upload: (match: MatchState, userId: string) => Promise<void>,
+): Promise<void> {
+  const history = StorageService.getMatchHistory();
+  await Promise.all(
+    StorageService.getPendingUploads(userId).map(async (matchId) => {
+      const match = history.find((m) => m.id === matchId);
+      if (!match) {
+        StorageService.removePendingUpload(userId, matchId);
+        return;
+      }
+      const key = `${userId}_${matchId}`;
+      if (inFlight.has(key)) return;
+      inFlight.add(key);
+      try {
+        await upload(match, userId);
+        StorageService.removePendingUpload(userId, matchId);
+      } catch (err) {
+        console.warn('Cloud save warning:', err);
+      } finally {
+        inFlight.delete(key);
+      }
+    }),
+  );
+}
