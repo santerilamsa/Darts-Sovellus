@@ -625,13 +625,14 @@ export default function App() {
             language={settings.language}
             celebrationsEnabled={settings.celebrationsEnabled !== false}
             checkoutAlternatives={settings.checkoutAlternatives} // [A]
-            preferredDouble={settings.preferredDouble}
+            preferredDoubles={settings.preferredDoubles}
           />
         )}
 
         {currentPage === 'multiplayer' && (
           <MultiplayerView
-            preferredDouble={settings.preferredDouble ?? undefined}
+            preferredDoubles={settings.preferredDoubles}
+            checkoutAlternatives={settings.checkoutAlternatives}
             currentUser={currentUser}
             profile={profile}
             onFinishMatch={handleFinishMatch}
@@ -731,7 +732,7 @@ export default function App() {
           onClose={() => setIsNewGameModalOpen(false)}
           defaultPlayers={players}
           language={settings.language}
-          defaultPreferredDouble={settings.preferredDouble ?? null} // [AI]
+          defaultPreferredDoubles={settings.preferredDoubles}
           defaultMode={settings.defaultMode}
           defaultFinishRule={settings.defaultFinishRule}
           defaultSetsToWin={settings.defaultSetsToWin}

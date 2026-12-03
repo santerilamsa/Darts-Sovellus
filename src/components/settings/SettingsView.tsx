@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { AppSettings, ChartLengths, FinishRule, GameMode, ThemeMode } from '../../types/darts';
 import { SETTINGS_LIMITS } from '../../engine/settings'; // [A]
 import { NumberSettingRow } from './NumberSettingRow'; // [A]
+import { PreferredDoublesPicker } from './PreferredDoublesPicker';
 import { sounds } from '../../engine/audio';
 import { Celebration180 } from '../game/Celebration180';
 import {
@@ -291,8 +292,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               label={isFi ? 'Vaihtoehtoiset checkout-reitit' : 'Alternative checkout routes'}
               help={
                 isFi
-                  ? 'Montako reittiä näytetään optimaalisen reitin lisäksi'
-                  : 'How many routes are shown in addition to the optimal one'
+                  ? 'Enintään näin monta reittiä näytetään suosituksen lisäksi, kun niitä on'
+                  : 'At most this many routes are shown in addition to the suggestion, when available'
               }
               value={settings.checkoutAlternatives}
               min={SETTINGS_LIMITS.checkoutAlternatives.min}
@@ -323,34 +324,24 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           </div>
         </div>
 
-        {/* Preferred checkout double */}
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pb-6 border-b border-line">
+        {/* Preferred checkout doubles */}
+        <div className="space-y-3 pb-6 border-b border-line">
           <div>
-            <label htmlFor="setting-preferred-double" className="text-sm font-medium text-chalk block">
-              {isFi ? 'Suosikkitupla' : 'Preferred checkout double'}
-            </label>
+            <span id="setting-preferred-doubles-label" className="text-sm font-medium text-chalk block">
+              {isFi ? 'Suosikkituplat' : 'Preferred checkout doubles'}
+            </span>
             <div className="text-xs text-stone-400">
               {isFi
-                ? 'Suosi valittua tuplaa Double Out -lopetusehdotuksissa'
-                : 'Prefer this double in Double Out checkout suggestions'}
+                ? 'Double Out -lopetusehdotukset päättyvät näihin tupliin, kun se on mahdollista. Lyhin reitti valitaan ensin.'
+                : 'Double Out suggestions end on these doubles when possible. The shortest route is chosen first.'}
             </div>
           </div>
-          <select
-            id="setting-preferred-double"
-            value={settings.preferredDouble ?? ''}
-            onChange={(e) =>
-              onUpdateSettings({
-                ...settings,
-                preferredDouble: e.target.value === '' ? null : Number(e.target.value)
-              })
-            }
-            className="w-full sm:w-40 bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-sm font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
-          >
-            <option value="">{isFi ? 'Ei suosikkia' : 'No preference'}</option>
-            {Array.from({ length: 20 }, (_, i) => i + 1).map((double) => (
-              <option key={double} value={double}>D{double}</option>
-            ))}
-          </select>
+          <PreferredDoublesPicker
+            labelledBy="setting-preferred-doubles-label"
+            value={settings.preferredDoubles}
+            onChange={(preferredDoubles) => onUpdateSettings({ ...settings, preferredDoubles })}
+            isFi={isFi}
+          />
         </div>
 
         {/* Default Game Rules */}

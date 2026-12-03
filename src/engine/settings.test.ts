@@ -1,7 +1,7 @@
 /** @file Tests defines defaults and validates settings loaded from storage or forms. Code provenance requires author verification. */
 
 // [A] Yksikkötestit asetusten puhdistukselle (ajetaan npm test -komennolla).
-import { sanitizeSettings, DEFAULT_SETTINGS } from './settings';
+import { sanitizeSettings, resolvePreferredDoubles, DEFAULT_SETTINGS } from './settings';
 
 export interface SettingsTestResult {
   name: string;
@@ -32,13 +32,21 @@ export function runSettingsTests(): { allPassed: boolean; results: SettingsTestR
   check('Puuttuva graafin pituus saa oletuksen', sanitizeSettings({ chartLengths: { legAverage: 20 } }).chartLengths.firstDart === 10);
   check('Ääni ei muutu tekstistä', sanitizeSettings({ soundEnabled: 'false' }).soundEnabled === true);
   check('Ylimääräiset kentät pudotetaan', !('isAdmin' in sanitizeSettings({ isAdmin: true })));
-  check('Suosikkitupla säilyy', sanitizeSettings({ preferredDouble: 16 }).preferredDouble === 16);
-  check('Suosikkitupla tekstinä muutetaan luvuksi', sanitizeSettings({ preferredDouble: '8' }).preferredDouble === 8);
-  check('Puuttuva suosikkitupla on null', sanitizeSettings({}).preferredDouble === null);
-  check('Kelvoton suosikkitupla (21, 0, teksti, desimaali) -> null',
-    [21, 0, -4, 'abc', 7.5, NaN].every((v) => sanitizeSettings({ preferredDouble: v }).preferredDouble === null));
-  check('Suosikkitupla säilyy toisen sanitoinnin läpi (tallennus + luku)',
-    sanitizeSettings(sanitizeSettings({ preferredDouble: 20 })).preferredDouble === 20);
+  check('Suosikkituplat säilyvät järjestyksessä', same(sanitizeSettings({ preferredDoubles: [16, 20, 8] }).preferredDoubles, [16, 20, 8]));
+  check('Vanha yksittäinen suosikkitupla siirtyy listaan', same(sanitizeSettings({ preferredDouble: 16 }).preferredDoubles, [16]));
+  check('Vanha suosikkitupla tekstinä muutetaan luvuksi', same(sanitizeSettings({ preferredDouble: '8' }).preferredDoubles, [8]));
+  check('Tyhjä lista ohittaa vanhan kentän', same(sanitizeSettings({ preferredDoubles: [], preferredDouble: 16 }).preferredDoubles, []));
+  check('Puuttuva suosikkitupla on tyhjä lista', same(sanitizeSettings({}).preferredDoubles, []));
+  check('Kelvottomat ja toistuvat suosikit pudotetaan',
+    same(sanitizeSettings({ preferredDoubles: [21, 0, -4, 'abc', 7.5, NaN, null, 10, 10] }).preferredDoubles, [10]));
+  check('Suosikkeja enintään kolme', same(sanitizeSettings({ preferredDoubles: [1, 2, 3, 4, 5] }).preferredDoubles, [1, 2, 3]));
+  check('Suosikit säilyvät toisen sanitoinnin läpi (tallennus + luku)',
+    same(sanitizeSettings(sanitizeSettings({ preferredDoubles: [20, 16] })).preferredDoubles, [20, 16]));
+  check('Ottelun suosikit ohittavat asetukset', same(resolvePreferredDoubles({ preferredDoubles: [8] }, [16]), [8]));
+  check('Ottelussa tyhjä lista = ei suosikkia', same(resolvePreferredDoubles({ preferredDoubles: [] }, [16]), []));
+  check('Vanhan ottelun yksittäinen suosikki toimii', same(resolvePreferredDoubles({ preferredDouble: 12 }, [16]), [12]) &&
+    same(resolvePreferredDoubles({ preferredDouble: null }, [16]), []));
+  check('Ilman ottelukohtaista valintaa käytetään asetuksia', same(resolvePreferredDoubles({}, [16, 20]), [16, 20]));
 
   return { allPassed: results.every((r) => r.passed), results };
 }

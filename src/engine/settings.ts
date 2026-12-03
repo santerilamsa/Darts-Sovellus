@@ -2,7 +2,10 @@
 
 // [A] Käyttäjän asetusten oletusarvot, sallitut rajat ja puhdistus.
 // Puhdasta logiikkaa ilman Firebasea tai selainta, joten tämän voi testata suoraan.
-import { AppSettings, ChartLengths, FinishRule, GameMode } from '../types/darts';
+import { AppSettings, ChartLengths, FinishRule, GameMode, MatchState } from '../types/darts';
+
+/** Suosikkituplien enimmäismäärä. */
+export const MAX_PREFERRED_DOUBLES = 3;
 
 // [A] Numeeristen asetusten sallitut rajat. Käyttöliittymä ja puhdistus käyttävät samoja arvoja.
 export const SETTINGS_LIMITS = {
@@ -33,7 +36,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   checkoutAlternatives: 1,
   leaderboardSize: 10,
   chartLengths: DEFAULT_CHART_LENGTHS,
-  preferredDouble: null // [AI] ei suosikkituplaa
+  preferredDoubles: [] // ei suosikkituplia
 };
 
 const GAME_MODES: GameMode[] = [101, 301, 501];
@@ -94,14 +97,26 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       checkoutDarts: chart('checkoutDarts'),
       checkoutRate: chart('checkoutRate')
     },
-    // [AI] Suosikkitupla: kokonaisluku 1-20 tai null (ei suosikkia). Aiemmin tämä kenttä pudotettiin pois.
-    preferredDouble: sanitizePreferredDouble(r.preferredDouble)
+    // Vanha tallenne sisältää vain yksittäisen preferredDouble-kentän.
+    preferredDoubles: sanitizePreferredDoubles(r.preferredDoubles ?? [r.preferredDouble])
   };
 }
 
-/** Accepts a favorite double 1-20 (number or numeric text) and turns everything else into null. */
-function sanitizePreferredDouble(value: unknown): number | null {
-  if (value === null || value === undefined || value === '') return null;
-  const n = typeof value === 'number' ? value : Number(value);
-  return Number.isInteger(n) && n >= 1 && n <= 20 ? n : null;
+/** Keeps unique favorite doubles 1-20 (numbers or numeric text) in priority order, up to the maximum. */
+export function sanitizePreferredDoubles(value: unknown): number[] {
+  if (!Array.isArray(value)) return [];
+  const doubles = value
+    .map((v) => (typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN))
+    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 20);
+  return [...new Set(doubles)].slice(0, MAX_PREFERRED_DOUBLES);
+}
+
+/** Ottelulle valitut suosikkituplat ohittavat asetukset; ilman ottelukohtaista valintaa käytetään asetuksia. */
+export function resolvePreferredDoubles(
+  match: Pick<MatchState, 'preferredDoubles' | 'preferredDouble'>,
+  fallback: readonly number[]
+): number[] {
+  if (match.preferredDoubles !== undefined) return sanitizePreferredDoubles(match.preferredDoubles);
+  if (match.preferredDouble !== undefined) return sanitizePreferredDoubles([match.preferredDouble]);
+  return [...fallback];
 }
