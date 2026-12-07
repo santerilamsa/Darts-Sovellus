@@ -328,3 +328,26 @@ test('Botti: pelaa Cricketin vuoronsa automaattisesti', async ({ page }) => {
   await page.getByRole('button', { name: /^(Kumoa|Undo)$/ }).click();
   await expect(page.getByTestId('bot-throwing')).toBeHidden();
 });
+
+test('121: onnistuminen yhdellä napilla kirjataan kolmella tikalla', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+  await page.getByRole('button', { name: /^(Harjoittelu|Training)$/ }).first().click();
+  await page.getByRole('button', { name: /^(Aloita 121|Start 121)$/ }).click();
+  await expect(page.getByRole('button', { name: /^(1 tikka|1 dart)$/ })).toHaveCount(0);
+  await page.getByTestId('checkout121-success').click();
+  await expect(page.getByText(/^3 (tikkaa|darts)$/).first()).toBeVisible();
+});
+
+test('Uusi ottelu: heittojärjestystä voi vaihtaa nuolilla', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+  await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
+  await page.getByPlaceholder(/Lisää vieraspelaaja|Add guest player/).fill('Toinen');
+  await page.getByRole('button', { name: /^(Lisää|Add)$/ }).click();
+  await page.getByTestId('player-up-1').click();
+  await expect(page.getByRole('button', { name: /^(Siirrä Toinen ylemmäs|Move Toinen up)$/ })).toBeDisabled();
+  await page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ }).click();
+  // Toinen heittää ensin: hänen nimensä on vuorossa olevan pelaajan kohdalla.
+  await expect(page.getByText('Toinen').first()).toBeVisible();
+});

@@ -175,10 +175,12 @@ interface DuelResultProps {
   isFi: boolean;
   onRematch: () => void;
   onClose: () => void;
+  // [AI] Päättyneen pelin viimeisen tikan kumoaminen avaa pelin uudelleen.
+  onUndo: () => void;
 }
 
 /** Lopputulos: sijoitus ja tulokset. */
-export const TrainingDuelResult: React.FC<DuelResultProps> = ({ duel, isFi, onRematch, onClose }) => {
+export const TrainingDuelResult: React.FC<DuelResultProps> = ({ duel, isFi, onRematch, onClose, onUndo }) => {
   const standings = duelStandings(duel);
   const winners = standings.filter((s) => s.rank === 1);
   return (
@@ -215,6 +217,17 @@ export const TrainingDuelResult: React.FC<DuelResultProps> = ({ duel, isFi, onRe
           {isFi ? 'Oma tuloksesi tallentui harjoitushistoriaan.' : 'Your own result was saved to your training history.'}
         </p>
         <div className="flex flex-wrap justify-center gap-2">
+          {duel.log.length > 0 && (
+            <button
+              type="button"
+              onClick={onUndo}
+              data-testid="duel-undo-finished"
+              className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px] flex items-center gap-1.5"
+            >
+              <RotateCcw className="w-4 h-4" />
+              {isFi ? 'Kumoa viimeinen tikka' : 'Undo last dart'}
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}

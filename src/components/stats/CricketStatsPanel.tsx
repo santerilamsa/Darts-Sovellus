@@ -45,8 +45,8 @@ export const CricketStatsPanel: React.FC<CricketStatsPanelProps> = ({ stats, isF
         />
         <Card
           label={isFi ? 'Voitto-%' : 'Win %'}
-          value={`${stats.winPercentage}%`}
-          hint={`${stats.gamesWon} / ${stats.gamesPlayed} ${isFi ? 'voittoa' : 'wins'}`}
+          value={stats.competitiveGames > 0 ? `${stats.winPercentage}%` : '-'}
+          hint={`${stats.gamesWon} / ${stats.competitiveGames} ${isFi ? 'voittoa' : 'wins'}`}
         />
         <Card
           label={isFi ? 'Paras kierros' : 'Best round'}

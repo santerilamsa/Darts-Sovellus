@@ -358,6 +358,11 @@ export class StorageService {
   }
 
   /** Päättyneet Cricket-pelit, uusin ensin. */
+  /** [AI] Korvaa koko Cricket-historian (vierailijan pelien siirto kirjautuessa). */
+  static saveCricketHistory(games: CricketState[]): void {
+    safeSetItem(CRICKET_HISTORY_KEY, JSON.stringify(games));
+  }
+
   static getCricketHistory(): CricketState[] {
     const data = safeGetItem(CRICKET_HISTORY_KEY);
     if (data) {

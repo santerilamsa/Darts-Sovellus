@@ -10,7 +10,9 @@ import {
   Trash2,
   Play,
   X,
-  Bot
+  Bot,
+  ChevronUp,
+  ChevronDown
 } from 'lucide-react';
 import { BOT_LEVELS, botName } from '../../engine/bot';
 import { BoardIcon } from '../navigation/BrandMark';
@@ -170,6 +172,15 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   };
 
   /** Removes the selected player from the match setup.  @remarks Code provenance requires author verification. */
+  // [AI] Heittojärjestyksen vaihto: pelaaja siirtyy paikasta from paikkaan to.
+  const movePlayer = (from: number, to: number) => {
+    if (to < 0 || to >= players.length) return;
+    const next = [...players];
+    const [moved] = next.splice(from, 1);
+    next.splice(to, 0, moved);
+    setPlayers(next);
+  };
+
   const handleRemovePlayer = (id: string) => {
     if (players.length <= 1) return;
     setPlayers(players.filter((p) => p.id !== id));
@@ -461,14 +472,36 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     </span>
                   </div>
                   {players.length > 1 && (
-                    <button
-                      type="button"
-                      onClick={() => handleRemovePlayer(p.id)}
-                      className="text-stone-500 hover:text-red-400 p-2 min-h-[38px] min-w-[38px] flex items-center justify-center transition-colors"
-                      title={isFi ? 'Poista' : 'Remove'}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+                    <div className="flex items-center">
+                      <button
+                        type="button"
+                        onClick={() => movePlayer(idx, idx - 1)}
+                        disabled={idx === 0}
+                        data-testid={`player-up-${idx}`}
+                        className="text-stone-500 hover:text-chalk disabled:opacity-25 p-2 min-h-[38px] min-w-[32px] flex items-center justify-center"
+                        aria-label={isFi ? `Siirrä ${p.name} ylemmäs` : `Move ${p.name} up`}
+                      >
+                        <ChevronUp className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => movePlayer(idx, idx + 1)}
+                        disabled={idx === players.length - 1}
+                        className="text-stone-500 hover:text-chalk disabled:opacity-25 p-2 min-h-[38px] min-w-[32px] flex items-center justify-center"
+                        aria-label={isFi ? `Siirrä ${p.name} alemmas` : `Move ${p.name} down`}
+                      >
+                        <ChevronDown className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemovePlayer(p.id)}
+                        className="text-stone-500 hover:text-red-400 p-2 min-h-[38px] min-w-[38px] flex items-center justify-center transition-colors"
+                        title={isFi ? 'Poista' : 'Remove'}
+                        aria-label={isFi ? `Poista ${p.name}` : `Remove ${p.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   )}
                 </div>
               ))}

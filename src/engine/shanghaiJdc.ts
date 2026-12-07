@@ -165,6 +165,10 @@ export function practiceThrow<T extends ScoringPracticeState>(state: T, value: n
 /** Kumoaa viimeisen tikan; päättynyt peli avautuu uudelleen. */
 export function practiceUndo<T extends ScoringPracticeState>(state: T, now: number = Date.now()): T {
   if (state.darts.length === 0) return state;
+  // [AI] Etuajassa lopetettu peli ("Tallenna tulos") vain avataan uudelleen: viimeistä tikkaa ei poisteta.
+  if (state.isFinished && state.completed === false) {
+    return { ...state, isFinished: false, completed: undefined, finishedAt: undefined, updatedAt: now };
+  }
   return {
     ...state,
     darts: state.darts.slice(0, -1),

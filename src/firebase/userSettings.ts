@@ -8,16 +8,15 @@ import { db } from './config';
 import { AppSettings } from '../types/darts';
 import { sanitizeSettings } from '../engine/settings';
 
-/** [A] Hakee käyttäjän tallennetut asetukset. Palauttaa null, jos niitä ei ole tai haku epäonnistuu. */
+/**
+ * [A] Hakee käyttäjän tallennetut asetukset. Palauttaa null, jos niitä ei vielä ole.
+ * [AI] Haun virhe heitetään eteenpäin: virhettä ei saa tulkita "ei asetuksia" -tilanteeksi, muuten
+ * tämän selaimen (mahdollisesti oletus)asetukset korvaisivat pilveen tallennetut.
+ */
 export async function fetchUserSettings(uid: string): Promise<AppSettings | null> {
-  try {
-    const snap = await getDoc(doc(db, 'users', uid));
-    const stored = snap.exists() ? snap.data().settings : undefined;
-    return stored ? sanitizeSettings(stored) : null;
-  } catch (err) {
-    console.warn('User settings load failed:', err);
-    return null;
-  }
+  const snap = await getDoc(doc(db, 'users', uid));
+  const stored = snap.exists() ? snap.data().settings : undefined;
+  return stored ? sanitizeSettings(stored) : null;
 }
 
 /**

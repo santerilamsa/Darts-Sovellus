@@ -1,5 +1,6 @@
 // [AI] Yksikkötestit Shanghai-harjoitukselle ja JDC Challengelle (ajetaan npm test -komennolla).
 
+import * as SJ from './shanghaiJdc';
 import {
   createJdc,
   createShanghaiPractice,
@@ -86,6 +87,10 @@ export function runShanghaiJdcTests(): { allPassed: boolean; results: ShanghaiJd
   const quit = practiceFinish(throwAll(j0, [3, 3, 3]), 6000);
   check('Kesken lopetettu peli ei ole suoritettu', quit.isFinished && quit.completed === false);
   check('Paras tulos huomioi vain loppuun pelatut', practiceBest([quit, jEnd]) === 390 && practiceBest([quit]) === null);
+
+  // [AI] Etuajassa lopetettu peli avautuu kumoamalla, tikka säilyy.
+  const sjOpen = SJ.practiceUndo(SJ.practiceFinish(SJ.practiceThrow(SJ.createJdc('p', 'P', 1), 3, 2), 3), 4);
+  check('Etuajassa lopetetun kumoaminen avaa pelin', !sjOpen.isFinished && sjOpen.darts.length === 1 && sjOpen.completed === undefined);
 
   return { allPassed: results.every((r) => r.passed), results };
 }

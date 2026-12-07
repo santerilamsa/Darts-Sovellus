@@ -1,5 +1,6 @@
 // [AI] Yksikkötestit Halve-It-harjoitukselle (ajetaan npm test -komennolla).
 
+import * as HI from './halveit';
 import {
   HALVEIT_START,
   HALVEIT_TARGETS,
@@ -69,6 +70,11 @@ export function runHalveItTests(): { allPassed: boolean; results: HalveItTestRes
   check('Yhteenveto laskee puolitukset ja parhaan kierroksen', sum.halvings === 1 && sum.bestRound === 45 && sum.rounds === 2 && sum.total === 9);
 
   check('Paras tulos huomioi vain loppuun pelatut', halveItBest([quit, full]) === full.score && halveItBest([quit]) === null && halveItBest([]) === null);
+
+  // [AI] Etuajassa lopetettu peli avautuu kumoamalla, tikat säilyvät.
+  const hiPlayed = HI.halveItDart(HI.halveItDart(HI.halveItDart(HI.createHalveIt('p', 'P', 1), 20, 2), 20, 3), 0, 4);
+  const hiOpen = HI.halveItUndo(HI.halveItFinish(hiPlayed, 5), 6);
+  check('Etuajassa lopetetun kumoaminen avaa pelin', !hiOpen.isFinished && hiOpen.completed === undefined && JSON.stringify(hiOpen.rounds) === JSON.stringify(hiPlayed.rounds));
 
   return { allPassed: results.every((r) => r.passed), results };
 }

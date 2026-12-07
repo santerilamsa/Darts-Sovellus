@@ -173,6 +173,11 @@ export async function runEmulatorRulesTests() {
     }));
     console.log('PASS 4d: Start rule cannot change on join or start.');
 
+    // [AI] Isäntä ei voi aloittaa x01-ottelua yksin (yksin pelattu verkko-ottelu päätyisi tulostauluun).
+    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-SOLO').set({ ...initialRoomData, roomCode: 'ROOM-SOLO' }));
+    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-SOLO').update({ status: 'playing' }));
+    console.log('PASS 4e: Host cannot start an online match alone.');
+
     // 4. Joining room: Tampering attacks blocked
     // Bob attempts to replace Alice with himself
     await assertFails(bobDb.collection('onlineRooms').doc('ROOM-101').update({

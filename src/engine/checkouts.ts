@@ -216,10 +216,17 @@ export function getCheckoutRoute(
   if (finishRule === 'double_out') {
     // Lyhin suosikkituplaan päättyvä reitti; tasatilanteessa tärkeysjärjestys ratkaisee.
     const favourite = getFavouriteRoutes(score, dartsRemaining, preferredDoubles)[0];
-    if (favourite) return { score, darts: favourite };
+    if (favourite) {
+      // [AI] Lyhyempi tavallinen lopetus voittaa (esim. 20 = D10 yhdellä tikalla vs. S18 + D1);
+      // suosikkireitti näkyy silloin ensimmäisenä vaihtoehtona.
+      const standard = getCheckoutRoute(score, dartsRemaining, 'double_out');
+      if (standard && standard.leave === undefined && standard.darts.length < favourite.length) return standard;
+      return { score, darts: favourite };
+    }
   }
 
-  if (score <= 1) return null;
+  // [AI] Straight Outissa 1 on lopetettavissa (S1); tuplalopetuksessa ei.
+  if (score < 1 || (score === 1 && finishRule !== 'straight_out')) return null;
   if (score > 180) return null;
 
   // Straight Out checkouts

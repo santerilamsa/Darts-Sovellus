@@ -73,13 +73,17 @@ export function runTrainingDuelTests(): { allPassed: boolean; results: TrainingD
   let t = atc(two, true);
   const quitAlice = duelApply(t, atcFinish(t.sessions[0] as AtcState, 2000), 2000);
   check('Kesken lopettanut pelaaja ohitetaan', quitAlice.active === 1 && quitAlice.sessions[0].isFinished);
+  // [AI] Kesken lopettaneen pelaajan kumoaminen avaa pelin poistamatta tikkaa (loki ei lyhene).
+  const reopenedAlice = duelUndo(quitAlice, 2100);
+  check('Kesken lopettaneen kumoaminen avaa pelin, tikka ja loki säilyvät', reopenedAlice.active === 0 &&
+    !reopenedAlice.sessions[0].isFinished && dartCount(reopenedAlice.sessions[0]) === 1 && reopenedAlice.log.length === quitAlice.log.length);
   t = atc(atc(atc(quitAlice, true), true), true);
   check('Jos muut ovat valmiita, sama pelaaja jatkaa', t.active === 1 && !duelFinished(t));
 
   // 121: vuoro on yksi yritys.
   let c = createTrainingDuel('checkout121', [A, B], false, 1000)!;
-  c = duelApply(c, checkout121Attempt(c.sessions[0] as Checkout121State, 2, 2000), 2000);
-  check('121: yksi yritys päättää vuoron', c.active === 1 && c.log.length === 2);
+  c = duelApply(c, checkout121Attempt(c.sessions[0] as Checkout121State, 3, 2000), 2000);
+  check('121: yksi yritys päättää vuoron', c.active === 1 && c.log.length === 3);
   const cUndo = duelApply(c, checkout121Undo(c.sessions[1] as Checkout121State), 2100);
   check('121: tyhjän pelin kumoaminen ei muuta mitään', cUndo === c);
   const cBack = duelUndo(c, 2200);

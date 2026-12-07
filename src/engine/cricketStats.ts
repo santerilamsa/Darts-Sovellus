@@ -5,6 +5,8 @@ import { CricketState } from '../types/darts';
 export interface CricketStats {
   playerId: string;
   gamesPlayed: number;
+  /** [AI] Vähintään kahden pelaajan pelit; voitto-% lasketaan vain niistä (yksinpeli päättyy aina "voittoon"). */
+  competitiveGames: number;
   gamesWon: number;
   winPercentage: number;
   roundsPlayed: number;
@@ -29,6 +31,8 @@ export function computeCricketStats(games: CricketState[], playerId: string): Cr
   const turns = played.flatMap((g) => g.turns.filter((t) => t.playerId === playerId));
   const totalMarks = turns.reduce((sum, t) => sum + t.marks, 0);
   const wins = played.filter((g) => g.winnerPlayerId === playerId);
+  const competitive = played.filter((g) => g.players.length > 1);
+  const competitiveWins = competitive.filter((g) => g.winnerPlayerId === playerId).length;
   const winDarts = wins.map((g) =>
     g.turns.filter((t) => t.playerId === playerId).reduce((sum, t) => sum + t.darts.length, 0)
   );
@@ -36,8 +40,9 @@ export function computeCricketStats(games: CricketState[], playerId: string): Cr
   return {
     playerId,
     gamesPlayed: played.length,
-    gamesWon: wins.length,
-    winPercentage: played.length > 0 ? Math.round((wins.length / played.length) * 1000) / 10 : 0,
+    competitiveGames: competitive.length,
+    gamesWon: competitiveWins,
+    winPercentage: competitive.length > 0 ? Math.round((competitiveWins / competitive.length) * 1000) / 10 : 0,
     roundsPlayed: turns.length,
     totalMarks,
     mpr: turns.length > 0 ? Math.round((totalMarks / turns.length) * 100) / 100 : 0,

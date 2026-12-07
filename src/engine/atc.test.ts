@@ -1,5 +1,6 @@
 // [AI] Yksikkötestit Around the Clock -harjoitukselle (ajetaan npm test -komennolla).
 
+import * as ATC from './atc';
 import {
   atcBestDarts,
   atcCurrentTarget,
@@ -70,6 +71,11 @@ export function runAtcTests(): { allPassed: boolean; results: AtcTestResult[] } 
   }
   check('Paras tikkamäärä valitaan loppuun pelatuista', atcBestDarts([slow, full, early], false) === 20);
   check('Bull-pelejä ei sekoiteta ilman Bullia', atcBestDarts([slow, full], true) === null);
+
+  // [AI] Etuajassa lopetettu peli avautuu kumoamalla, viimeinen tikka säilyy.
+  const atcEarly = ATC.atcFinish(ATC.atcThrow(ATC.createAtc('p', 'P', false, 1), true, 2), 3);
+  const atcOpen = ATC.atcUndo(atcEarly, 4);
+  check('Etuajassa lopetetun kumoaminen avaa pelin', !atcOpen.isFinished && atcOpen.darts.length === 1 && atcOpen.completed === undefined);
 
   return { allPassed: results.every((r) => r.passed), results };
 }
