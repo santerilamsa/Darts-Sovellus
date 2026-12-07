@@ -220,12 +220,18 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
     </div>
   );
 
-  // items-center + overflow piilottaisi korkean ikkunan yläreunan; my-auto keskittää vain, kun tilaa on.
+  // [AI] Ikkuna mahtuu aina näkymään: otsikko ja Aloita peli -rivi pysyvät paikallaan,
+  // ja vain asetukset vierivät ikkunan sisällä (yläreuna ei katoa näkymän yläpuolelle).
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 flex justify-center p-4 sm:py-8 overflow-y-auto">
-      <div className="bg-panel border border-line rounded-xl max-w-xl w-full p-6 sm:p-7 my-auto h-fit">
+    <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-3 sm:p-8">
+      <div
+        className="bg-panel border border-line rounded-xl max-w-xl w-full max-h-full flex flex-col overflow-hidden"
+        role="dialog"
+        aria-modal="true"
+        data-testid="new-game-modal"
+      >
         {/* Header */}
-        <div className="flex items-center justify-between pb-4 border-b border-line">
+        <div className="shrink-0 flex items-center justify-between px-5 sm:px-7 pt-5 sm:pt-7 pb-4 border-b border-line">
           <div className="flex items-center gap-2.5">
             <BoardIcon className="w-10 h-10" />
             <div>
@@ -247,7 +253,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           </button>
         </div>
 
-        <div className="py-4 space-y-5">
+        <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain px-5 sm:px-7 py-4 space-y-5" data-testid="new-game-modal-body">
           {/* Pelimuoto: 501, X01 (301/701/1001) tai Cricket sekä seurapelit */}
           <div>
             <label className="eyebrow block mb-2">
@@ -531,7 +537,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
         </div>
 
         {/* Start Game Action */}
-        <div className="pt-4 border-t border-line flex items-center justify-end gap-3">
+        <div className="shrink-0 px-5 sm:px-7 pt-4 pb-5 sm:pb-7 border-t border-line flex flex-wrap items-center justify-end gap-3">
           <button
             type="button"
             onClick={onClose}
