@@ -186,7 +186,7 @@ export interface ChartLengths {
 
 // [AI] Harjoituspelit tallennetaan erillään otteluhistoriasta, jotta ottelutilastot eivät sotkeudu.
 // Uusi harjoituspeli lisätään tähän unioniin omalla game-tunnisteellaan.
-export type TrainingGameId = 'bobs27' | 'checkout121' | 'atc' | 'catch40' | 'halveit';
+export type TrainingGameId = 'bobs27' | 'checkout121' | 'atc' | 'catch40' | 'halveit' | 'shanghai_practice' | 'jdc';
 
 /** Yksi Bob's 27 -kierros (kolme tikkaa yhteen tuplaan). */
 export interface Bobs27Round {
@@ -289,8 +289,46 @@ export interface HalveItState {
   finishedAt?: number;
 }
 
+/**
+ * Shanghai-harjoituksen (numerot 1–20) ja JDC Challengen tila. Tikat tallennetaan listana, ja pisteet lasketaan niistä:
+ * Shanghai-kierroksella arvo on osuman kerroin (0 = ohi, 1–3), tuplakohteessa 1 = osuma ja 0 = ohi.
+ */
+export interface ShanghaiPracticeState {
+  id: string;
+  game: 'shanghai_practice';
+  playerId: string;
+  playerName: string;
+  darts: number[];
+  isFinished: boolean;
+  completed?: boolean; // true = kaikki kohteet heitetty, false = peli lopetettu kesken
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+}
+
+/** JDC Challenge: Shanghai 10–15, tuplat D1–D20 ja Bull, Shanghai 15–20. Tikkojen merkitys kuten Shanghai-harjoituksessa. */
+export interface JdcState {
+  id: string;
+  game: 'jdc';
+  playerId: string;
+  playerName: string;
+  darts: number[];
+  isFinished: boolean;
+  completed?: boolean;
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+}
+
 /** Kaikkien harjoituspelien tila (laajenee uusilla peleillä). */
-export type TrainingSession = Bobs27State | Checkout121State | AtcState | Catch40State | HalveItState;
+export type TrainingSession =
+  | Bobs27State
+  | Checkout121State
+  | AtcState
+  | Catch40State
+  | HalveItState
+  | ShanghaiPracticeState
+  | JdcState;
 
 // [AI] Cricket on oma ottelumuotonsa: pelilogiikka ja historia ovat erillään x01-otteluista (MatchState).
 /** Cricket-muunnelma. Cut-Throat: ylimääräiset osumat antavat pisteitä vastustajille, ja vähiten pisteitä voittaa. */

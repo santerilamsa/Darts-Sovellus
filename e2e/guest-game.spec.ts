@@ -60,6 +60,57 @@ test.describe('Vierasvuoro', () => {
     await expect(page.getByRole('button', { name: /^(Kumoa|Undo)$/ })).toBeEnabled();
   });
 
+  test('JDC Challenge: Shanghai-bonus, tuplat ja Bull sekä lopputulos 57 tikan jälkeen', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+    await page.getByRole('button', { name: /^(Harjoittelu|Training)$/ }).first().click();
+    await page.getByRole('button', { name: /^(Aloita JDC Challenge|Start JDC Challenge)$/ }).click();
+    await expect(page.getByTestId('jdc-target')).toHaveText('10');
+
+    // Shanghai 10: single, double, triple -> 60 + 100.
+    await page.getByTestId('jdc-single').click();
+    await page.getByTestId('jdc-double').click();
+    await page.getByTestId('jdc-triple').click();
+    await expect(page.getByTestId('jdc-score')).toHaveText('160');
+    await expect(page.getByTestId('jdc-target')).toHaveText('11');
+
+    // Loput Shanghai 11–15 ohi (näppäimistöllä), sitten tuplat.
+    for (let i = 0; i < 15; i++) await page.keyboard.press('0');
+    await expect(page.getByTestId('jdc-target')).toHaveText('D1');
+    await page.getByTestId('jdc-hit').click();
+    await expect(page.getByTestId('jdc-score')).toHaveText('210');
+    for (let i = 0; i < 19; i++) await page.getByTestId('jdc-miss').click();
+    await expect(page.getByTestId('jdc-target')).toHaveText('Bull');
+    await page.getByTestId('jdc-hit').click();
+    await expect(page.getByTestId('jdc-score')).toHaveText('310');
+
+    // Kumoa ja heitä uudelleen.
+    await page.keyboard.press('Backspace');
+    await expect(page.getByTestId('jdc-score')).toHaveText('210');
+    await page.keyboard.press('1');
+    await expect(page.getByTestId('jdc-target')).toHaveText('15');
+
+    for (let i = 0; i < 18; i++) await page.getByTestId('jdc-miss').click();
+    await expect(page.getByTestId('jdc-final')).toHaveText('310');
+  });
+
+  test('Shanghai-harjoitus: osumat kertoimen mukaan ja kumoaminen', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+    await page.getByRole('button', { name: /^(Harjoittelu|Training)$/ }).first().click();
+    await page.getByRole('button', { name: /^(Aloita Shanghai|Start Shanghai)$/ }).click();
+    await expect(page.getByTestId('shanghai-practice-target')).toHaveText('1');
+    await page.getByTestId('shanghai-practice-triple').click();
+    await page.getByTestId('shanghai-practice-miss').click();
+    await page.getByTestId('shanghai-practice-miss').click();
+    await expect(page.getByTestId('shanghai-practice-score')).toHaveText('3');
+    await expect(page.getByTestId('shanghai-practice-target')).toHaveText('2');
+    await page.getByTestId('shanghai-practice-double').click();
+    await expect(page.getByTestId('shanghai-practice-score')).toHaveText('7');
+    await page.getByRole('button', { name: /^(Kumoa|Undo)$/ }).click();
+    await expect(page.getByTestId('shanghai-practice-score')).toHaveText('3');
+  });
+
   test('Halve-It: osuma lisää pisteet, kolme huti-tikkaa puolittaa ja peli päättyy yhdeksän kierroksen jälkeen', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
