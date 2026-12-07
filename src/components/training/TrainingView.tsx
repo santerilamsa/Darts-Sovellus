@@ -14,6 +14,17 @@ import {
   practiceUndo
 } from '../../engine/shanghaiJdc';
 import { ScoringPracticeGame, ScoringPracticeHistoryList, ScoringPracticeResult } from './ShanghaiJdcViews';
+import {
+  DuelTrainingGame,
+  TrainingDuelState,
+  createTrainingDuel,
+  duelApply,
+  duelFinished,
+  duelRematch,
+  duelUndo
+} from '../../engine/trainingDuel';
+import { StorageService } from '../../engine/storage';
+import { FriendsPanel, TrainingDuelBar, TrainingDuelResult } from './TrainingDuelViews';
 import { CHECKOUT121_MAX_ATTEMPTS, CHECKOUT121_START, checkout121Undo, createCheckout121 } from '../../engine/checkout121';
 import {
   Checkout121Game,
@@ -88,6 +99,10 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const [finishedCatch40, setFinishedCatch40] = useState<Catch40State | null>(null);
   const [finishedHalveIt, setFinishedHalveIt] = useState<HalveItState | null>(null);
   const [finishedScoring, setFinishedScoring] = useState<ScoringPracticeState | null>(null);
+  // [AI] Harjoittelu kaverin kanssa: kaverien nimet ja keskeneräinen / juuri päättynyt yhteispeli.
+  const [friends, setFriends] = useState<string[]>([]);
+  const [duel, setDuel] = useState<TrainingDuelState | null>(() => StorageService.getActiveTrainingDuel());
+  const [finishedDuel, setFinishedDuel] = useState<TrainingDuelState | null>(null);
   // [AI] Viimeisimmät pelit ovat oletuksena piilossa, jotta valikko pysyy tiiviinä.
   const [showHistory, setShowHistory] = useState(false);
   // [AI] X01-harjoituksen vapaa aloituspistemäärä; null = syöte ei kelpaa.
@@ -127,6 +142,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const ownHistoryJdc = history.filter((s): s is ScoringPracticeState => s.game === 'jdc' && s.playerId === playerId);
 
   const startScoring = (game: ScoringPracticeState['game']) => {
+    if (startDuelIfFriends(game)) return;
     setFinishedScoring(null);
     onUpdateActive(game === 'jdc' ? createJdc(playerId, playerName) : createShanghaiPractice(playerId, playerName));
   };
@@ -137,6 +153,59 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       setFinishedScoring(next);
     } else {
       onUpdateActive(next);
+    }
+  };
+
+  const saveDuel = (next: TrainingDuelState | null) => {
+    setDuel(next);
+    StorageService.saveActiveTrainingDuel(next);
+  };
+
+  /** Uusi yhteispeli, jos kavereita on lisätty. Palauttaa true, jos peli käynnistyi. */
+  const startDuelIfFriends = (game: DuelTrainingGame, bull = false): boolean => {
+    if (friends.length === 0) return false;
+    const players = [{ id: playerId, name: playerName }, ...friends.map((name, i) => ({ id: `friend_${i + 1}_${name}`, name }))];
+    const created = createTrainingDuel(game, players, bull);
+    if (!created) return false;
+    setFinishedDuel(null);
+    onUpdateActive(null);
+    saveDuel(created);
+    return true;
+  };
+
+  const updateDuel = (next: TrainingDuelState) => {
+    if (duelFinished(next)) {
+      // Oma tulos tallennetaan harjoitushistoriaan; kavereiden tulokset näkyvät vain lopputuloksessa.
+      const own = next.sessions.find((s) => s.playerId === playerId);
+      if (own) onFinish(own);
+      saveDuel(null);
+      setFinishedDuel(next);
+    } else {
+      saveDuel(next);
+    }
+  };
+
+  /** Pelaajan peli yhteispelissä: sama pelinäkymä kuin yksin pelatessa, avain vaihtuu pelaajan mukana. */
+  const renderGame = (
+    session: TrainingSession,
+    onUpdate: (next: TrainingSession) => void,
+    onAbandon: () => void
+  ): React.ReactNode => {
+    const common = { isFi, inputBlocked, onAbandon };
+    switch (session.game) {
+      case 'bobs27':
+        return <Bobs27Game key={session.id} {...common} state={session} onUpdate={onUpdate} />;
+      case 'checkout121':
+        return <Checkout121Game key={session.id} {...common} state={session} onUpdate={onUpdate} />;
+      case 'atc':
+        return <AtcGame key={session.id} {...common} state={session} onUpdate={onUpdate} />;
+      case 'catch40':
+        return <Catch40Game key={session.id} {...common} state={session} onUpdate={onUpdate} />;
+      case 'halveit':
+        return <HalveItGame key={session.id} {...common} state={session} onUpdate={onUpdate} />;
+      case 'shanghai_practice':
+      case 'jdc':
+        return <ScoringPracticeGame<ScoringPracticeState> key={session.id} {...common} state={session} onUpdate={onUpdate} />;
     }
   };
 
@@ -159,6 +228,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   };
 
   const handleStart121 = () => {
+    if (startDuelIfFriends('checkout121')) return;
     setFinished121(null);
     onUpdateActive(createCheckout121(playerId, playerName));
   };
@@ -173,6 +243,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   };
 
   const handleStart = () => {
+    if (startDuelIfFriends('bobs27', includeBull)) return;
     setFinished(null);
     onUpdateActive(createBobs27(playerId, playerName, includeBull));
   };
@@ -185,6 +256,34 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       onUpdateActive(next);
     }
   };
+
+  if (duel) {
+    const current = duel.sessions[duel.active];
+    return (
+      <div className="w-full">
+        <TrainingDuelBar duel={duel} isFi={isFi} onUndoPrevious={() => updateDuel(duelUndo(duel))} />
+        {renderGame(
+          current,
+          (next) => updateDuel(duelApply(duel, next)),
+          () => saveDuel(null)
+        )}
+      </div>
+    );
+  }
+
+  if (finishedDuel) {
+    return (
+      <TrainingDuelResult
+        duel={finishedDuel}
+        isFi={isFi}
+        onRematch={() => {
+          setFinishedDuel(null);
+          saveDuel(duelRematch(finishedDuel));
+        }}
+        onClose={() => setFinishedDuel(null)}
+      />
+    );
+  }
 
   if (activeSession && !activeSession.isFinished && activeSession.game === 'checkout121') {
     return (
@@ -394,10 +493,12 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
         <div>
           <h1 className="text-xl font-semibold text-chalk">{isFi ? 'Harjoittelu' : 'Training'}</h1>
           <p className="text-xs text-stone-400">
-            {isFi ? 'Yksinpelattavat harjoituspelit. Tulokset eivät vaikuta ottelutilastoihin.' : 'Solo practice games. Results do not affect match statistics.'}
+            {isFi ? 'Harjoituspelit yksin tai kaverin kanssa. Tulokset eivät vaikuta ottelutilastoihin.' : 'Practice games solo or with friends. Results do not affect match statistics.'}
           </p>
         </div>
       </div>
+
+      <FriendsPanel isFi={isFi} playerName={playerName} friends={friends} onChange={setFriends} />
 
       <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
         <div>
@@ -499,6 +600,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (startDuelIfFriends('catch40')) return;
               setFinishedCatch40(null);
               onUpdateActive(createCatch40(playerId, playerName));
             }}
@@ -545,6 +647,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (startDuelIfFriends('atc', atcIncludeBull)) return;
               setFinishedAtc(null);
               onUpdateActive(createAtc(playerId, playerName, atcIncludeBull));
             }}
@@ -581,6 +684,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           <button
             type="button"
             onClick={() => {
+              if (startDuelIfFriends('halveit')) return;
               setFinishedHalveIt(null);
               onUpdateActive(createHalveIt(playerId, playerName));
             }}

@@ -111,6 +111,28 @@ test.describe('Vierasvuoro', () => {
     await expect(page.getByTestId('shanghai-practice-score')).toHaveText('3');
   });
 
+  test('Harjoittelu kaverin kanssa: vuoro vaihtuu kolmen tikan jälkeen ja kumoaminen palaa edelliselle', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+    await page.getByRole('button', { name: /^(Harjoittelu|Training)$/ }).first().click();
+    await page.getByRole('textbox', { name: /Kaverin nimi|Friend's name/ }).fill('Kaveri');
+    await page.getByRole('button', { name: /^(Lisää|Add)$/ }).click();
+    await page.getByRole('button', { name: /^(Aloita Around the Clock|Start Around the Clock)$/ }).click();
+
+    await expect(page.getByTestId('duel-player-0')).toHaveAttribute('aria-current', 'true');
+    for (let i = 0; i < 3; i++) await page.keyboard.press('1');
+    await expect(page.getByTestId('duel-turn')).toContainText('Kaveri');
+    await expect(page.getByTestId('atc-target')).toHaveText('1');
+    await expect(page.getByTestId('duel-player-0')).toContainText('3 / 20');
+
+    // Kaverin vuoron alussa kumoaminen palaa ensimmäisen pelaajan viimeiseen tikkaan.
+    await page.getByRole('button', { name: /Kumoa edellinen tikka|Undo last dart/ }).click();
+    await expect(page.getByTestId('duel-player-0')).toHaveAttribute('aria-current', 'true');
+    await expect(page.getByTestId('duel-player-0')).toContainText('2 / 20');
+    await page.keyboard.press('0');
+    await expect(page.getByTestId('duel-player-1')).toHaveAttribute('aria-current', 'true');
+  });
+
   test('Halve-It: osuma lisää pisteet, kolme huti-tikkaa puolittaa ja peli päättyy yhdeksän kierroksen jälkeen', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
