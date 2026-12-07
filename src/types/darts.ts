@@ -27,12 +27,17 @@ export interface DartThrow {
   timestamp: number;
 }
 
+/** Bottivastustajan taitotaso. */
+export type BotLevel = 'beginner' | 'casual' | 'club' | 'pro';
+
 export interface Player {
   id: string;
   name: string;
   nickname?: string;
   isGuest: boolean;
   avatarColor: string;
+  // Botti heittää itse; ottelu, jossa on botti, on harjoitusottelu.
+  bot?: BotLevel;
 }
 
 export interface PlayerLegStats {
@@ -356,6 +361,8 @@ export interface CricketState {
   game: 'cricket';
   // Puuttuu tavallisesta Cricketistä (myös vanhoista peleistä ja verkkopeleistä).
   variant?: CricketVariant;
+  // Harjoituspeli (esim. bottia vastaan): ei Cricket-tilastoihin.
+  practice?: boolean;
   players: Player[];
   activePlayerIndex: number;
   marks: Record<string, Record<number, number>>; // pelaaja -> numero -> merkinnät (0-3)

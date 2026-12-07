@@ -1,7 +1,7 @@
 /** @file Cricket-pelinäkymä: pistetaulu, tikkojen syöttö ja voittonäkymä. */
 
-import React, { useState } from 'react';
-import { Flag, Play, RotateCcw, SkipForward, Trophy, X } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Bot, Flag, Play, RotateCcw, SkipForward, Trophy, X } from 'lucide-react';
 import { CricketDart, CricketState } from '../../types/darts';
 import {
   CRICKET_DARTS_PER_TURN,
@@ -15,6 +15,7 @@ import {
   cricketUndo,
   isCutThroat
 } from '../../engine/cricket';
+import { BOT_DART_DELAY, botCricketDart } from '../../engine/bot';
 
 interface CricketGameViewProps {
   state: CricketState;
@@ -58,7 +59,26 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
   const solo = state.players.length === 1;
   const online = myPlayerId !== undefined;
   // Verkossa vain vuorossa oleva pelaaja syöttää tikat; paikallisesti aina.
-  const canInput = !online || activePlayer?.id === myPlayerId;
+  // [AI] Botti heittää automaattisesti omalla vuorollaan (vain paikallisessa pelissä).
+  const botLevel = !online && !state.isFinished ? activePlayer?.bot : undefined;
+  const canInput = (!online || activePlayer?.id === myPlayerId) && !botLevel;
+
+  const onUpdateRef = useRef(onUpdate);
+  onUpdateRef.current = onUpdate;
+  useEffect(() => {
+    if (!botLevel) return;
+    const timer = setTimeout(() => onUpdateRef.current(cricketThrow(state, botCricketDart(state, botLevel))), BOT_DART_DELAY);
+    return () => clearTimeout(timer);
+  }, [state, botLevel]);
+
+  // [AI] Kumoaminen palaa viimeisimpään ihmispelaajan tikkaan: botin tikat ohitetaan,
+  // muuten botti heittäisi kumotun tikan heti uudelleen.
+  const undoTarget = (() => {
+    let next = cricketUndo(state);
+    while (next.events.length > 0 && next.players[next.activePlayerIndex]?.bot) next = cricketUndo(next);
+    return next;
+  })();
+  const canUndo = state.events.length > 0 && !undoTarget.players[undoTarget.activePlayerIndex]?.bot;
 
   const throwDart = (sector: number, multiplier: 1 | 2 | 3) => {
     const dart: CricketDart = { sector, multiplier };
@@ -199,8 +219,9 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
             {!online && (
               <button
                 type="button"
-                onClick={() => onUpdate(cricketUndo(state))}
-                className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px] flex items-center gap-1.5"
+                onClick={() => onUpdate(undoTarget)}
+                disabled={!canUndo}
+                className="disabled:opacity-40 px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px] flex items-center gap-1.5"
               >
                 <RotateCcw className="w-4 h-4" />
                 {isFi ? 'Kumoa viimeinen tikka' : 'Undo last dart'}
@@ -251,10 +272,17 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
           </div>
 
           {/* Syöttö */}
-          {!canInput && (
-            <p className="text-center text-xs text-stone-400 py-1" role="status">
-              {isFi ? `Odotetaan pelaajaa ${activePlayer?.name ?? ''}...` : `Waiting for ${activePlayer?.name ?? ''}...`}
+          {botLevel ? (
+            <p className="text-center text-xs text-stone-400 py-1 flex items-center justify-center gap-1.5" role="status" data-testid="bot-throwing">
+              <Bot className="w-4 h-4" aria-hidden="true" />
+              {isFi ? `${activePlayer?.name ?? ''} heittää…` : `${activePlayer?.name ?? ''} is throwing…`}
             </p>
+          ) : (
+            !canInput && (
+              <p className="text-center text-xs text-stone-400 py-1" role="status">
+                {isFi ? `Odotetaan pelaajaa ${activePlayer?.name ?? ''}...` : `Waiting for ${activePlayer?.name ?? ''}...`}
+              </p>
+            )
           )}
           <div
             className={`bg-panel border border-line rounded-xl p-3 space-y-2 ${canInput ? '' : 'opacity-40 pointer-events-none'}`}
@@ -303,8 +331,8 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
               {!online && (
               <button
                 type="button"
-                onClick={() => onUpdate(cricketUndo(state))}
-                disabled={state.events.length === 0}
+                onClick={() => onUpdate(undoTarget)}
+                disabled={!canUndo}
                 className="py-2.5 rounded-lg bg-raised border border-line text-stone-300 text-sm font-semibold hover:text-chalk disabled:opacity-40 min-h-[44px] flex items-center justify-center gap-1.5"
               >
                 <RotateCcw className="w-4 h-4" />

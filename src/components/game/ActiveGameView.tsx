@@ -16,6 +16,7 @@ import { ScoringKeypad } from './ScoringKeypad';
 import { Celebration180 } from './Celebration180';
 import { NineDarterCelebration } from './NineDarterCelebration';
 import { isNineDarter } from '../../engine/nineDarter';
+import { BOT_DART_DELAY, botX01Dart } from '../../engine/bot';
 import {
   RotateCcw,
   Trophy,
@@ -25,7 +26,8 @@ import {
   Sparkles,
   Zap,
   AlertTriangle,
-  Flag
+  Flag,
+  Bot
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 
@@ -204,12 +206,29 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     onUpdateMatch(result.nextState);
   };
 
+  // [AI] Botti heittää automaattisesti omalla vuorollaan (vain paikallisessa pelissä).
+  const botLevel = !isOnlineGame && !match.isFinished ? activePlayer.bot : undefined;
+  const handleThrowRef = useRef(handleThrow);
+  handleThrowRef.current = handleThrow;
+  useEffect(() => {
+    if (!botLevel) return;
+    const timer = setTimeout(() => {
+      void handleThrowRef.current(botX01Dart(match, botLevel));
+    }, BOT_DART_DELAY);
+    return () => clearTimeout(timer);
+  }, [match, botLevel]);
+
+  // [AI] Kumoaminen palaa viimeisimpään ihmispelaajan tikkaan: botin tikat ohitetaan,
+  // muuten botti heittäisi kumotun tikan heti uudelleen.
+  let undoIndex = historyStack.length - 1;
+  while (undoIndex >= 0 && historyStack[undoIndex].players[historyStack[undoIndex].activePlayerIndex]?.bot) undoIndex--;
+
   /** Restores the match state from before the latest local dart.  @remarks Code provenance requires author verification. */
   const handleUndo = () => {
     // [AI] Päättynyttä ottelua ei voi kumota: se on jo tallennettu historiaan ja pilveen.
-    if (historyStack.length === 0 || match.isFinished) return;
-    const previousState = historyStack[historyStack.length - 1];
-    setHistoryStack((prev) => prev.slice(0, prev.length - 1));
+    if (undoIndex < 0 || match.isFinished) return;
+    const previousState = historyStack[undoIndex];
+    setHistoryStack((prev) => prev.slice(0, undoIndex));
     onUpdateMatch(previousState);
     setLastBustMessage(null);
     setLegNotification(null);
@@ -503,7 +522,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         {!isOnlineGame && (
           <button
             type="button"
-            disabled={historyStack.length === 0 || match.isFinished} // [AI] ei kumoamista voiton jälkeen
+            disabled={undoIndex < 0 || match.isFinished} // [AI] ei kumoamista voiton jälkeen
             onClick={handleUndo}
             className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-panel px-4 text-sm font-medium text-chalk hover:bg-raised disabled:cursor-not-allowed disabled:text-stone-600"
           >
@@ -553,6 +572,16 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           </div>
         )}
 
+        {botLevel && (
+          <div
+            data-testid="bot-throwing"
+            className="p-3.5 rounded-lg text-xs font-semibold text-center border bg-panel text-stone-400 border-line flex items-center justify-center gap-2"
+          >
+            <Bot aria-hidden="true" className="size-4" />
+            {isFi ? `${activePlayer.name} heittää…` : `${activePlayer.name} is throwing…`}
+          </div>
+        )}
+
         {/* Turn Status Notice for Online Matches */}
         {isOnlineGame && (
           <div
@@ -574,7 +603,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       {/* Interactive Scoring Input Area */}
       <ScoringKeypad
         onThrow={handleThrow}
-        disabled={match.isFinished || (isOnlineGame && !isMyTurn)}
+        disabled={match.isFinished || (isOnlineGame && !isMyTurn) || !!botLevel}
         language={language}
       />
 
