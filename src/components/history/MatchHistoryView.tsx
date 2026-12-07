@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { MatchState } from '../../types/darts';
 import { computePlayerStats, finishRuleLabel } from '../../engine/scoring';
+import { bestLegDarts, bestOfText, matchInfo } from '../../engine/matchStats';
 import { History, Calendar, Trophy, ChevronDown, ChevronUp, Target } from 'lucide-react';
 
 interface MatchHistoryViewProps {
@@ -133,13 +134,32 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                 {/* Expanded Details */}
                 {isExpanded && (
                   <div className="p-4 bg-ink border-t border-line space-y-4">
-                    <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-4 gap-3">
-                      {match.players.map((p) => {
+                    <MatchInfoBox match={match} isFi={isFi} />
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {match.players.map((p, idx) => {
                         const pStats = computePlayerStats(match, p.id);
+                        const bestLeg = bestLegDarts(match, p.id);
+                        const rows: [string, string][] = [
+                          [isFi ? '3 tikan ka.' : '3-dart avg', String(pStats.threeDartAvg)],
+                          [isFi ? 'Ensimmäiset 9' : 'First 9', String(pStats.first9Avg)],
+                          [
+                            'Checkout %',
+                            pStats.checkoutAttempts > 0
+                              ? `${pStats.checkoutPercentage}% (${pStats.checkoutSuccesses}/${pStats.checkoutAttempts})`
+                              : '-'
+                          ],
+                          [isFi ? 'Paras checkout' : 'Best checkout', pStats.bestCheckout ? String(pStats.bestCheckout) : '-'],
+                          [isFi ? 'Korkein vuoro' : 'Highest turn', String(pStats.highestTurn)],
+                          ['180 / 140+ / 100+', `${pStats.count180} / ${pStats.count140Plus} / ${pStats.count100Plus}`],
+                          [isFi ? 'Paras legi' : 'Best leg', bestLeg !== null ? `${bestLeg} ${isFi ? 'tikkaa' : 'darts'}` : '-'],
+                          [isFi ? 'Heitetyt tikat' : 'Darts thrown', String(pStats.totalDarts)]
+                        ];
                         return (
                           <div
                             key={p.id}
                             className="bg-panel border border-line rounded-lg p-3"
+                            data-testid={`match-player-stats-${idx}`}
                           >
                             <div className="text-sm font-medium text-chalk mb-1.5 flex items-center gap-1.5">
                               <span
@@ -147,25 +167,16 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                                 style={{ backgroundColor: p.avatarColor }}
                               />
                               {p.name}
+                              {match.winnerPlayerId === p.id && <Trophy className="w-3.5 h-3.5 text-accent" />}
                             </div>
-                            <div className="space-y-1 text-xs text-stone-400">
-                              <div className="flex justify-between">
-                                <span>{isFi ? '3 tikan ka:' : '3-Dart avg:'}</span>
-                                <strong className="text-accent font-mono">{pStats.threeDartAvg}</strong>
-                              </div>
-                              <div className="flex justify-between">
-                                <span>{isFi ? 'Paras checkout:' : 'Best checkout:'}</span>
-                                <strong className="text-chalk font-mono">{pStats.bestCheckout || '-'}</strong>
-                              </div>
-                              <div className="flex justify-between">
-                                <span>180s:</span>
-                                <strong className="text-chalk font-mono">{pStats.count180}</strong>
-                              </div>
-                              <div className="flex justify-between">
-                                <span>{isFi ? 'Heitetyt tikat:' : 'Total darts:'}</span>
-                                <strong className="text-chalk font-mono">{pStats.totalDarts}</strong>
-                              </div>
-                            </div>
+                            <dl className="space-y-1 text-xs text-stone-400">
+                              {rows.map(([label, value], i) => (
+                                <div key={label} className="flex justify-between gap-2">
+                                  <dt>{label}</dt>
+                                  <dd className={`font-mono font-semibold ${i === 0 ? 'text-accent' : 'text-chalk'}`}>{value}</dd>
+                                </div>
+                              ))}
+                            </dl>
                           </div>
                         );
                       })}
@@ -203,6 +214,49 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
           })}
         </div>
       )}
+    </div>
+  );
+};
+
+/** Ottelun tiedot: ajankohta, kesto, säännöt, formaatti ja lopputulos. */
+const MatchInfoBox: React.FC<{ match: MatchState; isFi: boolean }> = ({ match, isFi }) => {
+  const info = matchInfo(match);
+  const when = new Date(match.createdAt).toLocaleString(isFi ? 'fi-FI' : 'en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'numeric',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+  const result = match.players
+    .map((p) => {
+      const r = info.result.find((x) => x.playerId === p.id);
+      return `${p.name} ${info.usesSets ? `${r?.sets ?? 0} ${isFi ? 'erää' : 'sets'} / ` : ''}${r?.legs ?? 0} ${isFi ? 'legiä' : 'legs'}`;
+    })
+    .join(' · ');
+  const rows: [string, string][] = [
+    [isFi ? 'Ajankohta' : 'Played', when],
+    [isFi ? 'Kesto' : 'Duration', info.durationMinutes !== null ? `${info.durationMinutes} min` : '-'],
+    [isFi ? 'Pelimuoto' : 'Game', `${match.mode}${match.practice ? (isFi ? ' (harjoitus)' : ' (practice)') : ''}`],
+    [
+      isFi ? 'Säännöt' : 'Rules',
+      `${match.startRule === 'double_in' ? 'Double In' : 'Straight In'} · ${finishRuleLabel(match.finishRule)}`
+    ],
+    [isFi ? 'Formaatti' : 'Format', bestOfText(match.setsToWin, match.legsToWin, isFi)],
+    [isFi ? 'Tulos' : 'Result', result]
+  ];
+  return (
+    <div className="bg-panel border border-line rounded-lg p-3" data-testid="match-info">
+      <h4 className="eyebrow mb-2">{isFi ? 'Ottelun tiedot' : 'Match info'}</h4>
+      <dl className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1 text-xs">
+        {rows.map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-3">
+            <dt className="text-stone-400">{label}</dt>
+            <dd className="text-chalk text-right">{value}</dd>
+          </div>
+        ))}
+      </dl>
     </div>
   );
 };

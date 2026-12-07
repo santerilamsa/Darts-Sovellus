@@ -10,6 +10,7 @@ import { ChartLengths } from '../../types/darts'; // [A]
 import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [A]
 import { LegTrendCharts } from './LegTrendCharts'; // [A]
 import { computeDoubleStats } from '../../engine/doubleStats'; // [AI]
+import { compareFavouriteDoubles, linearTrend, matchTrend } from '../../engine/matchStats';
 import {
   TrendingUp,
   BarChart2
@@ -23,7 +24,12 @@ interface StatisticsViewProps {
   chartLengths?: ChartLengths;
   // [AI] Päättyneet Cricket-pelit (omat tilastot).
   cricketGames?: CricketState[];
+  // Asetusten suosikkituplat (1–20, 25 = Bull): niiden osumaprosenttia verrataan muihin tupliin.
+  preferredDoubles?: number[];
 }
+
+/** Kehityskaavion mittari. */
+type TrendMetric = 'avg' | 'first9' | 'checkout';
 
 /** Tilastojen pelimuotonäkymä: 501, 301, kaikki '01-pelit yhteensä tai Cricket. 101 on harjoittelua eikä kuulu tilastoihin. */
 type StatsView = 501 | 301 | 701 | 1001 | 'all01' | 'cricket';
@@ -34,8 +40,10 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   players,
   language = 'fi',
   chartLengths = DEFAULT_CHART_LENGTHS, // [A]
-  cricketGames = []
+  cricketGames = [],
+  preferredDoubles = []
 }) => {
+  const [trendMetric, setTrendMetric] = useState<TrendMetric>('avg');
   // [AI] Oletuksena virallinen 501.
   const [view, setView] = useState<StatsView>(501);
   const [selectedPlayerId, setSelectedPlayerId] = useState<string>(
@@ -78,22 +86,22 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   const skill = getSkillLevel(stats.threeDartAvg);
   // [AI] Tuplakohtaiset yritykset ja osumat (Double Out -peleistä).
   const doubleStats = computeDoubleStats(matches, selectedPlayerId);
+  const doubleComparison = compareFavouriteDoubles(doubleStats, preferredDoubles);
 
-  // Compute trend data: 3-dart average in chronological match order
-  const matchAverages = matches
-    .filter((m) => m.players.some((p) => p.id === selectedPlayerId))
-    .sort((a, b) => a.createdAt - b.createdAt)
-    .map((m, idx) => {
-      const pTurns = m.allTurns.filter((t) => t.playerId === selectedPlayerId);
-      const totalDarts = pTurns.reduce((sum, t) => sum + t.darts.length, 0);
-      const totalScore = pTurns.reduce(
-        // [AI] Bust-vuoro = 0 pistettä (pisteet palautetaan vuoron alkuun).
-        (sum, t) => sum + (t.isBust ? 0 : t.darts.reduce((dSum, d) => dSum + d.score, 0)),
-        0
-      );
-      const avg = totalDarts > 0 ? Number(((totalScore / totalDarts) * 3).toFixed(1)) : 0;
-      return { matchIdx: idx + 1, avg, date: new Date(m.createdAt).toLocaleDateString() };
-    });
+  // Kehitys otteluittain valitulla mittarilla (checkout-% vain otteluista, joissa oli lopetusmahdollisuuksia).
+  const matchAverages = matchTrend(matches, selectedPlayerId)
+    .map((m) => ({
+      matchIdx: m.matchNo,
+      avg: trendMetric === 'avg' ? m.threeDartAvg : trendMetric === 'first9' ? m.first9Avg : m.checkoutPct,
+      date: new Date(m.date).toLocaleDateString(isFi ? 'fi-FI' : 'en-GB')
+    }))
+    .filter((m): m is { matchIdx: number; avg: number; date: string } => m.avg !== null)
+    .map((m) => ({ ...m, avg: Number(m.avg.toFixed(1)) }));
+  const trendMetricOptions: { id: TrendMetric; label: string }[] = [
+    { id: 'avg', label: isFi ? '3 tikan ka.' : '3-dart avg' },
+    { id: 'first9', label: isFi ? 'Ensimmäiset 9' : 'First 9' },
+    { id: 'checkout', label: 'Checkout %' }
+  ];
 
   // Turn score distribution
   let countUnder60 = 0;
@@ -151,6 +159,10 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
     ? `${xAt(0).toFixed(1)},${CH_H - PAD_B} ${linePoints} ${xAt(shownAverages.length - 1).toFixed(1)},${CH_H - PAD_B}`
     : '';
   const gridValues = [yMin, (yMin + yMax) / 2, yMax];
+  // Trendiviiva (pienimmän neliösumman suora) näkyvien otteluiden yli.
+  const regression = linearTrend(shownAverages.map((m) => m.avg));
+  const trendSlope = regression ? Number(regression.slope.toFixed(2)) : 0;
+  const clampY = (v: number) => Math.min(yMax, Math.max(yMin, v));
 
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 pb-16">
@@ -331,16 +343,31 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             <div className="flex items-center gap-2 mb-4">
               <TrendingUp className="w-4 h-4 text-stone-500" />
               <h3 className="eyebrow">
-                {isFi ? 'Keskiarvon kehitys otteluittain' : 'Average Trend by Match'}
+                {isFi ? 'Kehitys otteluittain' : 'Progress by Match'}
               </h3>
+            </div>
+            <div className="inline-flex rounded-lg bg-raised p-1 mb-3" role="group" aria-label={isFi ? 'Mittari' : 'Metric'}>
+              {trendMetricOptions.map((o) => (
+                <button
+                  key={o.id}
+                  type="button"
+                  onClick={() => setTrendMetric(o.id)}
+                  aria-pressed={trendMetric === o.id}
+                  className={`px-3 py-1.5 rounded-md text-xs font-semibold transition-all min-h-[36px] ${
+                    trendMetric === o.id ? 'bg-chalk text-ink' : 'text-stone-300 hover:text-chalk'
+                  }`}
+                >
+                  {o.label}
+                </button>
+              ))}
             </div>
 
             {matchAverages.length < 2 ? (
               <div className="py-12 text-center text-stone-500 text-xs space-y-1">
                 <p>
                   {isFi
-                    ? 'Pelaa vähintään 2 ottelua nähdäksesi kehityskäyrän.'
-                    : 'Play at least 2 matches to view trend.'}
+                    ? 'Kehityskäyrään tarvitaan vähintään 2 ottelua, joissa mittarilla on arvo.'
+                    : 'The trend needs at least 2 matches with a value for this metric.'}
                 </p>
               </div>
             ) : (
@@ -373,7 +400,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                   viewBox={`0 0 ${CH_W} ${CH_H}`}
                   className="w-full h-auto"
                   role="img"
-                  aria-label={isFi ? 'Keskiarvon kehitys otteluittain' : 'Average trend by match'}
+                  aria-label={`${isFi ? 'Kehitys otteluittain' : 'Progress by match'}: ${trendMetricOptions.find((o) => o.id === trendMetric)?.label}`}
                 >
                   {gridValues.map((v) => (
                     <g key={v}>
@@ -402,6 +429,19 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                     strokeLinejoin="round"
                     strokeLinecap="round"
                   />
+                  {regression && (
+                    <line
+                      x1={xAt(0)}
+                      x2={xAt(shownAverages.length - 1)}
+                      y1={yAt(clampY(regression.intercept))}
+                      y2={yAt(clampY(regression.intercept + regression.slope * (shownAverages.length - 1)))}
+                      className="stroke-chalk"
+                      strokeWidth="1.5"
+                      strokeDasharray="2 3"
+                      opacity="0.7"
+                      data-testid="trend-line"
+                    />
+                  )}
                   {shownAverages.map((m, i) => (
                     <g key={m.matchIdx}>
                       <circle
@@ -431,10 +471,10 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                     {lastAvg}
                   </text>
                 </svg>
-                <p className="text-[10px] text-stone-500 mt-1">
+                <p className="text-[10px] text-stone-500 mt-1" data-testid="trend-summary">
                   {isFi
-                    ? `Viimeiset ${shownAverages.length} ottelua · katkoviiva = keskiarvo`
-                    : `Last ${shownAverages.length} matches · dashed line = average`}
+                    ? `Viimeiset ${shownAverages.length} ottelua · harmaa katkoviiva = keskiarvo · vaalea pisteviiva = trendi (${trendSlope > 0 ? '+' : ''}${trendSlope} / ottelu)`
+                    : `Last ${shownAverages.length} matches · grey dashed = average · light dotted = trend (${trendSlope > 0 ? '+' : ''}${trendSlope} / match)`}
                 </p>
               </>
             )}
@@ -452,6 +492,27 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             ? 'Yritys = tikka, kun jäljellä oli tuplalla lopetettava luku (esim. 32 = D16). Vain Double Out -pelit.'
             : 'Attempt = a dart thrown when the remaining score was a one-dart double finish (e.g. 32 = D16). Double Out games only.'}
         </p>
+        {preferredDoubles.length > 0 && doubleStats.length > 0 && (
+          <div className="grid grid-cols-2 gap-2 mb-3 text-xs" data-testid="favourite-doubles-comparison">
+            {[
+              { label: isFi ? 'Suosikkituplat' : 'Preferred doubles', row: doubleComparison.favourites, accent: true },
+              { label: isFi ? 'Muut tuplat' : 'Other doubles', row: doubleComparison.others, accent: false }
+            ].map(({ label, row, accent }) => (
+              <div key={label} className={`rounded-lg border p-2.5 ${accent ? 'border-accent/40 bg-accent/10' : 'border-line bg-raised'}`}>
+                <div className="text-stone-400">{label}</div>
+                <div className={`text-xl font-display font-bold ${accent ? 'text-accent' : 'text-chalk'}`}>
+                  {row.percentage !== null ? `${row.percentage}%` : '–'}
+                </div>
+                <div className="text-[11px] text-stone-500 font-mono">
+                  {row.hits} / {row.attempts}
+                </div>
+              </div>
+            ))}
+            <p className="col-span-2 text-[11px] text-stone-500">
+              {isFi ? 'Suosikit' : 'Preferred'}: {preferredDoubles.map((d) => (d === 25 ? 'Bull' : `D${d}`)).join(', ')}
+            </p>
+          </div>
+        )}
         {doubleStats.length === 0 ? (
           <p className="text-xs text-stone-500">{isFi ? 'Ei vielä tuplayrityksiä.' : 'No double attempts yet.'}</p>
         ) : (
@@ -468,7 +529,14 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
               <tbody>
                 {doubleStats.map((d) => (
                   <tr key={d.double} className="border-t border-line">
-                    <td className="py-1.5 pr-3 font-mono text-chalk">{d.double === 25 ? 'Bull' : `D${d.double}`}</td>
+                    <td className="py-1.5 pr-3 font-mono text-chalk">
+                      {d.double === 25 ? 'Bull' : `D${d.double}`}
+                      {preferredDoubles.includes(d.double) && (
+                        <span className="ml-1.5 text-accent" title={isFi ? 'Suosikkitupla' : 'Preferred double'} aria-label={isFi ? 'suosikki' : 'preferred'}>
+                          ★
+                        </span>
+                      )}
+                    </td>
                     <td className="py-1.5 pr-3 font-mono text-right text-stone-300">{d.attempts}</td>
                     <td className="py-1.5 pr-3 font-mono text-right text-stone-300">{d.hits}</td>
                     <td className="py-1.5 font-mono text-right text-chalk">{d.percentage}%</td>

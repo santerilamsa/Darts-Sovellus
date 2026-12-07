@@ -49,6 +49,24 @@ test.describe('Vierasvuoro', () => {
     await expect(page.getByRole('button', { name: /Kumoa viimeisin tikka|Undo last dart/ })).toBeDisabled();
   });
 
+  test('pelihistoriassa näkyy ottelun infolaatikko ja ottelukohtaiset tilastot', async ({ page }) => {
+    await startGuestGame(page);
+    await page.getByRole('button', { name: 'T20', exact: true }).click(); // 101 -> 41
+    await page.getByRole('button', { name: '1', exact: true }).click(); // 41 -> 40
+    await page.getByRole('button', { name: 'D20', exact: true }).click(); // 40 -> 0
+    await expect(page.getByText(/Ottelu päättynyt|Match Finished/)).toBeVisible();
+    await page.getByRole('button', { name: /Palaa etusivulle|Return to Dashboard/ }).click();
+    await page.getByRole('button', { name: /^(Pelihistoria|Match History)$/ }).first().click();
+    await page.getByRole('button', { name: /Expand match details/ }).first().click();
+    const info = page.getByTestId('match-info');
+    await expect(info).toContainText(/Formaatti|Format/);
+    await expect(info).toContainText(/harjoitus|practice/);
+    const stats = page.getByTestId('match-player-stats-0');
+    await expect(stats).toContainText(/Ensimmäiset 9|First 9/);
+    await expect(stats).toContainText('100% (1/1)');
+    await expect(stats).toContainText(/3 (tikkaa|darts)/);
+  });
+
   test('Uusi ottelu -ikkunassa ei ole 101:tä ja Cricket käynnistyy', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
