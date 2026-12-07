@@ -180,9 +180,10 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
     </div>
   );
 
+  // items-center + overflow piilottaisi korkean ikkunan yläreunan; my-auto keskittää vain, kun tilaa on.
   return (
-    <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-panel border border-line rounded-xl max-w-xl w-full p-6 sm:p-7 my-8">
+    <div className="fixed inset-0 z-50 bg-black/85 flex justify-center p-4 sm:py-8 overflow-y-auto">
+      <div className="bg-panel border border-line rounded-xl max-w-xl w-full p-6 sm:p-7 my-auto h-fit">
         {/* Header */}
         <div className="flex items-center justify-between pb-4 border-b border-line">
           <div className="flex items-center gap-2.5">
