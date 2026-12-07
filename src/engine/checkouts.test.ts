@@ -137,6 +137,8 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
   check('Petausehdotuksella ei ole vaihtoehtoja', alts(169, [16]).length === 0);
   check('Straight Out: ei vaihtoehtoja',
     getCheckoutAlternatives(getCheckoutRoute(40, 3, 'straight_out'), 3, 'straight_out', [16], 2).length === 0);
+  check('Bull suosikkina: 100 = Bull + Bull', same(route(100, [25])?.darts, ['Bull', 'Bull']));
+  check('Bull suosikkina: 92 = T14 + Bull', same(route(92, [25])?.darts, ['T14', 'Bull']));
   check('Petaus käyttää suosikkeja tärkeysjärjestyksessä', getSetupRoute(100, 1, [20, 16])?.leave === 40);
   const badAlternatives: string[] = [];
   for (let n = 2; n <= 170; n++) {
