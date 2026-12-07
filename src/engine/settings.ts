@@ -10,7 +10,7 @@ export const MAX_PREFERRED_DOUBLES = 3;
 // [A] Numeeristen asetusten sallitut rajat. Käyttöliittymä ja puhdistus käyttävät samoja arvoja.
 export const SETTINGS_LIMITS = {
   chartLength: { min: 3, max: 50 },
-  checkoutAlternatives: { min: 0, max: 2 },
+  checkoutAlternatives: { min: 0, max: 3 },
   leaderboardSize: { min: 3, max: 100 },
   setsOrLegs: { min: 1, max: 11 }
 } as const;

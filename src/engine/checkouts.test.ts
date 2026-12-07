@@ -131,7 +131,8 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
   check('Ensimmäinen suosikki ei onnistu: käytetään seuraavaa', same(route(12, [16, 6])?.darts, ['D6']));
   check('Suosikkireitin vaihtoehtona näkyy vakioreitti', alts(40, [16]).some((r) => same(r, ['D20'])));
   check('Ilman suosikkeja saadaan kaksi vaihtoehtoa (61)', alts(61, []).length === 2);
-  check('Vaihtoehtojen raja 0 ja 1', alts(61, [], 0).length === 0 && alts(61, [], 1).length === 1);
+  check('Vaihtoehtojen raja 0, 1 ja 3', alts(61, [], 0).length === 0 && alts(61, [], 1).length === 1 && alts(61, [], 3).length === 3);
+  check('121: kolme eri vaihtoehtoa', alts(121, [], 3).length === 3);
   check('Yhden tikan suositukselle ei keksitä pidempiä yleisiä reittejä', alts(32, []).length === 0);
   check('Petausehdotuksella ei ole vaihtoehtoja', alts(169, [16]).length === 0);
   check('Straight Out: ei vaihtoehtoja',
@@ -142,9 +143,9 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
     for (const darts of [1, 2, 3]) {
       for (const favs of [[], [16], [20, 16, 8]]) {
         const primary = route(n, favs, darts);
-        const list = alts(n, favs, 2, darts);
+        const list = alts(n, favs, 3, darts);
         const keys = [primary?.darts, ...list].map((r) => r?.join('-'));
-        if (list.length > 2 || new Set(keys).size !== keys.length ||
+        if (list.length > 3 || new Set(keys).size !== keys.length ||
           !list.every((r) => r.length <= darts && routeIsValid(n, r))) badAlternatives.push(`${n}/${darts}/${favs.join(',')}`);
       }
     }

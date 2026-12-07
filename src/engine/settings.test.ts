@@ -26,6 +26,8 @@ export function runSettingsTests(): { allPassed: boolean; results: SettingsTestR
   check('Tuntematon kieli -> suomi', sanitizeSettings({ language: 'sv' }).language === 'fi');
   check('Liian suuri tulostaulu rajataan maksimiin', sanitizeSettings({ leaderboardSize: 9999 }).leaderboardSize === 100);
   check('Negatiivinen reittimäärä rajataan nollaan', sanitizeSettings({ checkoutAlternatives: -3 }).checkoutAlternatives === 0);
+  check('Reittivaihtoehtoja enintään kolme', sanitizeSettings({ checkoutAlternatives: 3 }).checkoutAlternatives === 3 &&
+    sanitizeSettings({ checkoutAlternatives: 9 }).checkoutAlternatives === 3);
   check('Desimaali pyöristetään', sanitizeSettings({ leaderboardSize: 12.6 }).leaderboardSize === 13);
   check('Numeroteksti muutetaan luvuksi', sanitizeSettings({ leaderboardSize: '15' }).leaderboardSize === 15);
   check('Graafin pituus rajataan', sanitizeSettings({ chartLengths: { legAverage: 1000 } }).chartLengths.legAverage === 50);
