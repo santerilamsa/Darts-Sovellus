@@ -715,6 +715,7 @@ export default function App() {
             players={players}
             language={settings.language}
             chartLengths={settings.chartLengths} // [A]
+            preferredDoubles={settings.preferredDoubles}
           />
         )}
 

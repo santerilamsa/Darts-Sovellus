@@ -1,6 +1,7 @@
 /** @file Collects players and rules before creating a match. Code provenance requires author verification. */
 
 import React, { useState } from 'react';
+import { bestOfText } from '../../engine/matchStats';
 import { CricketVariant, GameMode, FinishRule, Player, GameType, StartRule } from '../../types/darts';
 import { initializeMatch } from '../../engine/scoring';
 import {
@@ -66,17 +67,6 @@ const AVATAR_COLORS = [
   '#8b5cf6', // Purple
   '#06b6d4'  // Cyan
 ];
-
-/** "Best of" -kuvaus: montako legiä (ja erää) pelataan enintään. */
-function bestOfText(setsToWin: number, legsToWin: number, isFi: boolean): string {
-  const legs = isFi
-    ? `best of ${legsToWin * 2 - 1} legiä (voittoon ${legsToWin})`
-    : `best of ${legsToWin * 2 - 1} legs (first to ${legsToWin})`;
-  if (setsToWin <= 1) return legs.charAt(0).toUpperCase() + legs.slice(1);
-  return isFi
-    ? `Best of ${setsToWin * 2 - 1} erää (voittoon ${setsToWin}), erässä ${legs}`
-    : `Best of ${setsToWin * 2 - 1} sets (first to ${setsToWin}), each set ${legs}`;
-}
 
 /** Collects players and rules before creating a match.  @remarks Code provenance requires author verification. */
 export const NewGameModal: React.FC<NewGameModalProps> = ({
