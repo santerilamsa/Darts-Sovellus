@@ -12,7 +12,8 @@ import {
   cricketNumberLabel,
   cricketRoundsPlayed,
   cricketThrow,
-  cricketUndo
+  cricketUndo,
+  isCutThroat
 } from '../../engine/cricket';
 
 interface CricketGameViewProps {
@@ -104,6 +105,11 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
       <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-3 py-1">
         <div className="flex items-center gap-2">
           <span className="font-semibold text-chalk">Cricket</span>
+          {isCutThroat(state) && (
+            <span className="text-[11px] px-2 py-0.5 rounded-full font-medium bg-accent/15 text-accent border border-accent/30">
+              Cut-Throat
+            </span>
+          )}
           <span className="text-xs text-stone-400">
             {isFi ? 'Kierros' : 'Round'} {Math.floor(state.turns.length / state.players.length) + 1}
           </span>
@@ -309,9 +315,13 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
           </div>
 
           <p className="text-[11px] text-stone-500">
-            {isFi
-              ? 'S = yksittäinen, D = tupla, T = kolmoinen. Kolme merkintää sulkee numeron; ylimääräiset osumat antavat pisteitä, jos vastustaja ei ole sulkenut numeroa. Voittaja sulkee kaikki numerot ja johtaa pisteissä.'
-              : 'S = single, D = double, T = triple. Three marks close a number; extra hits score points while an opponent has not closed it. Close every number while leading on points to win.'}
+            {isCutThroat(state)
+              ? isFi
+                ? 'S = yksittäinen, D = tupla, T = kolmoinen. Cut-Throat: kolme merkintää sulkee numeron; ylimääräiset osumat antavat pisteitä jokaiselle vastustajalle, jolla numero on auki. Voittaja sulkee kaikki numerot, ja hänellä on vähiten pisteitä.'
+                : 'S = single, D = double, T = triple. Cut-Throat: three marks close a number; extra hits give points to every opponent who has the number open. Close every number with the fewest points to win.'
+              : isFi
+                ? 'S = yksittäinen, D = tupla, T = kolmoinen. Kolme merkintää sulkee numeron; ylimääräiset osumat antavat pisteitä, jos vastustaja ei ole sulkenut numeroa. Voittaja sulkee kaikki numerot ja johtaa pisteissä.'
+                : 'S = single, D = double, T = triple. Three marks close a number; extra hits score points while an opponent has not closed it. Close every number while leading on points to win.'}
           </p>
         </>
       )}

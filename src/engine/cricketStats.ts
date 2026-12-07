@@ -46,7 +46,11 @@ export function computeCricketStats(games: CricketState[], playerId: string): Cr
     rounds6Plus: turns.filter((t) => t.marks >= 6).length,
     rounds7Plus: turns.filter((t) => t.marks >= 7).length,
     rounds9: turns.filter((t) => t.marks >= 9).length,
-    totalPoints: turns.reduce((sum, t) => sum + t.points, 0),
+    // Cut-Throatissa vuoron pisteet annetaan vastustajille, joten ne eivät kuulu omiin pisteisiin.
+    totalPoints: played
+      .filter((g) => g.variant !== 'cut_throat')
+      .flatMap((g) => g.turns.filter((t) => t.playerId === playerId))
+      .reduce((sum, t) => sum + t.points, 0),
     bestGameDarts: winDarts.length > 0 ? Math.min(...winDarts) : null
   };
 }

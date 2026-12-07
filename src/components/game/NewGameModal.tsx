@@ -1,7 +1,7 @@
 /** @file Collects players and rules before creating a match. Code provenance requires author verification. */
 
 import React, { useState } from 'react';
-import { GameMode, FinishRule, Player, GameType, StartRule } from '../../types/darts';
+import { CricketVariant, GameMode, FinishRule, Player, GameType, StartRule } from '../../types/darts';
 import { initializeMatch } from '../../engine/scoring';
 import {
   Target,
@@ -16,7 +16,7 @@ import { PreferredDoublesPicker } from '../settings/PreferredDoublesPicker';
 interface NewGameModalProps {
   onStartMatch: (newMatch: ReturnType<typeof initializeMatch>) => void;
   // [AI] Cricket on oma ottelumuotonsa: aloitetaan valituilla pelaajilla.
-  onStartCricket?: (players: Player[]) => void;
+  onStartCricket?: (players: Player[], variant: CricketVariant) => void;
   onClose: () => void;
   defaultPlayers: Player[];
   language?: 'fi' | 'en';
@@ -67,6 +67,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const isCricket = gameKind === 'cricket';
   const [finishRule, setFinishRule] = useState<FinishRule>(defaultFinishRule);
   const [startRule, setStartRule] = useState<StartRule>('straight_in');
+  const [cricketVariant, setCricketVariant] = useState<CricketVariant>('standard');
   const [gameType] = useState<GameType>('local');
   const [setsToWin, setSetsToWin] = useState<number>(defaultSetsToWin);
   const [legsToWin, setLegsToWin] = useState<number>(defaultLegsToWin);
@@ -116,7 +117,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const handleStart = () => {
     if (players.length === 0) return;
     if (gameKind === 'cricket') {
-      onStartCricket?.(players);
+      onStartCricket?.(players, cricketVariant);
       return;
     }
     const match = initializeMatch(
@@ -287,11 +288,35 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           )}
 
           {isCricket && (
-            <p className="text-xs text-stone-400 bg-raised rounded-lg p-3">
-              {isFi
-                ? 'Cricket: numerot 15–20 ja Bull. Kolme merkintää sulkee numeron, ylimääräiset osumat tuovat pisteitä niin kauan kuin vastustaja ei ole sulkenut numeroa. Voittaja sulkee kaikki numerot ja johtaa pisteissä. Cricketillä on omat tilastonsa.'
-                : 'Cricket: numbers 15–20 and Bull. Three marks close a number; extra hits score points while an opponent has not closed it. Win by closing every number while leading on points. Cricket has its own statistics.'}
-            </p>
+            <div>
+              <label className="eyebrow block mb-2">{isFi ? '2. Muunnelma' : '2. Variant'}</label>
+              <div className="grid grid-cols-2 gap-2">
+                {([
+                  ['standard', 'Standard', isFi ? 'Ylimääräiset osumat ovat omia pisteitä' : 'Extra hits score for you'],
+                  ['cut_throat', 'Cut-Throat', isFi ? 'Ylimääräiset osumat ovat vastustajien pisteitä' : 'Extra hits score for opponents']
+                ] as const).map(([variant, label, help]) => (
+                  <button
+                    key={variant}
+                    type="button"
+                    onClick={() => setCricketVariant(variant)}
+                    aria-pressed={cricketVariant === variant}
+                    className={choiceClass(cricketVariant === variant)}
+                  >
+                    <div className="font-semibold text-sm">{label}</div>
+                    <div className="text-[11px] opacity-75 mt-0.5">{help}</div>
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-stone-400 bg-raised rounded-lg p-3 mt-3">
+                {cricketVariant === 'cut_throat'
+                  ? isFi
+                    ? 'Cut-Throat: numerot 15–20 ja Bull. Kolme merkintää sulkee numeron, ja ylimääräiset osumat antavat pisteitä jokaiselle vastustajalle, jolla numero on auki. Voittaja sulkee kaikki numerot, ja hänellä on vähiten pisteitä. Cricketillä on omat tilastonsa.'
+                    : 'Cut-Throat: numbers 15–20 and Bull. Three marks close a number, and extra hits give points to every opponent who has the number open. Win by closing every number with the fewest points. Cricket has its own statistics.'
+                  : isFi
+                    ? 'Cricket: numerot 15–20 ja Bull. Kolme merkintää sulkee numeron, ylimääräiset osumat tuovat pisteitä niin kauan kuin vastustaja ei ole sulkenut numeroa. Voittaja sulkee kaikki numerot ja johtaa pisteissä. Cricketillä on omat tilastonsa.'
+                    : 'Cricket: numbers 15–20 and Bull. Three marks close a number; extra hits score points while an opponent has not closed it. Win by closing every number while leading on points. Cricket has its own statistics.'}
+              </p>
+            </div>
           )}
 
           {/* Players Management */}

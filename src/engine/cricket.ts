@@ -1,6 +1,6 @@
 /** @file Cricket-pelin logiikka puhtaina funktioina. Tila rakennetaan tapahtumista, joten kumoaminen on toisto ilman viimeistä tapahtumaa. */
 
-import { CricketDart, CricketEvent, CricketState, CricketTurnRecord, Player } from '../types/darts';
+import { CricketDart, CricketEvent, CricketState, CricketTurnRecord, CricketVariant, Player } from '../types/darts';
 
 /** Cricketin numerot sulkemisjärjestyksessä (näyttöjärjestys): 20 → 15 ja Bull. */
 export const CRICKET_NUMBERS: number[] = [20, 19, 18, 17, 16, 15, 25];
@@ -28,7 +28,12 @@ function emptyMarks(): Record<number, number> {
 }
 
 /** Luo uuden Cricket-pelin 1-6 pelaajalle. */
-export function createCricket(players: Player[], now: number = Date.now(), id?: string): CricketState {
+export function createCricket(
+  players: Player[],
+  now: number = Date.now(),
+  id?: string,
+  variant: CricketVariant = 'standard'
+): CricketState {
   const marks: Record<string, Record<number, number>> = {};
   const points: Record<string, number> = {};
   players.forEach((p) => {
@@ -38,6 +43,8 @@ export function createCricket(players: Player[], now: number = Date.now(), id?: 
   return {
     id: id ?? `cricket_${now}_${Math.random().toString(36).substring(2, 7)}`,
     game: 'cricket',
+    // Kenttä tallennetaan vain Cut-Throatille, joten tavallisen Cricketin tallenteet pysyvät ennallaan.
+    ...(variant === 'cut_throat' ? { variant } : {}),
     players,
     activePlayerIndex: 0,
     marks,
@@ -49,6 +56,11 @@ export function createCricket(players: Player[], now: number = Date.now(), id?: 
     createdAt: now,
     updatedAt: now
   };
+}
+
+/** Pelataanko Cut-Throat-muunnelmaa. */
+export function isCutThroat(state: Pick<CricketState, 'variant'>): boolean {
+  return state.variant === 'cut_throat';
 }
 
 /** Onko pelaajalla kaikki numerot suljettu. */
@@ -78,20 +90,30 @@ function applyDart(state: CricketState, dart: CricketDart, now: number): Cricket
     const total = current + dart.multiplier;
     marks[player.id][dart.sector] = Math.min(CRICKET_MARKS_TO_CLOSE, total);
     const extra = total > CRICKET_MARKS_TO_CLOSE ? total - CRICKET_MARKS_TO_CLOSE : 0;
-    // Pisteitä tulee vain, jos jokin vastustaja ei ole vielä sulkenut numeroa.
-    const opponentOpen = state.players.some(
+    // Pisteitä tulee vain vastustajista, jotka eivät ole vielä sulkeneet numeroa.
+    const openOpponents = state.players.filter(
       (p) => p.id !== player.id && (state.marks[p.id]?.[dart.sector] ?? 0) < CRICKET_MARKS_TO_CLOSE
     );
-    if (extra > 0 && opponentOpen) {
-      points[player.id] = (points[player.id] ?? 0) + extra * cricketNumberValue(dart.sector);
+    const gained = extra * cricketNumberValue(dart.sector);
+    if (extra > 0 && isCutThroat(state)) {
+      // Cut-Throat: pisteet menevät jokaiselle vastustajalle, jolla numero on auki.
+      openOpponents.forEach((p) => {
+        points[p.id] = (points[p.id] ?? 0) + gained;
+      });
+    } else if (extra > 0 && openOpponents.length > 0) {
+      points[player.id] = (points[player.id] ?? 0) + gained;
     }
   }
 
   let next: CricketState = { ...state, marks, points, currentTurnDarts: darts, updatedAt: now };
 
-  // Voitto: kaikki suljettu, ja pisteet vähintään yhtä suuret kuin kaikilla vastustajilla (yksin pelatessa riittää sulkeminen).
+  // Voitto: kaikki suljettu, ja pisteet vähintään yhtä suuret kuin kaikilla vastustajilla
+  // (Cut-Throat: enintään yhtä suuret). Yksin pelatessa riittää sulkeminen.
   const closed = CRICKET_NUMBERS.every((n) => (marks[player.id][n] ?? 0) >= CRICKET_MARKS_TO_CLOSE);
-  const leads = state.players.every((p) => p.id === player.id || (points[player.id] ?? 0) >= (points[p.id] ?? 0));
+  const own = points[player.id] ?? 0;
+  const leads = state.players.every(
+    (p) => p.id === player.id || (isCutThroat(state) ? own <= (points[p.id] ?? 0) : own >= (points[p.id] ?? 0))
+  );
   if (closed && leads) {
     next = recordTurn(next, now);
     return { ...next, isFinished: true, winnerPlayerId: player.id, finishedAt: now };
@@ -107,14 +129,15 @@ function applyDart(state: CricketState, dart: CricketDart, now: number): Cricket
 /** Laskee vuoron merkinnät ja pisteet tikoista ja siirtää vuoron tilastotietoihin. */
 function recordTurn(state: CricketState, now: number): CricketState {
   const player = state.players[state.activePlayerIndex];
-  // Pisteet: erotus vuoron alun ja nykyisen pistemäärän välillä.
-  const turnsBefore = state.turns.filter((t) => t.playerId === player.id);
-  const pointsBefore = turnsBefore.reduce((sum, t) => sum + t.points, 0);
+  // Pisteet: kaikkien pelaajien pisteiden kasvu vuoron aikana. Vuorossa olevan pelaajan omat pisteet
+  // (tavallinen Cricket) tai vastustajille annetut pisteet (Cut-Throat); vuorojen summa = kaikkien pisteet.
+  const total = state.players.reduce((sum, p) => sum + (state.points[p.id] ?? 0), 0);
+  const pointsBefore = state.turns.reduce((sum, t) => sum + t.points, 0);
   const record: CricketTurnRecord = {
     playerId: player.id,
     darts: state.currentTurnDarts,
     marks: state.currentTurnDarts.filter((d) => CRICKET_NUMBERS.includes(d.sector)).reduce((sum, d) => sum + d.multiplier, 0),
-    points: (state.points[player.id] ?? 0) - pointsBefore
+    points: total - pointsBefore
   };
   return { ...state, turns: [...state.turns, record], currentTurnDarts: [], updatedAt: now };
 }
@@ -147,7 +170,7 @@ export function cricketEndTurn(state: CricketState, now: number = Date.now()): C
 export function cricketUndo(state: CricketState, now: number = Date.now()): CricketState {
   if (state.events.length === 0) return state;
   const events = state.events.slice(0, -1);
-  let next = createCricket(state.players, state.createdAt, state.id);
+  let next = createCricket(state.players, state.createdAt, state.id, state.variant);
   for (const event of events) {
     next = { ...applyEvent(next, event, now), events: [...next.events, event] };
   }
