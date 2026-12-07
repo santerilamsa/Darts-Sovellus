@@ -5,6 +5,15 @@ import { ArrowLeft, Check, Flag, Play, RotateCcw, Trophy, X, Zap } from 'lucide-
 import { AtcState, Bobs27State, Catch40State, Checkout121State, HalveItState, TrainingSession } from '../../types/darts';
 import { HALVEIT_START, HALVEIT_TARGETS, createHalveIt, halveItBest, halveItUndo } from '../../engine/halveit';
 import { HalveItGame, HalveItHistoryList, HalveItResult } from './HalveItViews';
+import {
+  ScoringPracticeState,
+  createJdc,
+  createShanghaiPractice,
+  practiceBest,
+  practiceMaxScore,
+  practiceUndo
+} from '../../engine/shanghaiJdc';
+import { ScoringPracticeGame, ScoringPracticeHistoryList, ScoringPracticeResult } from './ShanghaiJdcViews';
 import { CHECKOUT121_MAX_ATTEMPTS, CHECKOUT121_START, checkout121Undo, createCheckout121 } from '../../engine/checkout121';
 import {
   Checkout121Game,
@@ -78,6 +87,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   const [finishedAtc, setFinishedAtc] = useState<AtcState | null>(null);
   const [finishedCatch40, setFinishedCatch40] = useState<Catch40State | null>(null);
   const [finishedHalveIt, setFinishedHalveIt] = useState<HalveItState | null>(null);
+  const [finishedScoring, setFinishedScoring] = useState<ScoringPracticeState | null>(null);
   // [AI] Viimeisimmät pelit ovat oletuksena piilossa, jotta valikko pysyy tiiviinä.
   const [showHistory, setShowHistory] = useState(false);
   // [AI] X01-harjoituksen vapaa aloituspistemäärä; null = syöte ei kelpaa.
@@ -106,6 +116,25 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
     if (next.isFinished) {
       onFinish(next);
       setFinishedHalveIt(next);
+    } else {
+      onUpdateActive(next);
+    }
+  };
+
+  const ownHistoryShanghai = history.filter(
+    (s): s is ScoringPracticeState => s.game === 'shanghai_practice' && s.playerId === playerId
+  );
+  const ownHistoryJdc = history.filter((s): s is ScoringPracticeState => s.game === 'jdc' && s.playerId === playerId);
+
+  const startScoring = (game: ScoringPracticeState['game']) => {
+    setFinishedScoring(null);
+    onUpdateActive(game === 'jdc' ? createJdc(playerId, playerName) : createShanghaiPractice(playerId, playerName));
+  };
+
+  const handleUpdateScoring = (next: ScoringPracticeState) => {
+    if (next.isFinished) {
+      onFinish(next);
+      setFinishedScoring(next);
     } else {
       onUpdateActive(next);
     }
@@ -286,6 +315,36 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           onReopen(finishedHalveIt, reopened);
         }}
         onClose={() => setFinishedHalveIt(null)}
+      />
+    );
+  }
+
+  if (activeSession && !activeSession.isFinished && (activeSession.game === 'shanghai_practice' || activeSession.game === 'jdc')) {
+    return (
+      <ScoringPracticeGame<ScoringPracticeState>
+        key={activeSession.id}
+        state={activeSession}
+        isFi={isFi}
+        inputBlocked={inputBlocked}
+        onUpdate={handleUpdateScoring}
+        onAbandon={() => onUpdateActive(null)}
+      />
+    );
+  }
+
+  if (finishedScoring) {
+    return (
+      <ScoringPracticeResult
+        state={finishedScoring}
+        history={finishedScoring.game === 'jdc' ? ownHistoryJdc : ownHistoryShanghai}
+        isFi={isFi}
+        onPlayAgain={() => startScoring(finishedScoring.game)}
+        onUndo={() => {
+          const reopened = practiceUndo(finishedScoring);
+          setFinishedScoring(null);
+          onReopen(finishedScoring, reopened);
+        }}
+        onClose={() => setFinishedScoring(null)}
       />
     );
   }
@@ -533,6 +592,72 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
         </div>
       </div>
 
+      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-chalk">Shanghai</h2>
+          <p className="text-sm text-stone-400 mt-1">
+            {isFi
+              ? 'Heität kolme tikkaa jokaiseen numeroon 1–20 järjestyksessä. Osumat lasketaan arvonsa mukaan (single, double, triple), ja Single, Double ja Triple samalla kierroksella on Shanghai, josta saa 100 lisäpistettä.'
+              : 'Throw three darts at each number 1–20 in order. Hits score their value (single, double, triple), and a Single, Double and Triple in the same round is a Shanghai worth 100 bonus points.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-4 text-xs text-stone-400">
+            <span>
+              {isFi ? 'Paras' : 'Best'}:{' '}
+              <strong className="text-chalk font-mono">{practiceBest(ownHistoryShanghai) ?? '–'}</strong>
+            </span>
+            <span>
+              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistoryShanghai.length}</strong>
+            </span>
+            <span>
+              {isFi ? 'Maksimi' : 'Maximum'}: <strong className="text-chalk font-mono">{practiceMaxScore('shanghai_practice')}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => startScoring('shanghai_practice')}
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+          >
+            <Play className="w-4 h-4 fill-ink" />
+            {isFi ? 'Aloita Shanghai' : 'Start Shanghai'}
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-chalk">JDC Challenge</h2>
+          <p className="text-sm text-stone-400 mt-1">
+            {isFi
+              ? 'Junior Darts Corporationin harjoitustesti kolmessa osassa: Shanghai 10–15 (kolme tikkaa numeroon, Shanghai +100), yksi tikka jokaiseen tuplaan D1–D20 (50 pistettä) ja Bulliin (100 pistettä) sekä Shanghai 15–20.'
+              : 'The Junior Darts Corporation practice test in three parts: Shanghai 10–15 (three darts per number, Shanghai +100), one dart at each double D1–D20 (50 points) and Bull (100 points), then Shanghai 15–20.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-4 text-xs text-stone-400">
+            <span>
+              {isFi ? 'Paras' : 'Best'}:{' '}
+              <strong className="text-chalk font-mono">{practiceBest(ownHistoryJdc) ?? '–'}</strong>
+            </span>
+            <span>
+              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistoryJdc.length}</strong>
+            </span>
+            <span>
+              {isFi ? 'Maksimi' : 'Maximum'}: <strong className="text-chalk font-mono">{practiceMaxScore('jdc')}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => startScoring('jdc')}
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+          >
+            <Play className="w-4 h-4 fill-ink" />
+            {isFi ? 'Aloita JDC Challenge' : 'Start JDC Challenge'}
+          </button>
+        </div>
+      </div>
+
       {onStartPractice101 && (
         <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
           <div>
@@ -578,7 +703,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       )}
 
       {/* [AI] Viimeisimmät pelit piilossa oletuksena, jotta valikko ei veny */}
-      {ownHistory.length + ownHistory121.length + ownHistoryCatch40.length + ownHistoryAtc.length + ownHistoryHalveIt.length > 0 && (
+      {ownHistory.length + ownHistory121.length + ownHistoryCatch40.length + ownHistoryAtc.length + ownHistoryHalveIt.length + ownHistoryShanghai.length + ownHistoryJdc.length > 0 && (
         <div className="space-y-5">
           <button
             type="button"
@@ -601,6 +726,8 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
               {ownHistoryCatch40.length > 0 && <Catch40HistoryList history={ownHistoryCatch40} isFi={isFi} />}
               {ownHistoryAtc.length > 0 && <AtcHistoryList history={ownHistoryAtc} isFi={isFi} />}
               {ownHistoryHalveIt.length > 0 && <HalveItHistoryList history={ownHistoryHalveIt} isFi={isFi} />}
+              <ScoringPracticeHistoryList history={ownHistoryShanghai} isFi={isFi} />
+              <ScoringPracticeHistoryList history={ownHistoryJdc} isFi={isFi} />
             </>
           )}
         </div>
