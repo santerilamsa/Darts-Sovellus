@@ -2,14 +2,15 @@
 
 import React, { useState, useEffect, useRef } from 'react';
 import { User } from 'firebase/auth';
-import { UserProfile, MatchState, GameMode, FinishRule, CricketState } from '../../types/darts';
+import { UserProfile, MatchState, GameMode, FinishRule, StartRule, CricketState } from '../../types/darts';
 import { DuelGame, DuelPlayerState } from '../../engine/practiceDuel';
 import { FirestoreService, OnlineRoomData, OnlineCricketRoom as CricketRoomData, OnlinePracticeRoom as PracticeRoomData } from '../../firebase/service';
 import { createCricket } from '../../engine/cricket';
 import { OnlineCricketRoom } from './OnlineCricketRoom';
 import { OnlinePracticeRoom } from './OnlinePracticeRoom';
 import { loginWithGoogle } from '../../firebase/config';
-import { initializeMatch } from '../../engine/scoring';
+import { finishRuleLabel, initializeMatch } from '../../engine/scoring';
+import { bestOfText } from '../../engine/matchStats';
 import { ActiveGameView } from '../game/ActiveGameView';
 import {
   Globe,
@@ -72,8 +73,10 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   const [practiceGame, setPracticeGame] = useState<'' | '101' | DuelGame>('');
   const [currentPracticeRoom, setCurrentPracticeRoom] = useState<PracticeRoomData | null>(null);
   const [finishRule, setFinishRule] = useState<FinishRule>('double_out');
-  const [setsToWin] = useState(1);
-  const [legsToWin] = useState(2);
+  // [AI] Verkko-x01:n aloitussääntö ja ottelun pituus kuten paikallisessa pelissä.
+  const [startRule, setStartRule] = useState<StartRule>('straight_in');
+  const [setsToWin, setSetsToWin] = useState(1);
+  const [legsToWin, setLegsToWin] = useState(2);
 
   const isFi = language === 'fi';
 
@@ -205,7 +208,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         finishRule,
         setsToWin,
         legsToWin,
-        'online'
+        'online',
+        startRule
       );
 
       await FirestoreService.createRoom(code, hostUser, initialMatch);
@@ -489,6 +493,15 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   {copiedCode ? <Check className="w-4 h-4 text-stone-500" /> : <Copy className="w-4 h-4" />}
                 </button>
               </div>
+              {/* [AI] Ottelun säännöt näkyvät myös liittyneille pelaajille */}
+              <p className="text-xs text-stone-400 mt-2" data-testid="room-rules">
+                {[
+                  String(currentRoom.matchState.mode),
+                  finishRuleLabel(currentRoom.matchState.finishRule),
+                  currentRoom.matchState.startRule === 'double_in' ? 'Double In' : 'Straight In',
+                  bestOfText(currentRoom.matchState.setsToWin, currentRoom.matchState.legsToWin, isFi)
+                ].join(' · ')}
+              </p>
             </div>
 
             <button
@@ -642,6 +655,63 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   <option value="straight_out">Straight Out</option>
                 </select>
               </div>
+              )}
+
+              {/* [AI] Aloitussääntö ja ottelun pituus x01-otteluun (ei Cricket- tai Halve-It/ATC-huoneisiin) */}
+              {!isCricketMode && practiceGame !== 'halveit' && practiceGame !== 'atc' && (
+              <>
+                <div>
+                  <label htmlFor="mp-start-rule" className="text-xs font-medium text-stone-400 block mb-1">
+                    {isFi ? 'Aloitussääntö' : 'Start Rule'}
+                  </label>
+                  <select
+                    id="mp-start-rule"
+                    value={startRule}
+                    onChange={(e) => setStartRule(e.target.value as StartRule)}
+                    className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-xs font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
+                  >
+                    <option value="straight_in">Straight In {isFi ? '(virallinen)' : '(official)'}</option>
+                    <option value="double_in">Double In</option>
+                  </select>
+                </div>
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label htmlFor="mp-sets" className="text-xs font-medium text-stone-400 block mb-1">
+                      {isFi ? 'Erät voittoon' : 'Sets to Win'}
+                    </label>
+                    <select
+                      id="mp-sets"
+                      value={setsToWin}
+                      onChange={(e) => setSetsToWin(Number(e.target.value))}
+                      className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-xs font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
+                    >
+                      {[1, 2, 3, 5].map((num) => (
+                        <option key={num} value={num}>
+                          {num} {isFi ? (num === 1 ? 'erä' : 'erää') : num === 1 ? 'set' : 'sets'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label htmlFor="mp-legs" className="text-xs font-medium text-stone-400 block mb-1">
+                      {isFi ? 'Legit erävoittoon' : 'Legs to Win Set'}
+                    </label>
+                    <select
+                      id="mp-legs"
+                      value={legsToWin}
+                      onChange={(e) => setLegsToWin(Number(e.target.value))}
+                      className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-xs font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
+                    >
+                      {[1, 2, 3, 4, 5].map((num) => (
+                        <option key={num} value={num}>
+                          {num} {isFi ? (num === 1 ? 'legi' : 'legiä') : num === 1 ? 'leg' : 'legs'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+                <p className="text-[11px] text-stone-500" data-testid="mp-best-of">{bestOfText(setsToWin, legsToWin, isFi)}</p>
+              </>
               )}
             </div>
 

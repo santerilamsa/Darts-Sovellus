@@ -125,6 +125,54 @@ export async function runEmulatorRulesTests() {
     }));
     console.log('PASS 4b: Room creation with a pre-lowered score blocked.');
 
+    // [AI] Double In -huone, 701 ja pidempi ottelu sallitaan; tuntematon aloitussääntö hylätään.
+    const doubleInRoom = {
+      ...initialRoomData,
+      roomCode: 'ROOM-DI',
+      matchState: { ...initialRoomData.matchState, mode: 701, playerScores: { alice: 701 }, ...roomMaps(['alice']), turnStartScore: { alice: 701 }, startRule: 'double_in', setsToWin: 2, legsToWin: 3 }
+    };
+    await assertSucceeds(aliceDb.collection('onlineRooms').doc('ROOM-DI').set(doubleInRoom));
+    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-DX').set({
+      ...doubleInRoom,
+      roomCode: 'ROOM-DX',
+      matchState: { ...doubleInRoom.matchState, startRule: 'triple_in' }
+    }));
+    console.log('PASS 4c: Double In room allowed, unknown start rule blocked.');
+
+    // [AI] Liittyjä ei voi vaihtaa aloitussääntöä.
+    await assertFails(bobDb.collection('onlineRooms').doc('ROOM-DI').update({
+      connectedPlayers: [{ userId: 'alice', name: 'Alice' }, { userId: 'bob', name: 'Bob' }],
+      matchState: {
+        ...doubleInRoom.matchState,
+        startRule: 'straight_in',
+        players: [...doubleInRoom.matchState.players, { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }],
+        playerScores: { alice: 701, bob: 701 },
+        ...roomMaps(['alice', 'bob']),
+        turnStartScore: { alice: 701, bob: 701 }
+      },
+      version: 2,
+      updatedAt: Date.now()
+    }));
+    // Sama liittyminen ilman sääntömuutosta onnistuu (hylkäys johtui aloitussäännöstä).
+    await assertSucceeds(bobDb.collection('onlineRooms').doc('ROOM-DI').update({
+      connectedPlayers: [{ userId: 'alice', name: 'Alice' }, { userId: 'bob', name: 'Bob' }],
+      matchState: {
+        ...doubleInRoom.matchState,
+        players: [...doubleInRoom.matchState.players, { id: 'bob', name: 'Bob', isGuest: false, avatarColor: '#3b82f6' }],
+        playerScores: { alice: 701, bob: 701 },
+        ...roomMaps(['alice', 'bob']),
+        turnStartScore: { alice: 701, bob: 701 }
+      },
+      version: 2,
+      updatedAt: Date.now()
+    }));
+    // [AI] Isäntä ei voi vaihtaa aloitussääntöä käynnistäessään.
+    await assertFails(aliceDb.collection('onlineRooms').doc('ROOM-DI').update({
+      status: 'playing',
+      'matchState.startRule': 'straight_in'
+    }));
+    console.log('PASS 4d: Start rule cannot change on join or start.');
+
     // 4. Joining room: Tampering attacks blocked
     // Bob attempts to replace Alice with himself
     await assertFails(bobDb.collection('onlineRooms').doc('ROOM-101').update({
