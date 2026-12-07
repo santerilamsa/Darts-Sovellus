@@ -108,6 +108,32 @@ export function runCricketTests(): { allPassed: boolean; results: CricketTestRes
   check('Yksinpelissä sulkeminen riittää voittoon', solo.isFinished && solo.winnerPlayerId === 'a');
   check('Yksinpelissä vuoro palaa samalle pelaajalle', cricketEndTurn(createCricket([player('a')], 1000, 's2')).activePlayerIndex === 0);
 
+  // Cut-Throat: ylimääräiset osumat antavat pisteitä vastustajille, joilla numero on auki
+  const ct = () => createCricket([player('a'), player('b'), player('c')], 1000, 'ct', 'cut_throat');
+  let c = throwAll(ct(), [dart(20, 3), dart(20, 2), dart(5)]);
+  check('Cut-Throat: pisteet menevät avoimille vastustajille', c.points.a === 0 && c.points.b === 40 && c.points.c === 40);
+  check('Cut-Throat: vuoron pisteet ovat annetut pisteet', c.turns[0].points === 80);
+  c = throwAll(c, [dart(20, 3), dart(5), dart(5)]); // b sulkee 20
+  c = throwAll(c, [dart(5), dart(5), dart(5)]); // c
+  c = throwAll(c, [dart(20, 1), dart(5), dart(5)]); // a: vain c saa pisteet
+  check('Cut-Throat: numeron sulkenut ei saa pisteitä', c.points.b === 40 && c.points.c === 60);
+  const undone = cricketUndo(cricketUndo(cricketUndo(c)));
+  check('Cut-Throat: muunnelma säilyy kumotessa', undone.variant === 'cut_throat' && undone.points.c === 40);
+  check('Tavallisessa Cricketissä ei muunnelmakenttää', !('variant' in base()));
+  // Voitto: kaikki suljettu ja vähiten pisteitä
+  let ctWin = createCricket([player('a'), player('b')], 1000, 'cw', 'cut_throat');
+  ctWin = throwAll(ctWin, [dart(20, 3), dart(19, 3), dart(18, 3), dart(5), dart(5), dart(5)]);
+  ctWin = throwAll(ctWin, [dart(17, 3), dart(16, 3), dart(15, 3), dart(5), dart(5), dart(5)]);
+  ctWin = throwAll(ctWin, [dart(25, 2), dart(25, 1)]);
+  check('Cut-Throat: kaikki suljettu ja vähemmän pisteitä voittaa', ctWin.isFinished && ctWin.winnerPlayerId === 'a');
+  let ctLose = createCricket([player('a'), player('b')], 1000, 'cl', 'cut_throat');
+  ctLose = throwAll(ctLose, [dart(5), dart(5), dart(5), dart(20, 3), dart(20, 3), dart(5)]); // b antaa a:lle 60
+  ctLose = throwAll(ctLose, [dart(20, 3), dart(19, 3), dart(18, 3), dart(5), dart(5), dart(5)]);
+  ctLose = throwAll(ctLose, [dart(17, 3), dart(16, 3), dart(15, 3), dart(5), dart(5), dart(5)]);
+  ctLose = throwAll(ctLose, [dart(25, 2), dart(25, 1)]);
+  check('Cut-Throat: annetut pisteet eivät ole omia pisteitä tilastoissa', computeCricketStats([c, ctWin], 'a').totalPoints === 0);
+  check('Cut-Throat: enemmän pisteitä, peli jatkuu', !ctLose.isFinished && ctLose.points.a === 60);
+
   // Tilastot
   const stats = computeCricketStats([w, solo, base()], 'a');
   check('Tilastot: vain päättyneet pelit', stats.gamesPlayed === 2 && stats.gamesWon === 2 && stats.winPercentage === 100);

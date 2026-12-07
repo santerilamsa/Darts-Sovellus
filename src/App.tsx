@@ -10,7 +10,8 @@ import {
   PlayerStats,
   TrainingSession,
   GameMode,
-  CricketState
+  CricketState,
+  CricketVariant
 } from './types/darts';
 import { createCricket } from './engine/cricket';
 import { CricketGameView } from './components/game/CricketGameView';
@@ -396,8 +397,8 @@ export default function App() {
   };
 
   // [AI] Cricket: aloitus, päivitys, tallennus tilastoihin ja hylkäys.
-  const handleStartCricket = (cricketPlayers: Player[]) => {
-    const game = createCricket(cricketPlayers);
+  const handleStartCricket = (cricketPlayers: Player[], variant: CricketVariant = 'standard') => {
+    const game = createCricket(cricketPlayers, Date.now(), undefined, variant);
     setActiveCricket(game);
     StorageService.saveActiveCricket(game);
     setActiveMatch(null);
@@ -421,7 +422,7 @@ export default function App() {
   const handleRematchCricket = (finished: CricketState) => {
     StorageService.saveCompletedCricket(finished);
     setCricketHistory(StorageService.getCricketHistory());
-    handleStartCricket(finished.players);
+    handleStartCricket(finished.players, finished.variant);
   };
 
   // [AI] Päättynyt verkko-Cricket tallennetaan tilastoihin (paikalliseen Cricket-historiaan), kuten paikallinen peli.

@@ -145,3 +145,20 @@ test('Double In: tikka ennen tuplaa ei vähennä pisteitä ja tupla avaa legin',
   await expect(page.getByTestId('double-in-hint')).toHaveCount(0);
   await expect(page.getByText('261', { exact: true }).first()).toBeVisible();
 });
+
+test('Cut-Throat: ylimääräinen osuma antaa pisteet vastustajalle', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+  await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
+  await page.getByRole('button', { name: 'Cricket', exact: true }).click();
+  await page.getByRole('button', { name: /Cut-Throat/ }).click();
+  await page.getByPlaceholder(/Lisää vieraspelaaja|Add guest player/).fill('Toinen');
+  await page.getByRole('button', { name: /^(Lisää|Add)$/ }).click();
+  await page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ }).click();
+
+  await expect(page.getByText('Cut-Throat', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^(Kolmoinen|Triple) 20$/ }).click();
+  await page.getByRole('button', { name: /^(Tupla|Double) 20$/ }).click();
+  await expect(page.getByTestId('cricket-points-0')).toHaveText('0');
+  await expect(page.getByTestId('cricket-points-1')).toHaveText('40');
+});

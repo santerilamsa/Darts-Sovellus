@@ -293,6 +293,9 @@ export interface HalveItState {
 export type TrainingSession = Bobs27State | Checkout121State | AtcState | Catch40State | HalveItState;
 
 // [AI] Cricket on oma ottelumuotonsa: pelilogiikka ja historia ovat erillään x01-otteluista (MatchState).
+/** Cricket-muunnelma. Cut-Throat: ylimääräiset osumat antavat pisteitä vastustajille, ja vähiten pisteitä voittaa. */
+export type CricketVariant = 'standard' | 'cut_throat';
+
 /** Yksi tikka Cricket-pelissä. sector 0 = huti, 25 = Bull. */
 export interface CricketDart {
   sector: number;
@@ -307,12 +310,14 @@ export interface CricketTurnRecord {
   playerId: string;
   darts: CricketDart[];
   marks: number; // numeroihin 15-20/Bull kirjatut merkinnät (myös ylimääräiset)
-  points: number; // vuorolla tehdyt pisteet
+  points: number; // vuorolla tehdyt pisteet (Cut-Throat: vastustajille annetut pisteet)
 }
 
 export interface CricketState {
   id: string;
   game: 'cricket';
+  // Puuttuu tavallisesta Cricketistä (myös vanhoista peleistä ja verkkopeleistä).
+  variant?: CricketVariant;
   players: Player[];
   activePlayerIndex: number;
   marks: Record<string, Record<number, number>>; // pelaaja -> numero -> merkinnät (0-3)
