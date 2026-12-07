@@ -3,6 +3,7 @@
 import { AppSettings, CricketState, MatchState, Player, TrainingSession, UserProfile } from '../types/darts';
 import type { ShanghaiState } from './shanghai';
 import type { KillerState } from './killer';
+import type { TrainingDuelState } from './trainingDuel';
 
 /** Keskeneräinen seurapeli. */
 export type PartyGameState = ShanghaiState | KillerState;
@@ -22,6 +23,8 @@ const PENDING_UPLOADS_KEY = 'darts_pro_pending_uploads_v1';
 // [AI] Harjoituspelit (esim. Bob's 27) omissa avaimissaan, erillään otteluhistoriasta.
 const TRAINING_HISTORY_KEY = 'darts_pro_training_history_v1';
 const ACTIVE_TRAINING_KEY = 'darts_pro_active_training_v1';
+// Keskeneräinen harjoitus kaverin kanssa samalla laitteella.
+const ACTIVE_TRAINING_DUEL_KEY = 'darts_pro_active_training_duel_v1';
 // [AI] Cricket-pelit omissa avaimissaan: eivät sekoitu x01-otteluhistoriaan eikä niitä synkronoida pilveen.
 const CRICKET_HISTORY_KEY = 'darts_pro_cricket_history_v1';
 const ACTIVE_CRICKET_KEY = 'darts_pro_active_cricket_v1';
@@ -257,6 +260,32 @@ export class StorageService {
     }
   }
 
+  /** Keskeneräinen harjoitus kaverin kanssa, tai null. */
+  static getActiveTrainingDuel(): TrainingDuelState | null {
+    const data = safeGetItem(ACTIVE_TRAINING_DUEL_KEY);
+    if (!data) return null;
+    try {
+      const duel = JSON.parse(data) as TrainingDuelState;
+      const valid =
+        Array.isArray(duel.sessions) &&
+        duel.sessions.length >= 2 &&
+        Array.isArray(duel.log) &&
+        Number.isInteger(duel.active) &&
+        duel.active >= 0 &&
+        duel.active < duel.sessions.length &&
+        duel.sessions.every((s) => s && s.game === duel.game);
+      return valid ? duel : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /** Tallentaa tai tyhjentää keskeneräisen harjoituksen kaverin kanssa. */
+  static saveActiveTrainingDuel(duel: TrainingDuelState | null): void {
+    if (duel) safeSetItem(ACTIVE_TRAINING_DUEL_KEY, JSON.stringify(duel));
+    else safeRemoveItem(ACTIVE_TRAINING_DUEL_KEY);
+  }
+
   /** Päättyneet harjoituspelit, uusin ensin. */
   static getTrainingHistory(): TrainingSession[] {
     const data = safeGetItem(TRAINING_HISTORY_KEY);
@@ -363,6 +392,7 @@ export class StorageService {
     // [AI] Harjoitushistoriaa ei tyhjennetä: sitä ei vielä synkronoida pilveen, ja näkymä näyttää
     // vain kirjautuneen pelaajan omat tulokset (playerId). Keskeneräinen harjoitus poistetaan.
     safeRemoveItem(ACTIVE_TRAINING_KEY);
+    safeRemoveItem(ACTIVE_TRAINING_DUEL_KEY);
     safeRemoveItem(ACTIVE_CRICKET_KEY);
     safeRemoveItem(ACTIVE_PARTY_KEY);
   }
