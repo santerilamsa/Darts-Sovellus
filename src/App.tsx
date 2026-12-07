@@ -406,7 +406,9 @@ export default function App() {
 
   // [AI] Cricket: aloitus, päivitys, tallennus tilastoihin ja hylkäys.
   const handleStartCricket = (cricketPlayers: Player[], variant: CricketVariant = 'standard') => {
-    const game = createCricket(cricketPlayers, Date.now(), undefined, variant);
+    const created = createCricket(cricketPlayers, Date.now(), undefined, variant);
+    // Bottipeli on harjoitus: ei Cricket-tilastoihin.
+    const game = cricketPlayers.some((p) => p.bot) ? { ...created, practice: true } : created;
     setActiveCricket(game);
     StorageService.saveActiveCricket(game);
     setActiveMatch(null);

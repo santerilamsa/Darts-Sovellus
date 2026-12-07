@@ -62,7 +62,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
     .filter(countsTowardStats)
     .filter((m) => (view === 'all01' ? true : view === 'cricket' ? false : m.mode === view))
     .filter((m) => m.createdAt >= since);
-  const cricketInPeriod = cricketGames.filter((g) => (g.finishedAt ?? g.createdAt) >= since);
+  const cricketInPeriod = cricketGames.filter((g) => !g.practice && (g.finishedAt ?? g.createdAt) >= since);
   const viewOptions = [
     { value: 501 as StatsView, label: '501' },
     { value: 301 as StatsView, label: '301' },

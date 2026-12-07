@@ -2,15 +2,17 @@
 
 import React, { useState } from 'react';
 import { bestOfText } from '../../engine/matchStats';
-import { CricketVariant, GameMode, FinishRule, Player, GameType, StartRule } from '../../types/darts';
+import { BotLevel, CricketVariant, GameMode, FinishRule, Player, GameType, StartRule } from '../../types/darts';
 import { initializeMatch } from '../../engine/scoring';
 import {
   Target,
   Plus,
   Trash2,
   Play,
-  X
+  X,
+  Bot
 } from 'lucide-react';
+import { BOT_LEVELS, botName } from '../../engine/bot';
 import { BoardIcon } from '../navigation/BrandMark';
 import { PreferredDoublesPicker } from '../settings/PreferredDoublesPicker';
 
@@ -112,10 +114,43 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   );
   const [newPlayerName, setNewPlayerName] = useState('');
 
+  const [botLevel, setBotLevel] = useState<BotLevel>('casual');
+
   const isFi = language === 'fi';
   // Seurapeleissä tarvitaan vähintään kaksi pelaajaa.
   const minPlayers = isParty ? 2 : 1;
-  const canStart = players.length >= minPlayers;
+  const hasBot = players.some((p) => p.bot);
+  const hasHuman = players.some((p) => !p.bot);
+  // Botti pelaa x01:tä ja Cricketiä, ei seurapelejä; mukana on oltava vähintään yksi ihminen.
+  const startBlocker =
+    players.length < minPlayers
+      ? isFi
+        ? 'Lisää vähintään toinen pelaaja.'
+        : 'Add at least one more player.'
+      : !hasHuman
+        ? isFi
+          ? 'Lisää vähintään yksi pelaaja bottien lisäksi.'
+          : 'Add at least one human player.'
+        : isParty && hasBot
+          ? isFi
+            ? 'Botti ei pelaa seurapelejä. Poista botti listalta.'
+            : 'Bots do not play party games. Remove the bot.'
+          : null;
+  const canStart = startBlocker === null;
+
+  /** Lisää botin valitulla tasolla. */
+  const handleAddBot = () => {
+    if (players.length >= 6) return;
+    const sameLevel = players.filter((p) => p.bot === botLevel).length;
+    const bot: Player = {
+      id: `bot_${botLevel}_${Date.now()}_${Math.random().toString(36).substring(2, 5)}`,
+      name: botName(botLevel, isFi) + (sameLevel > 0 ? ` ${sameLevel + 1}` : ''),
+      isGuest: true,
+      avatarColor: '#78716c',
+      bot: botLevel
+    };
+    setPlayers([...players, bot]);
+  };
 
   /** Adds the entered player to the match setup.  @remarks Code provenance requires author verification. */
   const handleAddPlayer = () => {
@@ -161,7 +196,12 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
       startRule
     );
     // Suosikkituplat tallennetaan otteluun, jolloin checkout-ehdotukset päättyvät niihin.
-    onStartMatch({ ...match, preferredDoubles: finishRule !== 'straight_out' ? preferredDoubles : [] });
+    onStartMatch({
+      ...match,
+      preferredDoubles: finishRule !== 'straight_out' ? preferredDoubles : [],
+      // Bottiottelu on harjoitusottelu: ei tilastoihin, tulostauluun eikä pilveen.
+      ...(hasBot ? { practice: true } : {})
+    });
   };
 
   const ruleButtons = <T extends string>(
@@ -409,6 +449,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                     <span className="text-sm font-medium text-stone-200">
                       {p.name}
                     </span>
+                    {p.bot && <Bot className="w-3.5 h-3.5 text-stone-400" aria-label={isFi ? 'botti' : 'bot'} />}
                     <span className="text-[10px] text-stone-400 font-mono">
                       #{idx + 1}
                     </span>
@@ -454,6 +495,38 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
                 </button>
               </div>
             )}
+            {/* Botti (x01 ja Cricket): taso ja lisäys */}
+            {!isParty && players.length < 6 && (
+              <div className="flex gap-2 mt-2">
+                <select
+                  value={botLevel}
+                  onChange={(e) => setBotLevel(e.target.value as BotLevel)}
+                  aria-label={isFi ? 'Botin taso' : 'Bot level'}
+                  className="flex-1 bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-sm text-chalk min-h-[44px]"
+                >
+                  {BOT_LEVELS.map((l) => (
+                    <option key={l.level} value={l.level}>
+                      {isFi ? l.nameFi : l.nameEn} (~{l.average})
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={handleAddBot}
+                  className="px-4 py-2.5 rounded-lg bg-raised-2 hover:bg-line-strong text-chalk font-semibold text-xs flex items-center gap-1.5 transition-all min-h-[44px]"
+                >
+                  <Bot className="w-3.5 h-3.5" />
+                  {isFi ? 'Lisää botti' : 'Add bot'}
+                </button>
+              </div>
+            )}
+            {hasBot && !isParty && (
+              <p className="text-[11px] text-stone-400 mt-1.5" data-testid="bot-practice-note">
+                {isFi
+                  ? 'Bottiottelu on harjoitusottelu: tulokset eivät näy tilastoissa eivätkä tulostaulussa. Luku sulkeissa on botin 3 tikan keskiarvo.'
+                  : 'A bot match is a practice match: results are not included in statistics or the leaderboard. The number in brackets is the bot’s 3-dart average.'}
+              </p>
+            )}
           </div>
         </div>
 
@@ -466,11 +539,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           >
             {isFi ? 'Peruuta' : 'Cancel'}
           </button>
-          {!canStart && (
-            <span className="text-xs text-amber-400 mr-auto">
-              {isFi ? 'Lisää vähintään toinen pelaaja.' : 'Add at least one more player.'}
-            </span>
-          )}
+          {startBlocker && <span className="text-xs text-amber-400 mr-auto">{startBlocker}</span>}
           <button
             type="button"
             onClick={handleStart}

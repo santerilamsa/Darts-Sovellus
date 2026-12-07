@@ -288,3 +288,43 @@ test('Killer-seurapeli: tappajan osuma vie vastustajan elämän', async ({ page 
   await page.getByRole('button', { name: /^D\d+ Toinen$/ }).click();
   await expect(page.getByTestId('killer-lives-1')).toHaveAttribute('aria-label', /^2 /);
 });
+
+test('Botti: heittää vuoronsa x01:ssä automaattisesti ja kumoaminen palaa omaan tikkaan', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+  await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
+  await page.getByRole('button', { name: /^(Lisää botti|Add bot)$/ }).click();
+  await expect(page.getByTestId('bot-practice-note')).toBeVisible();
+  await page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ }).click();
+
+  const miss = page.getByRole('button', { name: /HUTI \(0\)|MISS \(0\)/ });
+  await miss.click();
+  await miss.click();
+  await miss.click();
+  await expect(page.getByTestId('bot-throwing')).toBeVisible();
+  await expect(miss).toBeDisabled();
+  // Botti heittää kolme tikkaa, minkä jälkeen vuoro palaa.
+  await expect(page.getByTestId('bot-throwing')).toBeHidden({ timeout: 10000 });
+  await expect(miss).toBeEnabled();
+
+  // Kumoaminen ohittaa botin tikat ja palauttaa oman viimeisen tikan vuoron.
+  await page.getByRole('button', { name: /Kumoa viimeisin tikka|Undo last dart/ }).click();
+  await expect(page.getByTestId('bot-throwing')).toBeHidden();
+  await expect(miss).toBeEnabled();
+});
+
+test('Botti: pelaa Cricketin vuoronsa automaattisesti', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+  await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
+  await page.getByRole('button', { name: 'Cricket', exact: true }).click();
+  await page.getByRole('button', { name: /^(Lisää botti|Add bot)$/ }).click();
+  await page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ }).click();
+
+  await page.getByRole('button', { name: /^(Päätä vuoro|End turn)$/ }).click();
+  await expect(page.getByTestId('bot-throwing')).toBeVisible();
+  await expect(page.getByTestId('bot-throwing')).toBeHidden({ timeout: 10000 });
+  await expect(page.getByRole('button', { name: /^(Kolmoinen|Triple) 20$/ })).toBeVisible();
+  await page.getByRole('button', { name: /^(Kumoa|Undo)$/ }).click();
+  await expect(page.getByTestId('bot-throwing')).toBeHidden();
+});
