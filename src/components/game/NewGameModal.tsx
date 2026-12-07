@@ -17,6 +17,8 @@ interface NewGameModalProps {
   onStartMatch: (newMatch: ReturnType<typeof initializeMatch>) => void;
   // [AI] Cricket on oma ottelumuotonsa: aloitetaan valituilla pelaajilla.
   onStartCricket?: (players: Player[], variant: CricketVariant) => void;
+  // Seurapelit (Shanghai, Killer) 2-6 pelaajalle; eivät vaikuta tilastoihin.
+  onStartParty?: (game: 'shanghai' | 'killer', players: Player[]) => void;
   onClose: () => void;
   defaultPlayers: Player[];
   language?: 'fi' | 'en';
@@ -29,15 +31,31 @@ interface NewGameModalProps {
   defaultLegsToWin?: number;
 }
 
-/** Uusi ottelu -ikkunan pelimuodot: 301, 501, 701, 1001 tai Cricket. */
-type GameKind = 301 | 501 | 701 | 1001 | 'cricket';
+/** Uusi ottelu -ikkunan pelit: 501, muut X01-pisteet, Cricket sekä seurapelit Shanghai ja Killer. */
+type GameKind = '501' | 'x01' | 'cricket' | 'shanghai' | 'killer';
+type X01Score = 301 | 701 | 1001;
 
-const GAME_KINDS: GameKind[] = [501, 301, 701, 1001, 'cricket'];
+const MAIN_KINDS: { kind: GameKind; label: string }[] = [
+  { kind: '501', label: '501' },
+  { kind: 'x01', label: 'X01' },
+  { kind: 'cricket', label: 'Cricket' }
+];
+const PARTY_KINDS: { kind: 'shanghai' | 'killer'; label: string }[] = [
+  { kind: 'shanghai', label: 'Shanghai' },
+  { kind: 'killer', label: 'Killer' }
+];
+const X01_SCORES: X01Score[] = [301, 701, 1001];
 
 /** Valintanapin tyyli (valittu tai ei). */
 const choiceClass = (selected: boolean) =>
   `p-3 rounded-lg text-left border transition-all min-h-[54px] ${
     selected ? 'bg-raised-2 border-chalk/70 text-chalk' : 'bg-raised border-line-strong text-stone-300 hover:bg-raised-2'
+  }`;
+
+/** Pelimuotonapin tyyli. */
+const kindClass = (selected: boolean, size: 'lg' | 'md') =>
+  `rounded-lg font-semibold transition-all ${size === 'lg' ? 'py-3.5 text-lg min-h-[52px]' : 'py-2.5 text-sm min-h-[44px]'} ${
+    selected ? 'bg-chalk text-ink' : 'bg-raised text-stone-300 hover:bg-raised-2'
   }`;
 
 const AVATAR_COLORS = [
@@ -49,10 +67,22 @@ const AVATAR_COLORS = [
   '#06b6d4'  // Cyan
 ];
 
+/** "Best of" -kuvaus: montako legiä (ja erää) pelataan enintään. */
+function bestOfText(setsToWin: number, legsToWin: number, isFi: boolean): string {
+  const legs = isFi
+    ? `best of ${legsToWin * 2 - 1} legiä (voittoon ${legsToWin})`
+    : `best of ${legsToWin * 2 - 1} legs (first to ${legsToWin})`;
+  if (setsToWin <= 1) return legs.charAt(0).toUpperCase() + legs.slice(1);
+  return isFi
+    ? `Best of ${setsToWin * 2 - 1} erää (voittoon ${setsToWin}), erässä ${legs}`
+    : `Best of ${setsToWin * 2 - 1} sets (first to ${setsToWin}), each set ${legs}`;
+}
+
 /** Collects players and rules before creating a match.  @remarks Code provenance requires author verification. */
 export const NewGameModal: React.FC<NewGameModalProps> = ({
   onStartMatch,
   onStartCricket,
+  onStartParty,
   onClose,
   defaultPlayers,
   language = 'fi',
@@ -63,15 +93,19 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   defaultLegsToWin = 2
 }) => {
   // [AI] 101 on siirretty Harjoitteluun; asetuksissa vanhana oletuksena ollut 101 muutetaan 501:ksi.
-  const [gameKind, setGameKind] = useState<GameKind>(defaultMode === 101 ? 501 : defaultMode);
-  const isCricket = gameKind === 'cricket';
+  const [gameKind, setGameKind] = useState<GameKind>(defaultMode === 501 || defaultMode === 101 ? '501' : 'x01');
+  const [x01Score, setX01Score] = useState<X01Score>(
+    defaultMode === 701 || defaultMode === 1001 ? defaultMode : 301
+  );
+  const isX01 = gameKind === '501' || gameKind === 'x01';
+  const isParty = gameKind === 'shanghai' || gameKind === 'killer';
   const [finishRule, setFinishRule] = useState<FinishRule>(defaultFinishRule);
   const [startRule, setStartRule] = useState<StartRule>('straight_in');
   const [cricketVariant, setCricketVariant] = useState<CricketVariant>('standard');
   const [gameType] = useState<GameType>('local');
   const [setsToWin, setSetsToWin] = useState<number>(defaultSetsToWin);
   const [legsToWin, setLegsToWin] = useState<number>(defaultLegsToWin);
-  // Suosikkituplat tälle pelille (vain Double Out).
+  // Suosikkituplat tälle pelille (Double Out ja Master Out).
   const [preferredDoubles, setPreferredDoubles] = useState<number[]>(defaultPreferredDoubles);
 
   const [players, setPlayers] = useState<Player[]>(
@@ -89,6 +123,9 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const [newPlayerName, setNewPlayerName] = useState('');
 
   const isFi = language === 'fi';
+  // Seurapeleissä tarvitaan vähintään kaksi pelaajaa.
+  const minPlayers = isParty ? 2 : 1;
+  const canStart = players.length >= minPlayers;
 
   /** Adds the entered player to the match setup.  @remarks Code provenance requires author verification. */
   const handleAddPlayer = () => {
@@ -115,14 +152,18 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
 
   /** Builds a match using the selected players and rules.  @remarks Code provenance requires author verification. */
   const handleStart = () => {
-    if (players.length === 0) return;
+    if (!canStart) return;
     if (gameKind === 'cricket') {
       onStartCricket?.(players, cricketVariant);
       return;
     }
+    if (gameKind === 'shanghai' || gameKind === 'killer') {
+      onStartParty?.(gameKind, players);
+      return;
+    }
     const match = initializeMatch(
       players,
-      gameKind,
+      gameKind === '501' ? 501 : x01Score,
       finishRule,
       setsToWin,
       legsToWin,
@@ -132,6 +173,22 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
     // Suosikkituplat tallennetaan otteluun, jolloin checkout-ehdotukset päättyvät niihin.
     onStartMatch({ ...match, preferredDoubles: finishRule !== 'straight_out' ? preferredDoubles : [] });
   };
+
+  const ruleButtons = <T extends string>(
+    options: readonly (readonly [T, string, string])[],
+    value: T,
+    onChange: (v: T) => void,
+    cols: string
+  ) => (
+    <div className={`grid ${cols} gap-2`}>
+      {options.map(([rule, label, help]) => (
+        <button key={rule} type="button" onClick={() => onChange(rule)} aria-pressed={value === rule} className={choiceClass(value === rule)}>
+          <div className="font-semibold text-sm">{label}</div>
+          <div className="text-[11px] opacity-75 mt-0.5">{help}</div>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <div className="fixed inset-0 z-50 bg-black/85 flex items-center justify-center p-4 overflow-y-auto">
@@ -160,77 +217,73 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
         </div>
 
         <div className="py-4 space-y-5">
-          {/* Pelimuoto: 501 / 301 / 701 / 1001 / Cricket (muut pistemäärät ovat harjoittelussa) */}
+          {/* Pelimuoto: 501, X01 (301/701/1001) tai Cricket sekä seurapelit */}
           <div>
             <label className="eyebrow block mb-2">
               {isFi ? '1. Pelimuoto' : '1. Game Mode'}
             </label>
-            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
-              {GAME_KINDS.map((m) => (
+            <div className="grid grid-cols-3 gap-2">
+              {MAIN_KINDS.map(({ kind, label }) => (
                 <button
-                  key={m}
+                  key={kind}
                   type="button"
-                  onClick={() => setGameKind(m)}
-                  aria-pressed={gameKind === m}
-                  className={`py-3.5 rounded-lg font-semibold text-lg transition-all min-h-[48px] ${
-                    gameKind === m
-                      ? 'bg-chalk text-ink'
-                      : 'bg-raised text-stone-300 hover:bg-raised-2'
-                  }`}
+                  onClick={() => setGameKind(kind)}
+                  aria-pressed={gameKind === kind}
+                  className={kindClass(gameKind === kind, 'lg')}
                 >
-                  {m === 'cricket' ? 'Cricket' : m}
+                  {label}
                 </button>
               ))}
             </div>
-          </div>
+            {gameKind === 'x01' && (
+              <div className="grid grid-cols-3 gap-2 mt-2" role="group" aria-label={isFi ? 'Aloituspisteet' : 'Starting score'}>
+                {X01_SCORES.map((score) => (
+                  <button
+                    key={score}
+                    type="button"
+                    onClick={() => setX01Score(score)}
+                    aria-pressed={x01Score === score}
+                    className={choiceClass(x01Score === score) + ' text-center font-semibold min-h-[44px] py-2'}
+                  >
+                    {score}
+                  </button>
+                ))}
+              </div>
+            )}
 
-          {!isCricket && (
-          <>
-          {/* Aloitussääntö: Straight In tai Double In */}
-          <div>
-            <label className="eyebrow block mb-2">{isFi ? '2. Aloitussääntö' : '2. Start Rule'}</label>
+            <label className="eyebrow block mt-3 mb-2">{isFi ? 'Seurapelit' : 'Party games'}</label>
             <div className="grid grid-cols-2 gap-2">
-              {([
-                ['straight_in', 'Straight In', isFi ? 'Pisteet laskevat heti' : 'Every dart scores'],
-                ['double_in', 'Double In', isFi ? 'Pisteet laskevat tuplasta tai Bullista alkaen' : 'Scoring starts with a double or bull']
-              ] as const).map(([rule, label, help]) => (
+              {PARTY_KINDS.map(({ kind, label }) => (
                 <button
-                  key={rule}
+                  key={kind}
                   type="button"
-                  onClick={() => setStartRule(rule)}
-                  aria-pressed={startRule === rule}
-                  className={choiceClass(startRule === rule)}
+                  onClick={() => setGameKind(kind)}
+                  aria-pressed={gameKind === kind}
+                  className={kindClass(gameKind === kind, 'md')}
                 >
-                  <div className="font-semibold text-sm">{label}</div>
-                  <div className="text-[11px] opacity-75 mt-0.5">{help}</div>
+                  {label}
                 </button>
               ))}
             </div>
           </div>
 
+          {isX01 && (
+          <>
           {/* Lopetussääntö: Double Out, Master Out tai Straight Out */}
           <div>
             <label className="eyebrow block mb-2">
-              {isFi ? '3. Lopetussääntö' : '3. Finish Rule'}
+              {isFi ? '2. Lopetussääntö' : '2. Finish Rule'}
             </label>
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-              {([
-                ['double_out', 'Double Out', isFi ? 'Virallinen: lopetus tuplalla tai Bullilla' : 'Official: finish on double or bull'],
-                ['master_out', 'Master Out', isFi ? 'Lopetus tuplalla, triplalla tai Bullilla' : 'Finish on double, triple or bull'],
-                ['straight_out', 'Straight Out', isFi ? 'Vapaa: mikä tahansa osuma nollaan' : 'Free: any hit to zero wins']
-              ] as const).map(([rule, label, help]) => (
-                <button
-                  key={rule}
-                  type="button"
-                  onClick={() => setFinishRule(rule)}
-                  aria-pressed={finishRule === rule}
-                  className={choiceClass(finishRule === rule)}
-                >
-                  <div className="font-semibold text-sm">{label}</div>
-                  <div className="text-[11px] opacity-75 mt-0.5">{help}</div>
-                </button>
-              ))}
-            </div>
+            {ruleButtons<FinishRule>(
+              [
+                ['double_out', 'Double Out', isFi ? 'Virallinen: tupla tai Bull' : 'Official: double or bull'],
+                ['master_out', 'Master Out', isFi ? 'Tupla, tripla tai Bull' : 'Double, triple or bull'],
+                ['straight_out', 'Straight Out', isFi ? 'Mikä tahansa osuma nollaan' : 'Any hit to zero']
+              ],
+              finishRule,
+              setFinishRule,
+              'grid-cols-3'
+            )}
 
             {/* Suosikkituplat ennen pelin alkua (Double Out ja Master Out) */}
             {finishRule !== 'straight_out' && (
@@ -248,7 +301,22 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             )}
           </div>
 
+          {/* Aloitussääntö: Straight In tai Double In */}
+          <div>
+            <label className="eyebrow block mb-2">{isFi ? '3. Aloitussääntö' : '3. Start Rule'}</label>
+            {ruleButtons<StartRule>(
+              [
+                ['straight_in', 'Straight In', isFi ? 'Virallinen: pisteet heti' : 'Official: every dart scores'],
+                ['double_in', 'Double In', isFi ? 'Legi avataan tuplalla' : 'Open the leg with a double']
+              ],
+              startRule,
+              setStartRule,
+              'grid-cols-2'
+            )}
+          </div>
+
           {/* Sets and Legs */}
+          <div>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="eyebrow block mb-1.5">
@@ -283,30 +351,23 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
               </select>
             </div>
           </div>
-
+          <p className="text-[11px] text-stone-400 mt-1.5" data-testid="best-of">{bestOfText(setsToWin, legsToWin, isFi)}</p>
+          </div>
           </>
           )}
 
-          {isCricket && (
+          {gameKind === 'cricket' && (
             <div>
               <label className="eyebrow block mb-2">{isFi ? '2. Muunnelma' : '2. Variant'}</label>
-              <div className="grid grid-cols-2 gap-2">
-                {([
+              {ruleButtons<CricketVariant>(
+                [
                   ['standard', 'Standard', isFi ? 'Ylimääräiset osumat ovat omia pisteitä' : 'Extra hits score for you'],
                   ['cut_throat', 'Cut-Throat', isFi ? 'Ylimääräiset osumat ovat vastustajien pisteitä' : 'Extra hits score for opponents']
-                ] as const).map(([variant, label, help]) => (
-                  <button
-                    key={variant}
-                    type="button"
-                    onClick={() => setCricketVariant(variant)}
-                    aria-pressed={cricketVariant === variant}
-                    className={choiceClass(cricketVariant === variant)}
-                  >
-                    <div className="font-semibold text-sm">{label}</div>
-                    <div className="text-[11px] opacity-75 mt-0.5">{help}</div>
-                  </button>
-                ))}
-              </div>
+                ],
+                cricketVariant,
+                setCricketVariant,
+                'grid-cols-2'
+              )}
               <p className="text-xs text-stone-400 bg-raised rounded-lg p-3 mt-3">
                 {cricketVariant === 'cut_throat'
                   ? isFi
@@ -319,11 +380,23 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             </div>
           )}
 
+          {isParty && (
+            <p className="text-xs text-stone-400 bg-raised rounded-lg p-3" data-testid="party-rules">
+              {gameKind === 'shanghai'
+                ? isFi
+                  ? 'Shanghai: seitsemän kierrosta, ja kierroksen numero on kohde (1–7). Osuma tuo numeron arvon kerrottuna. Yksi, tupla ja kolmoinen samalla vuorolla voittaa heti. Seurapelit eivät vaikuta tilastoihin.'
+                  : 'Shanghai: seven rounds, and the round number is the target (1–7). A hit scores the number times the multiplier. A single, double and triple in one turn wins instantly. Party games do not affect statistics.'
+                : isFi
+                  ? 'Killer: jokainen saa oman numeron ja kolme elämää. Osu oman numerosi tuplaan, niin sinusta tulee tappaja, ja vie sitten muiden elämiä osumalla heidän tuplaansa. Viimeinen jäljellä oleva voittaa. Seurapelit eivät vaikuta tilastoihin.'
+                  : 'Killer: everyone gets a number and three lives. Hit the double of your number to become a killer, then take lives by hitting the other players’ doubles. The last player standing wins. Party games do not affect statistics.'}
+            </p>
+          )}
+
           {/* Players Management */}
           <div>
             <div className="flex items-center justify-between mb-2">
               <label className="eyebrow">
-                {isFi ? 'Pelaajat (1-6)' : 'Players (1-6)'}
+                {isFi ? `Pelaajat (${minPlayers}-6) · Heittojärjestys` : `Players (${minPlayers}-6) · Throw order`}
               </label>
               <span className="text-xs text-stone-400 font-mono">
                 {players.length} / 6
@@ -402,10 +475,16 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
           >
             {isFi ? 'Peruuta' : 'Cancel'}
           </button>
+          {!canStart && (
+            <span className="text-xs text-amber-400 mr-auto">
+              {isFi ? 'Lisää vähintään toinen pelaaja.' : 'Add at least one more player.'}
+            </span>
+          )}
           <button
             type="button"
             onClick={handleStart}
-            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink active:scale-98 transition-all min-h-[44px]"
+            disabled={!canStart}
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi disabled:opacity-40 text-ink active:scale-98 transition-all min-h-[44px]"
           >
             <Play className="w-4 h-4 fill-ink" />
             {isFi ? 'Aloita peli' : 'Start Match'}

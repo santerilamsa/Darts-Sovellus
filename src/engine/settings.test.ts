@@ -41,6 +41,7 @@ export function runSettingsTests(): { allPassed: boolean; results: SettingsTestR
   check('Puuttuva suosikkitupla on tyhjä lista', same(sanitizeSettings({}).preferredDoubles, []));
   check('Kelvottomat ja toistuvat suosikit pudotetaan',
     same(sanitizeSettings({ preferredDoubles: [21, 0, -4, 'abc', 7.5, NaN, null, 10, 10] }).preferredDoubles, [10]));
+  check('Bull kelpaa suosikiksi', same(sanitizeSettings({ preferredDoubles: [25, 16] }).preferredDoubles, [25, 16]));
   check('Suosikkeja enintään kolme', same(sanitizeSettings({ preferredDoubles: [1, 2, 3, 4, 5] }).preferredDoubles, [1, 2, 3]));
   check('Suosikit säilyvät toisen sanitoinnin läpi (tallennus + luku)',
     same(sanitizeSettings(sanitizeSettings({ preferredDoubles: [20, 16] })).preferredDoubles, [20, 16]));

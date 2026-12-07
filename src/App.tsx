@@ -15,6 +15,10 @@ import {
 } from './types/darts';
 import { createCricket } from './engine/cricket';
 import { CricketGameView } from './components/game/CricketGameView';
+import { PartyGameView } from './components/game/PartyGameView';
+import { createShanghai } from './engine/shanghai';
+import { createKiller } from './engine/killer';
+import type { PartyGameState } from './engine/storage';
 import { StorageService } from './engine/storage';
 import {
   aggregatePlayerStats,
@@ -69,6 +73,8 @@ export default function App() {
   // [AI] Cricket on oma pelimuotonsa: oma keskeneräinen peli ja historia (erillään x01-otteluista).
   const [activeCricket, setActiveCricket] = useState<CricketState | null>(StorageService.getActiveCricket());
   const [cricketHistory, setCricketHistory] = useState<CricketState[]>(StorageService.getCricketHistory());
+  // Seurapeli (Shanghai tai Killer): ei tallennu historiaan eikä tilastoihin.
+  const [activeParty, setActiveParty] = useState<PartyGameState | null>(StorageService.getActiveParty());
   // [AI] Harjoituspelit (Bob's 27) erillään otteluista, jotta ottelutilastot eivät sotkeudu.
   const [activeTraining, setActiveTraining] = useState<TrainingSession | null>(StorageService.getActiveTraining());
   const [trainingHistory, setTrainingHistory] = useState<TrainingSession[]>(StorageService.getTrainingHistory());
@@ -374,9 +380,11 @@ export default function App() {
   const handleStartNewMatch = (newMatch: MatchState) => {
     setActiveMatch(newMatch);
     StorageService.saveActiveMatch(newMatch);
-    // [AI] Uusi ottelu korvaa keskeneräisen Cricket-pelin (yksi peli kerrallaan).
+    // [AI] Uusi ottelu korvaa keskeneräisen Cricket-pelin ja seurapelin (yksi peli kerrallaan).
     setActiveCricket(null);
     StorageService.saveActiveCricket(null);
+    setActiveParty(null);
+    StorageService.saveActiveParty(null);
     setIsNewGameModalOpen(false);
     setCurrentPage('active_game');
   };
@@ -403,8 +411,34 @@ export default function App() {
     StorageService.saveActiveCricket(game);
     setActiveMatch(null);
     StorageService.saveActiveMatch(null);
+    setActiveParty(null);
+    StorageService.saveActiveParty(null);
     setIsNewGameModalOpen(false);
     setCurrentPage('active_game');
+  };
+
+  // Seurapelit: aloitus korvaa muut keskeneräiset pelit, päättynyt peli vain suljetaan.
+  const handleStartParty = (game: 'shanghai' | 'killer', partyPlayers: Player[]) => {
+    const party = game === 'shanghai' ? createShanghai(partyPlayers) : createKiller(partyPlayers);
+    setActiveParty(party);
+    StorageService.saveActiveParty(party);
+    setActiveMatch(null);
+    StorageService.saveActiveMatch(null);
+    setActiveCricket(null);
+    StorageService.saveActiveCricket(null);
+    setIsNewGameModalOpen(false);
+    setCurrentPage('active_game');
+  };
+
+  const handleUpdateParty = (updated: PartyGameState) => {
+    setActiveParty(updated);
+    StorageService.saveActiveParty(updated);
+  };
+
+  const handleCloseParty = () => {
+    setActiveParty(null);
+    StorageService.saveActiveParty(null);
+    setCurrentPage('dashboard');
   };
 
   const handleUpdateCricket = (updated: CricketState) => {
@@ -534,6 +568,7 @@ export default function App() {
     setMatchHistory([]);
     setActiveTraining(null);
     setActiveCricket(null);
+    setActiveParty(null);
     setCurrentPage('dashboard');
   };
 
@@ -568,7 +603,7 @@ export default function App() {
       setIsNewGameModalOpen(true);
       return;
     }
-    if (page === 'active_game' && !activeMatch && !activeCricket) {
+    if (page === 'active_game' && !activeMatch && !activeCricket && !activeParty) {
       setIsNewGameModalOpen(true);
       return;
     }
@@ -581,7 +616,7 @@ export default function App() {
       <Sidebar
         currentPage={currentPage}
         onNavigate={handleNavigate}
-        hasActiveGame={(activeMatch !== null && !activeMatch.isFinished) || activeCricket !== null}
+        hasActiveGame={(activeMatch !== null && !activeMatch.isFinished) || activeCricket !== null || activeParty !== null}
         isGuest={!currentUser}
         onLogin={handleLeaveGuest}
         onLogout={handleLogout}
@@ -614,6 +649,17 @@ export default function App() {
             onFinish={handleFinishCricket}
             onRematch={handleRematchCricket}
             onAbandon={handleAbandonCricket}
+          />
+        )}
+
+        {currentPage === 'active_game' && activeParty && !activeCricket && !activeMatch && (
+          <PartyGameView
+            key={activeParty.id}
+            state={activeParty}
+            language={settings.language}
+            onUpdate={handleUpdateParty}
+            onClose={handleCloseParty}
+            onRematch={(finished) => handleStartParty(finished.game, finished.players)}
           />
         )}
 
@@ -733,6 +779,7 @@ export default function App() {
         <NewGameModal
           onStartMatch={handleStartNewMatch}
           onStartCricket={handleStartCricket}
+          onStartParty={handleStartParty}
           onClose={() => setIsNewGameModalOpen(false)}
           defaultPlayers={players}
           language={settings.language}

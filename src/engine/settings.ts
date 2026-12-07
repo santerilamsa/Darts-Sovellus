@@ -7,6 +7,14 @@ import { AppSettings, ChartLengths, FinishRule, GameMode, MatchState } from '../
 /** Suosikkituplien enimmäismäärä. */
 export const MAX_PREFERRED_DOUBLES = 3;
 
+/** Bull suosikkituplana (lopetus 50). */
+export const BULL_DOUBLE = 25;
+
+/** Suosikkituplan nimi: D1-D20 tai Bull. */
+export function preferredDoubleLabel(double: number): string {
+  return double === BULL_DOUBLE ? 'Bull' : `D${double}`;
+}
+
 // [A] Numeeristen asetusten sallitut rajat. Käyttöliittymä ja puhdistus käyttävät samoja arvoja.
 export const SETTINGS_LIMITS = {
   chartLength: { min: 3, max: 50 },
@@ -102,12 +110,12 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   };
 }
 
-/** Keeps unique favorite doubles 1-20 (numbers or numeric text) in priority order, up to the maximum. */
+/** Keeps unique favorite doubles 1-20 or 25 = Bull (numbers or numeric text) in priority order, up to the maximum. */
 export function sanitizePreferredDoubles(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
   const doubles = value
     .map((v) => (typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN))
-    .filter((n) => Number.isInteger(n) && n >= 1 && n <= 20);
+    .filter((n) => Number.isInteger(n) && ((n >= 1 && n <= 20) || n === BULL_DOUBLE));
   return [...new Set(doubles)].slice(0, MAX_PREFERRED_DOUBLES);
 }
 

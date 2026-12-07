@@ -457,7 +457,8 @@ export function getSetupRoute(
   dartsRemaining: number,
   preferredDoubles: readonly number[] = []
 ): CheckoutRoute | null {
-  const favourites = preferredDoubles.filter((d) => Number.isInteger(d) && d >= 1 && d <= 20).map((d) => d * 2);
+  // Bull (25) jättää 50.
+  const favourites = preferredDoubles.filter((d) => Number.isInteger(d) && ((d >= 1 && d <= 20) || d === 25)).map((d) => d * 2);
   const leaves = [...favourites, ...PREFERRED_LEAVES.filter((l) => !favourites.includes(l))];
 
   for (let count = dartsRemaining; count >= 1; count--) {

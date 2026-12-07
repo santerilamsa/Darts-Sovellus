@@ -121,7 +121,7 @@ test('kaksi suosikkituplaa: lyhin reitti suositellaan ja toinen suosikki näkyy 
   await page.getByRole('button', { name: /^(Asetukset|Settings)$/ }).first().click();
   await page.getByRole('button', { name: 'D16', exact: true }).click();
   await page.getByRole('button', { name: 'D20', exact: true }).click();
-  await expect(page.getByText(/(Tärkeysjärjestys|Priority): D16, D20/)).toBeVisible();
+  await expect(page.getByText(/(Järjestys|Order): D16, D20/)).toBeVisible();
 
   await page.getByRole('button', { name: /^(Harjoittelu|Training)$/ }).first().click();
   await page.getByTestId('practice-start-score').fill('40');
@@ -133,6 +133,7 @@ test('Double In: tikka ennen tuplaa ei vähennä pisteitä ja tupla avaa legin',
   await page.goto('/');
   await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
   await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
+  await page.getByRole('button', { name: 'X01', exact: true }).click();
   await page.getByRole('button', { name: '301', exact: true }).click();
   await page.getByRole('button', { name: /Double In/ }).click();
   await page.getByRole('button', { name: /Master Out/ }).click();
@@ -161,4 +162,38 @@ test('Cut-Throat: ylimääräinen osuma antaa pisteet vastustajalle', async ({ p
   await page.getByRole('button', { name: /^(Tupla|Double) 20$/ }).click();
   await expect(page.getByTestId('cricket-points-0')).toHaveText('0');
   await expect(page.getByTestId('cricket-points-1')).toHaveText('40');
+});
+
+test('Shanghai-seurapeli: osumat kerrotaan kohteella ja vuoro vaihtuu', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+  await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
+  await page.getByRole('button', { name: 'Shanghai', exact: true }).click();
+  await expect(page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ })).toBeDisabled();
+  await page.getByPlaceholder(/Lisää vieraspelaaja|Add guest player/).fill('Toinen');
+  await page.getByRole('button', { name: /^(Lisää|Add)$/ }).click();
+  await page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ }).click();
+
+  await expect(page.getByTestId('shanghai-target')).toHaveText('1');
+  await page.getByRole('button', { name: /^(Kolmoinen|Triple)$/ }).click();
+  await page.getByRole('button', { name: /^(Huti|Miss)$/ }).click();
+  await page.getByRole('button', { name: /^(Huti|Miss)$/ }).click();
+  await expect(page.getByTestId('shanghai-score-0')).toHaveText('3');
+  await expect(page.getByTestId('party-active-player')).toHaveText('Toinen');
+});
+
+test('Killer-seurapeli: tappajan osuma vie vastustajan elämän', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+  await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
+  await page.getByRole('button', { name: 'Killer', exact: true }).click();
+  await page.getByPlaceholder(/Lisää vieraspelaaja|Add guest player/).fill('Toinen');
+  await page.getByRole('button', { name: /^(Lisää|Add)$/ }).click();
+  await page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ }).click();
+
+  // Ensimmäinen pelaaja osuu ensin omaan tuplaansa ja sitten toisen pelaajan tuplaan.
+  const own = page.getByRole('button', { name: /^D\d+ (?!Toinen)/ });
+  await own.click();
+  await page.getByRole('button', { name: /^D\d+ Toinen$/ }).click();
+  await expect(page.getByTestId('killer-lives-1')).toHaveAttribute('aria-label', /^2 /);
 });
