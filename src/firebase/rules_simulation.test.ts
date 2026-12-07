@@ -196,7 +196,7 @@ export function runSecurityRulesSimulationTests(): {
       Object.keys(map ?? {}).length === 1 && map[authUid] === value;
     return room.hostUserId === authUid && room.roomCode === code && room.status === 'waiting' &&
       room.connectedPlayers.length === 1 && room.connectedPlayers[0].userId === authUid &&
-      [101, 301, 501].includes(m.mode) && ['double_out', 'straight_out'].includes(m.finishRule) &&
+      [101, 301, 501, 701, 1001].includes(m.mode) && ['double_out', 'master_out', 'straight_out'].includes(m.finishRule) &&
       Number.isInteger(m.setsToWin) && m.setsToWin >= 1 && m.setsToWin <= 11 &&
       Number.isInteger(m.legsToWin) && m.legsToWin >= 1 && m.legsToWin <= 11 &&
       m.isFinished === false && m.activePlayerIndex === 0 &&
@@ -528,8 +528,8 @@ export function runSecurityRulesSimulationTests(): {
     incomingMatch.createdBy === authUid &&
     typeof incomingMatch.id === 'string' &&
     docId === `${authUid}_${incomingMatch.id}` &&
-    [101, 301, 501].includes(incomingMatch.mode) &&
-    ['double_out', 'straight_out'].includes(incomingMatch.finishRule) &&
+    [101, 301, 501, 701, 1001].includes(incomingMatch.mode) &&
+    ['double_out', 'master_out', 'straight_out'].includes(incomingMatch.finishRule) &&
     Array.isArray(incomingMatch.players) && incomingMatch.players.length >= 1 && incomingMatch.players.length <= 6 &&
     Array.isArray(incomingMatch.allTurns) && incomingMatch.allTurns.length <= 2000;
 
@@ -546,6 +546,10 @@ export function runSecurityRulesSimulationTests(): {
     simulateMatchCreate('user_1_match_1', validNewMatch, 'user_1'), true);
   record('MATCH-08', 'Attack: match with an impossible game mode (999) is DENIED', 'Match Integrity',
     simulateMatchCreate('user_1_match_1', { ...validNewMatch, mode: 999 }, 'user_1'), false);
+  record('MATCH-08b', 'Valid 1001 Master Out match copy can be created', 'Match Integrity',
+    simulateMatchCreate('user_1_match_1', { ...validNewMatch, mode: 1001, finishRule: 'master_out' }, 'user_1'), true);
+  record('MATCH-08c', 'Attack: match with an unknown finish rule is DENIED', 'Match Integrity',
+    simulateMatchCreate('user_1_match_1', { ...validNewMatch, finishRule: 'any_out' }, 'user_1'), false);
   record('MATCH-09', 'Attack: match with 7 players is DENIED', 'Match Integrity',
     simulateMatchCreate('user_1_match_1', { ...validNewMatch, players: Array(7).fill({ id: 'x' }) }, 'user_1'), false);
   record('MATCH-10', 'Attack: match created in another users name is DENIED', 'Match Integrity',

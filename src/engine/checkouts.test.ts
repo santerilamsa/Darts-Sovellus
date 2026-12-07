@@ -94,6 +94,32 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
   check('104 kahdella tikalla: T18 + Bull', same(getCheckoutRoute(104, 2, 'double_out')?.darts, ['T18', 'Bull']));
   check('107 kahdella tikalla: T19 + Bull', same(getCheckoutRoute(107, 2, 'double_out')?.darts, ['T19', 'Bull']));
 
+  // Master Out
+  const master = (score: number, darts = 3, favs: number[] = []) => getCheckoutRoute(score, darts, 'master_out', favs)?.darts;
+  check('Master Out 60: T20 yhdellä tikalla', same(master(60), ['T20']));
+  check('Master Out 180: T20 T20 T20', same(master(180), ['T20', 'T20', 'T20']));
+  check('Master Out 40: tavallinen D20', same(master(40), ['D20']));
+  check('Master Out käyttää suosikkituplaa, jos reitti ei pitene', same(master(40, 3, [16]), ['S8', 'D16']));
+  check('Master Out: Double Outin bogey 162 lopetetaan triplalla', !!master(162) &&
+    master(162)!.length === 3 && sum(master(162)!) === 162 && master(162)!.at(-1)!.startsWith('T'));
+  check('Master Out 1 ja yli 180: ei reittiä', master(1) === undefined && master(181) === undefined);
+  const badMaster: string[] = [];
+  for (let n = 2; n <= 180; n++) {
+    for (const darts of [1, 2, 3]) {
+      const r = getCheckoutRoute(n, darts, 'master_out');
+      if (!r) continue;
+      const last = r.darts.at(-1)!;
+      // Lopettava reitti päättyy tuplaan, triplaan tai Bulliin; petaus ei koskaan mene yli.
+      const finishes = sum(r.darts) === n;
+      if (r.darts.length > darts || !validSectors(r.darts) || (finishes && !/^(D|T)\d+$|^Bull$/.test(last)) ||
+        (!finishes && (sum(r.darts) > n - 2 || (r.leave !== undefined && sum(r.darts) + r.leave !== n)))) badMaster.push(`${n}/${darts}`);
+    }
+  }
+  if (badMaster.length > 0) console.log('Virheelliset Master Out -reitit:', badMaster.slice(0, 20).join('; '));
+  check('Master Out: kaikki reitit ovat kelvollisia ja mahtuvat tikkoihin', badMaster.length === 0);
+  check('Master Out 60: tuplareitti S20 D20 näkyy vaihtoehtona',
+    same(getCheckoutAlternatives(getCheckoutRoute(60, 3, 'master_out'), 3, 'master_out', [], 2)[0], ['S20', 'D20']));
+
   // Useampi suosikkitupla
   const route = (score: number, favs: number[], darts = 3) => getCheckoutRoute(score, darts, 'double_out', favs);
   const alts = (score: number, favs: number[], limit = 2, darts = 3) =>

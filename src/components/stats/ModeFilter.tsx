@@ -10,13 +10,18 @@ export interface ModeOption<T extends string | number> {
 
 const DEFAULT_OPTIONS: ModeOption<GameMode>[] = [
   { value: 501, label: '501' },
-  { value: 301, label: '301' }
+  { value: 301, label: '301' },
+  { value: 701, label: '701' },
+  { value: 1001, label: '1001' }
 ];
+
+/** Tulostaulussa on vain 501 ja 301. */
+export const LEADERBOARD_MODE_OPTIONS: ModeOption<GameMode>[] = DEFAULT_OPTIONS.slice(0, 2);
 
 interface ModeFilterProps<T extends string | number = GameMode> {
   mode: T;
   onChange: (mode: T) => void;
-  // Oletuksena 501 ja 301 (101 on Harjoittelussa eikä kuulu tilastoihin).
+  // Oletuksena 501, 301, 701 ja 1001 (muut pistemäärät ovat Harjoittelussa eivätkä kuulu tilastoihin).
   options?: ModeOption<T>[];
   language?: 'fi' | 'en';
 }
@@ -31,7 +36,7 @@ export function ModeFilter<T extends string | number = GameMode>({
   const items = (options ?? (DEFAULT_OPTIONS as unknown as ModeOption<T>[]));
   return (
     <div
-      className="inline-flex rounded-lg bg-raised p-1"
+      className="inline-flex flex-wrap rounded-lg bg-raised p-1"
       role="group"
       aria-label={language === 'fi' ? 'Pelimuoto' : 'Game mode'}
     >

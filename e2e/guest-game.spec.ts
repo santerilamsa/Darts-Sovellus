@@ -128,3 +128,20 @@ test('kaksi suosikkituplaa: lyhin reitti suositellaan ja toinen suosikki näkyy 
   await page.getByRole('button', { name: /^(Aloita 40|Start 40)$/ }).click();
   await expect(page.getByTestId('checkout-alternative')).toHaveText(/S8 - D16/);
 });
+
+test('Double In: tikka ennen tuplaa ei vähennä pisteitä ja tupla avaa legin', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Pelaa vieraana|Play as guest/ }).click();
+  await page.getByRole('button', { name: /Uusi ottelu|New Match/ }).first().click();
+  await page.getByRole('button', { name: '301', exact: true }).click();
+  await page.getByRole('button', { name: /Double In/ }).click();
+  await page.getByRole('button', { name: /Master Out/ }).click();
+  await page.getByRole('button', { name: /^(Aloita peli|Start Match)$/ }).click();
+
+  await expect(page.getByTestId('double-in-hint')).toBeVisible();
+  await page.getByRole('button', { name: 'T20', exact: true }).click(); // ei avausta: 301
+  await expect(page.getByText('301', { exact: true }).first()).toBeVisible();
+  await page.getByRole('button', { name: 'D20', exact: true }).click(); // avaus: 261
+  await expect(page.getByTestId('double-in-hint')).toHaveCount(0);
+  await expect(page.getByText('261', { exact: true }).first()).toBeVisible();
+});

@@ -1,6 +1,8 @@
 /** @file Provides standard checkout routes and routes to a preferred finishing double. Code provenance requires author verification. */
 
-﻿/**
+import { FinishRule } from '../types/darts';
+
+/**
  * Deterministic Checkout routes for Darts Double-Out
  * Standard professional checkout combinations (1 to 3 darts)
  */
@@ -206,9 +208,11 @@ export const BOGEY_NUMBERS = [159, 162, 163, 165, 166, 168, 169];
 export function getCheckoutRoute(
   score: number,
   dartsRemaining: number,
-  finishRule: 'double_out' | 'straight_out',
+  finishRule: FinishRule,
   preferredDoubles: readonly number[] = []
 ): CheckoutRoute | null {
+  if (finishRule === 'master_out') return getMasterOutRoute(score, dartsRemaining, preferredDoubles);
+
   if (finishRule === 'double_out') {
     // Lyhin suosikkituplaan päättyvä reitti; tasatilanteessa tärkeysjärjestys ratkaisee.
     const favourite = getFavouriteRoutes(score, dartsRemaining, preferredDoubles)[0];
@@ -289,14 +293,15 @@ const COMMON_DOUBLES = [16, 20, 18, 12, 8, 10, 14, 4, 2, 25];
 export function getCheckoutAlternatives(
   primary: CheckoutRoute | null,
   dartsRemaining: number,
-  finishRule: 'double_out' | 'straight_out',
+  finishRule: FinishRule,
   preferredDoubles: readonly number[] = [],
   limit: number = 1
 ): string[][] {
-  if (!primary || primary.leave !== undefined || finishRule !== 'double_out' || limit <= 0) return [];
+  if (!primary || primary.leave !== undefined || finishRule === 'straight_out' || limit <= 0) return [];
 
+  // Master Outissa myös tuplaan päättyvät reitit kelpaavat vaihtoehdoiksi.
   const { score } = primary;
-  const standard = getCheckoutRoute(score, dartsRemaining, finishRule);
+  const standard = getCheckoutRoute(score, dartsRemaining, 'double_out');
   const standardRoutes =
     standard && standard.leave === undefined
       ? [standard.darts, ...(standard.alternate ? [standard.alternate] : [])]
@@ -315,6 +320,30 @@ export function getCheckoutAlternatives(
     if (alternatives.length >= limit) break;
   }
   return alternatives;
+}
+
+// Master Outin lopetustikat: triplat suurimmasta alkaen ja Bull. Tuplat tulevat Double Out -reiteistä.
+const MASTER_FINISHERS: { code: string; value: number }[] = [
+  ...Array.from({ length: 20 }, (_, i) => ({ code: `T${20 - i}`, value: (20 - i) * 3 })),
+  { code: 'Bull', value: 50 }
+];
+
+/**
+ * Master Out: lopetus tuplalla, triplalla tai Bullilla. Käytetään Double Out -reittiä (suosikkituplineen),
+ * ellei triplalla lopettava reitti ole lyhyempi (esim. 60 = T20, 171-180 tai bogey-luvut).
+ */
+function getMasterOutRoute(score: number, dartsRemaining: number, preferredDoubles: readonly number[]): CheckoutRoute | null {
+  if (score <= 1 || score > 180) return null;
+  const standard = score <= 170 ? getCheckoutRoute(score, dartsRemaining, 'double_out', preferredDoubles) : null;
+  const standardLength = standard && standard.leave === undefined ? standard.darts.length : Infinity;
+
+  for (let count = 1; count <= dartsRemaining && count < standardLength; count++) {
+    for (const finisher of MASTER_FINISHERS) {
+      const setup = findDartsSumming(score - finisher.value, count - 1, SETUP_DARTS);
+      if (setup) return { score, darts: [...setup, finisher.code] };
+    }
+  }
+  return standard ?? getSetupRoute(score, dartsRemaining, preferredDoubles);
 }
 
 // [A] Suosikkitupla: laskee lopetusreitit, jotka päättyvät pelaajan valitsemaan tuplaan.

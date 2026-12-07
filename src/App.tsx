@@ -62,6 +62,9 @@ export default function App() {
   // [AI] Tilastot, lämpökartta ja tulostaulu näytetään pelimuodoittain (oletuksena virallinen 501).
   const [statsMode, setStatsMode] = useState<GameMode>(501);
   const statsMatches = matchHistory.filter((m) => countsTowardStats(m) && m.mode === statsMode);
+  // Tulostaulussa ovat vain 501 ja 301; 701/1001-valinnalla näytetään 501.
+  const leaderboardMode: GameMode = statsMode === 301 ? 301 : 501;
+  const leaderboardMatches = matchHistory.filter((m) => countsTowardStats(m) && m.mode === leaderboardMode);
   // [AI] Cricket on oma pelimuotonsa: oma keskeneräinen peli ja historia (erillään x01-otteluista).
   const [activeCricket, setActiveCricket] = useState<CricketState | null>(StorageService.getActiveCricket());
   const [cricketHistory, setCricketHistory] = useState<CricketState[]>(StorageService.getCricketHistory());
@@ -680,8 +683,8 @@ export default function App() {
 
         {currentPage === 'leaderboard' && (
           <LeaderboardView
-            matches={statsMatches}
-            mode={statsMode}
+            matches={leaderboardMatches}
+            mode={leaderboardMode}
             onModeChange={setStatsMode}
             players={players}
             language={settings.language}

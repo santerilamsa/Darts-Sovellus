@@ -5,7 +5,9 @@ import { MatchState, DartThrow } from '../../types/darts';
 import {
   processThrow,
   formatDartThrow,
-  computePlayerStats
+  computePlayerStats,
+  finishRuleLabel,
+  awaitsDoubleIn
 } from '../../engine/scoring';
 import { getCheckoutAlternatives, getCheckoutRoute } from '../../engine/checkouts';
 import { resolvePreferredDoubles } from '../../engine/settings';
@@ -292,8 +294,13 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                 {match.mode} Darts
               </span>
               <span className="text-[11px] px-2.5 py-0.5 rounded-full font-medium bg-accent/15 text-accent border border-accent/30">
-                {match.finishRule === 'double_out' ? 'Double Out' : 'Straight Out'}
+                {finishRuleLabel(match.finishRule)}
               </span>
+              {match.startRule === 'double_in' && (
+                <span className="text-[11px] px-2.5 py-0.5 rounded-full font-medium bg-accent/15 text-accent border border-accent/30">
+                  Double In
+                </span>
+              )}
             </div>
             <p className="text-xs text-stone-400 mt-0.5">
               {isFi ? 'Erät:' : 'Sets:'}{' '}
@@ -434,6 +441,18 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               </span>
             </div>
           </div>
+
+          {/* Double In: pisteet alkavat laskea vasta tuplasta tai Bullista */}
+          {awaitsDoubleIn(match, activePlayer.id) && (
+            <div
+              data-testid="double-in-hint"
+              className="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/40 text-xs text-amber-300 font-medium"
+            >
+              {isFi
+                ? 'Double In: pisteet alkavat laskea tuplasta tai Bullista.'
+                : 'Double In: scoring starts with a double or bull.'}
+            </div>
+          )}
 
           {/* Checkout Suggestion Box - Highly Visible & Clear */}
           {checkoutSuggestion && (

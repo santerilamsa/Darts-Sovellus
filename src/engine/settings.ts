@@ -39,8 +39,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   preferredDoubles: [] // ei suosikkituplia
 };
 
-const GAME_MODES: GameMode[] = [101, 301, 501];
-const FINISH_RULES: FinishRule[] = ['double_out', 'straight_out'];
+const GAME_MODES: GameMode[] = [101, 301, 501, 701, 1001];
+const FINISH_RULES: FinishRule[] = ['double_out', 'master_out', 'straight_out'];
 
 // [A] Muuttaa arvon kokonaisluvuksi rajojen sisälle. Kelvoton arvo -> oletus.
 export function clampInt(value: unknown, min: number, max: number, fallback: number): number {

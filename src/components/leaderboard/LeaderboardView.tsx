@@ -6,7 +6,7 @@ import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
 import { LeaderboardEntry, LeaderboardRow, mergeLeaderboardRows } from '../../engine/leaderboard';
 import { Trophy } from 'lucide-react';
 import { GameMode } from '../../types/darts';
-import { ModeFilter } from '../stats/ModeFilter';
+import { LEADERBOARD_MODE_OPTIONS, ModeFilter } from '../stats/ModeFilter';
 
 interface LeaderboardViewProps {
   matches: MatchState[];
@@ -72,7 +72,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
         </div>
 
         <div className="flex flex-col items-start md:items-end gap-3">
-          {onModeChange && <ModeFilter mode={mode} onChange={onModeChange} language={language} />}
+          {onModeChange && (
+            <ModeFilter mode={mode} onChange={onModeChange} options={LEADERBOARD_MODE_OPTIONS} language={language} />
+          )}
           {/* Category Tabs */}
           <div className="flex items-center gap-1.5 bg-raised p-1.5 rounded-lg border border-line-strong flex-wrap">
             <button

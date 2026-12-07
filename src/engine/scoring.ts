@@ -10,7 +10,8 @@ import {
   TurnRecord,
   LegRecord,
   SetRecord,
-  PlayerStats
+  PlayerStats,
+  StartRule
 } from '../types/darts';
 
 // [AI] Lopetusmahdollisuus: pistemäärä, josta voi lopettaa jäljellä olevilla kolmella tikalla.
@@ -39,12 +40,29 @@ function sumsOfUpTo(maxDarts: number): Set<number> {
 const SETUP_SUMS = sumsOfUpTo(2);
 const DOUBLE_OUT_FINISHES = new Set<number>();
 SETUP_SUMS.forEach((setup) => FINISHING_DOUBLES.forEach((d) => DOUBLE_OUT_FINISHES.add(setup + d)));
+const MASTER_FINISHERS: number[] = [...FINISHING_DOUBLES, ...Array.from({ length: 20 }, (_, i) => (i + 1) * 3)];
+const MASTER_OUT_FINISHES = new Set<number>();
+SETUP_SUMS.forEach((setup) => MASTER_FINISHERS.forEach((f) => MASTER_OUT_FINISHES.add(setup + f)));
 const STRAIGHT_OUT_FINISHES = sumsOfUpTo(3);
 STRAIGHT_OUT_FINISHES.delete(0);
 
 /** [AI] Kertoo, voiko pelaaja lopettaa vuoron alun pistemäärästä (enintään kolmella tikalla). */
 export function isCheckoutOpportunity(startScore: number, finishRule: FinishRule): boolean {
-  return finishRule === 'double_out' ? DOUBLE_OUT_FINISHES.has(startScore) : STRAIGHT_OUT_FINISHES.has(startScore);
+  if (finishRule === 'double_out') return DOUBLE_OUT_FINISHES.has(startScore);
+  if (finishRule === 'master_out') return MASTER_OUT_FINISHES.has(startScore);
+  return STRAIGHT_OUT_FINISHES.has(startScore);
+}
+
+/** Lopetussäännön nimi näytölle. */
+export function finishRuleLabel(rule: FinishRule): string {
+  if (rule === 'double_out') return 'Double Out';
+  if (rule === 'master_out') return 'Master Out';
+  return 'Straight Out';
+}
+
+/** Double In -ottelussa pelaaja ei ole vielä avannut legiä, kun pisteet ovat aloituspisteet. */
+export function awaitsDoubleIn(match: Pick<MatchState, 'startRule' | 'mode' | 'playerScores'>, playerId: string): boolean {
+  return match.startRule === 'double_in' && match.playerScores[playerId] === match.mode;
 }
 
 /**
@@ -88,7 +106,7 @@ export function createDartThrow(sector: number, multiplier: Multiplier): DartThr
  * Formats a dart throw into standard darts notation (e.g. "T20", "D16", "S5", "Bull", "Miss")
   @remarks Code provenance requires author verification. */
 export function formatDartThrow(dart: DartThrow): string {
-  if (dart.score === 0 || dart.multiplier === 0 || dart.sector === 0) {
+  if ((dart.score === 0 && !dart.notCounted) || dart.multiplier === 0 || dart.sector === 0) {
     return 'Huti';
   }
   if (dart.isBullseye) return 'BULL';
@@ -100,7 +118,7 @@ export function formatDartThrow(dart: DartThrow): string {
 
 /** Formats a dart label using English names for misses and bull hits.  @remarks Code provenance requires author verification. */
 export function formatDartThrowEn(dart: DartThrow): string {
-  if (dart.score === 0 || dart.multiplier === 0 || dart.sector === 0) {
+  if ((dart.score === 0 && !dart.notCounted) || dart.multiplier === 0 || dart.sector === 0) {
     return 'Miss';
   }
   if (dart.isBullseye) return 'BULL';
@@ -120,6 +138,19 @@ export function evaluateThrow(
 ): { newScore: number; isBust: boolean; isLegWin: boolean } {
   const dartScore = dart.score;
   const remaining = currentScore - dartScore;
+
+  if (finishRule === 'master_out') {
+    // Ykköstä ei voi lopettaa, ja nollaan pitää päästä tuplalla, triplalla tai Bullilla.
+    if (remaining < 0 || remaining === 1) {
+      return { newScore: currentScore, isBust: true, isLegWin: false };
+    }
+    if (remaining === 0) {
+      return dart.isDouble || dart.isTriple || dart.isBullseye
+        ? { newScore: 0, isBust: false, isLegWin: true }
+        : { newScore: currentScore, isBust: true, isLegWin: false };
+    }
+    return { newScore: remaining, isBust: false, isLegWin: false };
+  }
 
   if (finishRule === 'double_out') {
     if (remaining < 0) {
@@ -150,9 +181,12 @@ export function evaluateThrow(
   }
 }
 
-/** [AI] Kuuluuko ottelu tilastoihin ja tulostauluun: vain viralliset 301/501-ottelut, ei harjoitusotteluita (myös 301/501-pisteillä pelatut). */
+/** Viralliset ottelumuodot, joilla on omat tilastonsa. */
+export const OFFICIAL_MODES: GameMode[] = [301, 501, 701, 1001];
+
+/** [AI] Kuuluuko ottelu tilastoihin: vain viralliset 301/501/701/1001-ottelut, ei harjoitusotteluita (myös virallisilla pisteillä pelatut). Tulostaulu rajaa lisäksi 301:een ja 501:een. */
 export function countsTowardStats(match: Pick<MatchState, 'mode' | 'practice'>): boolean {
-  return !match.practice && (match.mode === 301 || match.mode === 501);
+  return !match.practice && OFFICIAL_MODES.includes(match.mode as GameMode);
 }
 
 /**
@@ -164,7 +198,8 @@ export function initializeMatch(
   finishRule: FinishRule = 'double_out',
   setsToWin: number = 1,
   legsToWin: number = 2,
-  gameType: 'solo' | 'local' | 'online' = 'local'
+  gameType: 'solo' | 'local' | 'online' = 'local',
+  startRule: StartRule = 'straight_in'
 ): MatchState {
   const playerScores: Record<string, number> = {};
   const legsWon: Record<string, number> = {};
@@ -183,6 +218,7 @@ export function initializeMatch(
     type: gameType,
     mode,
     finishRule,
+    startRule,
     setsToWin,
     legsToWin,
     players,
@@ -245,10 +281,15 @@ export function processThrow(state: MatchState, dart: DartThrow): {
 
   const activePlayer = state.players[state.activePlayerIndex];
   const currentScore = state.playerScores[activePlayer.id];
-  const evalResult = evaluateThrow(currentScore, dart, state.finishRule);
+  // Double In: ennen tuplaa tai Bullia heitetyt tikat eivät vähennä pisteitä.
+  const counted =
+    awaitsDoubleIn(state, activePlayer.id) && !dart.isDouble && !dart.isBullseye
+      ? { ...dart, score: 0, notCounted: true }
+      : dart;
+  const evalResult = evaluateThrow(currentScore, counted, state.finishRule);
 
   const dartRecord: DartThrow = {
-    ...dart,
+    ...counted,
     isBust: evalResult.isBust
   };
 

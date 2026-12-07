@@ -8,7 +8,9 @@ import {
   computePlayerStats,
   aggregatePlayerStats,
   isCheckoutOpportunity,
-  formatDartThrow
+  formatDartThrow,
+  countsTowardStats,
+  awaitsDoubleIn
 } from './scoring';
 import { getCheckoutRoute, CHECKOUT_MAP } from './checkouts';
 import { isNineDarter } from './nineDarter';
@@ -209,6 +211,39 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   assert('Solo: next turn starts from the score after the previous turn', soloStart.turnStartScore[testPlayers[0].id] === 16);
   soloStart = processThrow(soloStart, createDartThrow(20, 1)).nextState; // 20 > 16 = bust
   assert('Solo: bust restores the correct turn start score', soloStart.playerScores[testPlayers[0].id] === 16);
+
+  // Master Out: lopetus tuplalla, triplalla tai Bullilla
+  assert('Master Out: triple finishes', evaluateThrow(60, createDartThrow(20, 3), 'master_out').isLegWin);
+  assert('Master Out: double finishes', evaluateThrow(40, createDartThrow(20, 2), 'master_out').isLegWin);
+  assert('Master Out: bull finishes', evaluateThrow(50, createDartThrow(25, 2), 'master_out').isLegWin);
+  assert('Master Out: single to zero is bust', evaluateThrow(20, createDartThrow(20, 1), 'master_out').isBust);
+  assert('Master Out: leaving 1 is bust', evaluateThrow(4, createDartThrow(3, 1), 'master_out').isBust);
+  assert('Master Out: 180 is a checkout opportunity, 179 is not',
+    isCheckoutOpportunity(180, 'master_out') && !isCheckoutOpportunity(179, 'master_out'));
+
+  // Double In: pisteet alkavat laskea vasta tuplasta tai Bullista
+  let di = initializeMatch([testPlayers[0]], 301, 'double_out', 1, 1, 'solo', 'double_in');
+  assert('Double In: player starts unopened', awaitsDoubleIn(di, p1));
+  di = processThrow(di, t20).nextState;
+  assert('Double In: dart before the double does not score', di.playerScores[p1] === 301 && di.currentTurnDarts[0].notCounted === true &&
+    di.currentTurnDarts[0].score === 0 && formatDartThrow(di.currentTurnDarts[0]) === 'T20');
+  di = processThrow(di, createDartThrow(10, 2)).nextState;
+  assert('Double In: the opening double scores', di.playerScores[p1] === 281 && !awaitsDoubleIn(di, p1));
+  di = processThrow(di, t20).nextState;
+  assert('Double In: darts after opening score', di.playerScores[p1] === 221 && di.allTurns[0].turnScore === 80);
+  let diBull = initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo', 'double_in');
+  diBull = processThrow(diBull, createDartThrow(25, 2)).nextState;
+  assert('Double In: bull opens the leg', diBull.playerScores[p1] === 451);
+  let diOuter = initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo', 'double_in');
+  diOuter = processThrow(diOuter, createDartThrow(25, 1)).nextState;
+  assert('Double In: outer bull does not open', diOuter.playerScores[p1] === 501);
+  const si = processThrow(initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo'), t20).nextState;
+  assert('Straight In is the default and scores immediately', si.startRule === 'straight_in' && si.playerScores[p1] === 441);
+
+  // 701 ja 1001 ovat virallisia ottelumuotoja, harjoitusottelut eivät
+  assert('701 and 1001 count toward statistics', countsTowardStats({ mode: 701 }) && countsTowardStats({ mode: 1001 }));
+  assert('Practice and 101 do not count', !countsTowardStats({ mode: 701, practice: true }) && !countsTowardStats({ mode: 101 }));
+
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };
 }
