@@ -171,6 +171,7 @@ service cloud.firestore {
           incoming().connectedPlayers[0].userId == uid &&
           m.mode in [101, 301, 501, 701, 1001] &&
           m.finishRule in ['double_out', 'master_out', 'straight_out'] &&
+          m.get('startRule', 'straight_in') in ['straight_in', 'double_in'] &&
           m.setsToWin is int && m.setsToWin >= 1 && m.setsToWin <= 11 &&
           m.legsToWin is int && m.legsToWin >= 1 && m.legsToWin <= 11 &&
           m.isFinished == false &&
@@ -213,6 +214,7 @@ service cloud.firestore {
           // Ottelun säännöt, pisteet ja erät eivät saa muuttua liittymisen yhteydessä
           incoming().matchState.mode == existing().matchState.mode &&
           incoming().matchState.finishRule == existing().matchState.finishRule &&
+          incoming().matchState.get('startRule', 'straight_in') == existing().matchState.get('startRule', 'straight_in') &&
           incoming().matchState.setsToWin == existing().matchState.setsToWin &&
           incoming().matchState.legsToWin == existing().matchState.legsToWin &&
           incoming().matchState.activePlayerIndex == existing().matchState.activePlayerIndex &&
@@ -245,6 +247,7 @@ service cloud.firestore {
           // [AI] Käynnistys ei saa vaihtaa pelimuotoa eikä merkitä ottelua päättyneeksi (väärennetty voitto).
           incoming().matchState.mode == existing().matchState.mode &&
           incoming().matchState.finishRule == existing().matchState.finishRule &&
+          incoming().matchState.get('startRule', 'straight_in') == existing().matchState.get('startRule', 'straight_in') &&
           incoming().matchState.setsToWin == existing().matchState.setsToWin &&
           incoming().matchState.legsToWin == existing().matchState.legsToWin &&
           incoming().matchState.isFinished == false &&
