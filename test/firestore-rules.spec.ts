@@ -446,6 +446,12 @@ export async function runEmulatorRulesTests() {
     await assertFails(aliceDb.collection('matches').doc('alice_match_203').set({ ...aliceMatch, id: 'match_203', mode: 999 }));
     console.log('PASS 22: Match with impossible game mode blocked.');
 
+    await assertSucceeds(
+      aliceDb.collection('matches').doc('alice_match_205').set({ ...aliceMatch, id: 'match_205', mode: 701, finishRule: 'master_out', startRule: 'double_in' })
+    );
+    await assertFails(aliceDb.collection('matches').doc('alice_match_206').set({ ...aliceMatch, id: 'match_206', finishRule: 'any_out' }));
+    console.log('PASS 22b: 701 Master Out allowed, unknown finish rule blocked.');
+
     await assertFails(bobDb.collection('matches').doc('alice_match_204').set({ ...aliceMatch, id: 'match_204' }));
     console.log('PASS 23: Creating a match in another users name blocked.');
 

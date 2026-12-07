@@ -26,7 +26,7 @@ interface StatisticsViewProps {
 }
 
 /** Tilastojen pelimuotonäkymä: 501, 301, kaikki '01-pelit yhteensä tai Cricket. 101 on harjoittelua eikä kuulu tilastoihin. */
-type StatsView = 501 | 301 | 'all01' | 'cricket';
+type StatsView = 501 | 301 | 701 | 1001 | 'all01' | 'cricket';
 
 /** Displays player statistics and practice suggestions from recorded matches.  @remarks Code provenance requires author verification. */
 export const StatisticsView: React.FC<StatisticsViewProps> = ({
@@ -58,6 +58,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   const viewOptions = [
     { value: 501 as StatsView, label: '501' },
     { value: 301 as StatsView, label: '301' },
+    { value: 701 as StatsView, label: '701' },
+    { value: 1001 as StatsView, label: '1001' },
     { value: 'all01' as StatsView, label: isFi ? "'01 yhteensä" : "'01 total" },
     { value: 'cricket' as StatsView, label: 'Cricket' }
   ];

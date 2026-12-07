@@ -368,6 +368,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               >
                 <option value={501}>501 Darts</option>
                 <option value={301}>301 Darts</option>
+                <option value={701}>701 Darts</option>
+                <option value={1001}>1001 Darts</option>
               </select>
             </div>
 
@@ -386,6 +388,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-sm font-medium text-chalk focus:outline-none focus:border-stone-400"
               >
                 <option value="double_out">Double Out</option>
+                <option value="master_out">Master Out</option>
                 <option value="straight_out">Straight Out</option>
               </select>
             </div>

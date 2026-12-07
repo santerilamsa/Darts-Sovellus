@@ -563,8 +563,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                 <label className="text-xs font-medium text-stone-400 block mb-1">
                   {isFi ? 'Pelimuoto' : 'Mode'}
                 </label>
-                <div className="grid grid-cols-3 gap-2">
-                  {([501, 301, 'cricket'] as const).map((m) => {
+                <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+                  {([501, 301, 701, 1001, 'cricket'] as const).map((m) => {
                     const selected = practiceGame === '' && (m === 'cricket' ? isCricketMode : !isCricketMode && mode === m);
                     return (
                       <button
@@ -637,7 +637,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   onChange={(e) => setFinishRule(e.target.value as FinishRule)}
                   className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-xs font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
                 >
-                  <option value="double_out">Double Out (Virallinen)</option>
+                  <option value="double_out">Double Out {isFi ? '(virallinen)' : '(official)'}</option>
+                  <option value="master_out">Master Out</option>
                   <option value="straight_out">Straight Out</option>
                 </select>
               </div>

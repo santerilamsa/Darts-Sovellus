@@ -127,8 +127,8 @@ service cloud.firestore {
       function isValidNewMatch() {
         return incoming().id is string &&
           matchId == request.auth.uid + '_' + incoming().id &&
-          incoming().mode in [101, 301, 501] &&
-          incoming().finishRule in ['double_out', 'straight_out'] &&
+          incoming().mode in [101, 301, 501, 701, 1001] &&
+          incoming().finishRule in ['double_out', 'master_out', 'straight_out'] &&
           incoming().players is list && incoming().players.size() >= 1 && incoming().players.size() <= 6 &&
           incoming().allTurns is list && incoming().allTurns.size() <= 2000;
       }
@@ -169,8 +169,8 @@ service cloud.firestore {
           incoming().status == 'waiting' &&
           incoming().connectedPlayers.size() == 1 &&
           incoming().connectedPlayers[0].userId == uid &&
-          m.mode in [101, 301, 501] &&
-          m.finishRule in ['double_out', 'straight_out'] &&
+          m.mode in [101, 301, 501, 701, 1001] &&
+          m.finishRule in ['double_out', 'master_out', 'straight_out'] &&
           m.setsToWin is int && m.setsToWin >= 1 && m.setsToWin <= 11 &&
           m.legsToWin is int && m.legsToWin >= 1 && m.legsToWin <= 11 &&
           m.isFinished == false &&

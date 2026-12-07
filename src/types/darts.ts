@@ -1,8 +1,12 @@
 /** @file Defines the shared player, match, statistics and settings types. Code provenance requires author verification. */
 
-export type GameMode = 101 | 301 | 501;
+export type GameMode = 101 | 301 | 501 | 701 | 1001;
 
-export type FinishRule = 'double_out' | 'straight_out';
+// Master Out: lopetus tuplalla, triplalla tai Bullilla.
+export type FinishRule = 'double_out' | 'master_out' | 'straight_out';
+
+// Double In: pisteet alkavat laskea vasta ensimmäisestä tuplasta tai Bullista.
+export type StartRule = 'straight_in' | 'double_in';
 
 export type GameType = 'solo' | 'local' | 'online';
 
@@ -18,6 +22,8 @@ export interface DartThrow {
   isBullseye: boolean; // 50 pts
   isOuterBull: boolean; // 25 pts
   isBust: boolean;
+  // Double In: tikka heitettiin ennen avaavaa tuplaa, joten sen pisteet (score) ovat 0.
+  notCounted?: boolean;
   timestamp: number;
 }
 
@@ -98,6 +104,8 @@ export interface MatchState {
   
   isFinished: boolean;
   winnerPlayerId?: string;
+  // Aloitussääntö; puuttuu vanhoista otteluista (= Straight In).
+  startRule?: StartRule;
   // Ennen peliä valitut suosikkituplat (1-20) tärkeysjärjestyksessä. Puuttuu = käytetään asetusten oletusta.
   preferredDoubles?: number[];
   // Vanhoissa otteluissa tallennettu yksittäinen suosikkitupla. Uusiin otteluihin ei kirjoiteta.

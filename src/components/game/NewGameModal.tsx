@@ -1,7 +1,7 @@
 /** @file Collects players and rules before creating a match. Code provenance requires author verification. */
 
 import React, { useState } from 'react';
-import { GameMode, FinishRule, Player, GameType } from '../../types/darts';
+import { GameMode, FinishRule, Player, GameType, StartRule } from '../../types/darts';
 import { initializeMatch } from '../../engine/scoring';
 import {
   Target,
@@ -29,8 +29,16 @@ interface NewGameModalProps {
   defaultLegsToWin?: number;
 }
 
-/** Uusi ottelu -ikkunan pelimuodot: 501, 301 tai Cricket. */
-type GameKind = 501 | 301 | 'cricket';
+/** Uusi ottelu -ikkunan pelimuodot: 301, 501, 701, 1001 tai Cricket. */
+type GameKind = 301 | 501 | 701 | 1001 | 'cricket';
+
+const GAME_KINDS: GameKind[] = [501, 301, 701, 1001, 'cricket'];
+
+/** Valintanapin tyyli (valittu tai ei). */
+const choiceClass = (selected: boolean) =>
+  `p-3 rounded-lg text-left border transition-all min-h-[54px] ${
+    selected ? 'bg-raised-2 border-chalk/70 text-chalk' : 'bg-raised border-line-strong text-stone-300 hover:bg-raised-2'
+  }`;
 
 const AVATAR_COLORS = [
   '#5DB283', // Emerald
@@ -58,6 +66,7 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
   const [gameKind, setGameKind] = useState<GameKind>(defaultMode === 101 ? 501 : defaultMode);
   const isCricket = gameKind === 'cricket';
   const [finishRule, setFinishRule] = useState<FinishRule>(defaultFinishRule);
+  const [startRule, setStartRule] = useState<StartRule>('straight_in');
   const [gameType] = useState<GameType>('local');
   const [setsToWin, setSetsToWin] = useState<number>(defaultSetsToWin);
   const [legsToWin, setLegsToWin] = useState<number>(defaultLegsToWin);
@@ -116,10 +125,11 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
       finishRule,
       setsToWin,
       legsToWin,
-      players.length === 1 ? 'solo' : gameType
+      players.length === 1 ? 'solo' : gameType,
+      startRule
     );
     // Suosikkituplat tallennetaan otteluun, jolloin checkout-ehdotukset päättyvät niihin.
-    onStartMatch({ ...match, preferredDoubles: finishRule === 'double_out' ? preferredDoubles : [] });
+    onStartMatch({ ...match, preferredDoubles: finishRule !== 'straight_out' ? preferredDoubles : [] });
   };
 
   return (
@@ -149,13 +159,13 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
         </div>
 
         <div className="py-4 space-y-5">
-          {/* Pelimuoto: 501 / 301 / Cricket (101 on harjoittelussa) */}
+          {/* Pelimuoto: 501 / 301 / 701 / 1001 / Cricket (muut pistemäärät ovat harjoittelussa) */}
           <div>
             <label className="eyebrow block mb-2">
               {isFi ? '1. Pelimuoto' : '1. Game Mode'}
             </label>
-            <div className="grid grid-cols-3 gap-2">
-              {([501, 301, 'cricket'] as GameKind[]).map((m) => (
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+              {GAME_KINDS.map((m) => (
                 <button
                   key={m}
                   type="button"
@@ -175,44 +185,54 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
 
           {!isCricket && (
           <>
-          {/* Finish Rule: Double Out vs Straight Out */}
+          {/* Aloitussääntö: Straight In tai Double In */}
+          <div>
+            <label className="eyebrow block mb-2">{isFi ? '2. Aloitussääntö' : '2. Start Rule'}</label>
+            <div className="grid grid-cols-2 gap-2">
+              {([
+                ['straight_in', 'Straight In', isFi ? 'Pisteet laskevat heti' : 'Every dart scores'],
+                ['double_in', 'Double In', isFi ? 'Pisteet laskevat tuplasta tai Bullista alkaen' : 'Scoring starts with a double or bull']
+              ] as const).map(([rule, label, help]) => (
+                <button
+                  key={rule}
+                  type="button"
+                  onClick={() => setStartRule(rule)}
+                  aria-pressed={startRule === rule}
+                  className={choiceClass(startRule === rule)}
+                >
+                  <div className="font-semibold text-sm">{label}</div>
+                  <div className="text-[11px] opacity-75 mt-0.5">{help}</div>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Lopetussääntö: Double Out, Master Out tai Straight Out */}
           <div>
             <label className="eyebrow block mb-2">
-              {isFi ? '2. Lopetussääntö' : '2. Finish Rule'}
+              {isFi ? '3. Lopetussääntö' : '3. Finish Rule'}
             </label>
-            <div className="grid grid-cols-2 gap-2">
-              <button
-                type="button"
-                onClick={() => setFinishRule('double_out')}
-                className={`p-3.5 rounded-lg text-left border transition-all min-h-[54px] ${
-                  finishRule === 'double_out'
-                    ? 'bg-raised-2 border-chalk/70 text-chalk'
-                    : 'bg-raised border-line-strong text-stone-300 hover:bg-raised-2'
-                }`}
-              >
-                <div className="font-semibold text-sm">Double Out</div>
-                <div className="text-[11px] opacity-75 mt-0.5">
-                  {isFi ? 'Virallinen: lopetus tuplalla tai Bullilla' : 'Official: finish on double or bull'}
-                </div>
-              </button>
-              <button
-                type="button"
-                onClick={() => setFinishRule('straight_out')}
-                className={`p-3.5 rounded-lg text-left border transition-all min-h-[54px] ${
-                  finishRule === 'straight_out'
-                    ? 'bg-raised-2 border-chalk/70 text-chalk'
-                    : 'bg-raised border-line-strong text-stone-300 hover:bg-raised-2'
-                }`}
-              >
-                <div className="font-semibold text-sm">Straight Out</div>
-                <div className="text-[11px] opacity-75 mt-0.5">
-                  {isFi ? 'Vapaa: mikä tahansa osuma nollaan' : 'Free: any hit to zero wins'}
-                </div>
-              </button>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {([
+                ['double_out', 'Double Out', isFi ? 'Virallinen: lopetus tuplalla tai Bullilla' : 'Official: finish on double or bull'],
+                ['master_out', 'Master Out', isFi ? 'Lopetus tuplalla, triplalla tai Bullilla' : 'Finish on double, triple or bull'],
+                ['straight_out', 'Straight Out', isFi ? 'Vapaa: mikä tahansa osuma nollaan' : 'Free: any hit to zero wins']
+              ] as const).map(([rule, label, help]) => (
+                <button
+                  key={rule}
+                  type="button"
+                  onClick={() => setFinishRule(rule)}
+                  aria-pressed={finishRule === rule}
+                  className={choiceClass(finishRule === rule)}
+                >
+                  <div className="font-semibold text-sm">{label}</div>
+                  <div className="text-[11px] opacity-75 mt-0.5">{help}</div>
+                </button>
+              ))}
             </div>
 
-            {/* Suosikkituplat ennen pelin alkua (vain Double Out) */}
-            {finishRule === 'double_out' && (
+            {/* Suosikkituplat ennen pelin alkua (Double Out ja Master Out) */}
+            {finishRule !== 'straight_out' && (
               <div className="mt-3">
                 <span id="new-game-preferred-doubles-label" className="eyebrow block mb-1.5">
                   {isFi ? 'Suosikkituplat' : 'Preferred doubles'}

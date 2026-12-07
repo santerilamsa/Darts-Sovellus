@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { MatchState } from '../../types/darts';
-import { computePlayerStats } from '../../engine/scoring';
+import { computePlayerStats, finishRuleLabel } from '../../engine/scoring';
 import { History, Calendar, Trophy, ChevronDown, ChevronUp, Target } from 'lucide-react';
 
 interface MatchHistoryViewProps {
@@ -109,7 +109,10 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                         <Calendar className="w-3 h-3 text-stone-500" />
                         <span>{dateStr}</span>
                         <span>•</span>
-                        <span>{match.finishRule === 'double_out' ? 'Double Out' : 'Straight Out'}</span>
+                        <span>
+                          {match.startRule === 'double_in' ? 'Double In • ' : ''}
+                          {finishRuleLabel(match.finishRule)}
+                        </span>
                         <span>•</span>
                         <span>{match.completedLegs.length} {isFi ? 'legiä' : 'legs'}</span>
                       </div>
