@@ -49,7 +49,8 @@ export function checkout121Attempt(
   const attempt: Checkout121Attempt = {
     target: state.target,
     success,
-    darts: success ? dartsUsed : CHECKOUT121_DARTS
+    // [AI] 121 tai enemmän vaatii aina kolme tikkaa (kahdella tikalla enintään 120), joten onnistuminen = 3 tikkaa.
+    darts: CHECKOUT121_DARTS
   };
   const attempts = [...state.attempts, attempt];
   const isFinished = attempts.length >= CHECKOUT121_MAX_ATTEMPTS;
@@ -71,6 +72,10 @@ export function checkout121Finish(state: Checkout121State, now: number = Date.no
 
 /** Kumoaa viimeisimmän yrityksen, myös pelin päättäneen. */
 export function checkout121Undo(state: Checkout121State, now: number = Date.now()): Checkout121State {
+  // [AI] Etuajassa lopetettu peli ("Tallenna tulos") vain avataan uudelleen: viimeistä yritystä ei poisteta.
+  if (state.isFinished && state.attempts.length < CHECKOUT121_MAX_ATTEMPTS) {
+    return { ...state, isFinished: false, finishedAt: undefined, updatedAt: now };
+  }
   const last = state.attempts[state.attempts.length - 1];
   if (!last) return state;
   return {

@@ -69,6 +69,10 @@ export function halveItDart(state: HalveItState, points: number, now: number = D
 
 /** Kumoaa viimeisimmän tikan, myös kierroksen päättäneen tai pelin päättäneen. */
 export function halveItUndo(state: HalveItState, now: number = Date.now()): HalveItState {
+  // [AI] Etuajassa lopetettu peli ("Tallenna tulos") vain avataan uudelleen: viimeistä tikkaa ei poisteta.
+  if (state.isFinished && state.completed === false) {
+    return { ...state, isFinished: false, completed: undefined, finishedAt: undefined, updatedAt: now };
+  }
   if (state.currentDarts.length > 0) {
     return { ...state, currentDarts: state.currentDarts.slice(0, -1), updatedAt: now };
   }

@@ -67,6 +67,10 @@ export function catch40Finish(state: Catch40State, now: number = Date.now()): Ca
 /** Kumoaa viimeisimmän yrityksen, myös pelin päättäneen. */
 export function catch40Undo(state: Catch40State, now: number = Date.now()): Catch40State {
   if (state.attempts.length === 0) return state;
+  // [AI] Etuajassa lopetettu peli ("Tallenna tulos") vain avataan uudelleen: viimeistä yritystä ei poisteta.
+  if (state.isFinished && state.attempts.length < CATCH40_COUNT) {
+    return { ...state, isFinished: false, finishedAt: undefined, updatedAt: now };
+  }
   return {
     ...state,
     attempts: state.attempts.slice(0, -1),

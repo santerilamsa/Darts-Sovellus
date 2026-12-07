@@ -1,5 +1,5 @@
 // [AI] Vierastilassa pelattujen otteluiden siirto kirjautuneen käyttäjän nimiin kirjautumisen yhteydessä.
-import { MatchState } from '../types/darts';
+import { CricketState, MatchState } from '../types/darts';
 
 /** Vierailijan paikallinen pelaaja- ja profiilitunnus. */
 export const GUEST_PLAYER_ID = 'guest_local';
@@ -19,5 +19,20 @@ export function adoptGuestMatch(match: MatchState, userId: string, displayName: 
     players: renamed.players.map((p) =>
       p.id === userId ? { ...p, name: displayName, isGuest: false } : p
     )
+  };
+}
+
+/**
+ * [AI] Sama siirto Cricket-pelille: vierailijatunnus vaihtuu pelaajalistassa, merkinnöissä, pisteissä,
+ * vuoroissa ja voittajassa. Muut kuin vierailijan pelit palautetaan sellaisenaan.
+ */
+export function adoptGuestCricket(game: CricketState, userId: string, displayName: string): CricketState {
+  if (!game.players.some((p) => p.id === GUEST_PLAYER_ID)) return game;
+  const renamed = JSON.parse(
+    JSON.stringify(game).split(`"${GUEST_PLAYER_ID}"`).join(JSON.stringify(userId))
+  ) as CricketState;
+  return {
+    ...renamed,
+    players: renamed.players.map((p) => (p.id === userId ? { ...p, name: displayName, isGuest: false } : p))
   };
 }

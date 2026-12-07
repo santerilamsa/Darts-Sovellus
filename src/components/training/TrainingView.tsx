@@ -281,6 +281,11 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           saveDuel(duelRematch(finishedDuel));
         }}
         onClose={() => setFinishedDuel(null)}
+        onUndo={() => {
+          // [AI] Peli avautuu uudelleen; uusi lopputulos korvaa historiassa saman pelin aiemman tuloksen (sama id).
+          setFinishedDuel(null);
+          saveDuel(duelUndo(finishedDuel));
+        }}
       />
     );
   }
@@ -482,9 +487,13 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
     );
   }
 
-  const best = ownHistory.reduce<number | null>((max, s) => (max === null || s.score > max ? s.score : max), null);
+  // [AI] Paras ja keskiarvo valitulla pelitavalla (Bull mukana tai ei): tulokset eivät ole vertailukelpoisia keskenään.
+  const variantHistory = ownHistory.filter((s) => !!s.includeBull === includeBull);
+  const best = variantHistory.reduce<number | null>((max, s) => (max === null || s.score > max ? s.score : max), null);
   const average =
-    ownHistory.length > 0 ? Math.round(ownHistory.reduce((sum, s) => sum + s.score, 0) / ownHistory.length) : null;
+    variantHistory.length > 0
+      ? Math.round(variantHistory.reduce((sum, s) => sum + s.score, 0) / variantHistory.length)
+      : null;
 
   return (
     <div className="w-full max-w-3xl mx-auto space-y-5">
@@ -531,7 +540,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
               {isFi ? 'Keskiarvo' : 'Average'}: <strong className="text-chalk font-mono">{average ?? '–'}</strong>
             </span>
             <span>
-              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistory.length}</strong>
+              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{variantHistory.length}</strong>
             </span>
           </div>
           <button
@@ -696,71 +705,71 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
         </div>
       </div>
 
-      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-chalk">Shanghai</h2>
-          <p className="text-sm text-stone-400 mt-1">
-            {isFi
-              ? 'Heität kolme tikkaa jokaiseen numeroon 1–20 järjestyksessä. Osumat lasketaan arvonsa mukaan (single, double, triple), ja Single, Double ja Triple samalla kierroksella on Shanghai, josta saa 100 lisäpistettä.'
-              : 'Throw three darts at each number 1–20 in order. Hits score their value (single, double, triple), and a Single, Double and Triple in the same round is a Shanghai worth 100 bonus points.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-4 text-xs text-stone-400">
-            <span>
-              {isFi ? 'Paras' : 'Best'}:{' '}
-              <strong className="text-chalk font-mono">{practiceBest(ownHistoryShanghai) ?? '–'}</strong>
-            </span>
-            <span>
-              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistoryShanghai.length}</strong>
-            </span>
-            <span>
-              {isFi ? 'Maksimi' : 'Maximum'}: <strong className="text-chalk font-mono">{practiceMaxScore('shanghai_practice')}</strong>
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => startScoring('shanghai_practice')}
-            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
-          >
-            <Play className="w-4 h-4 fill-ink" />
-            {isFi ? 'Aloita Shanghai' : 'Start Shanghai'}
-          </button>
-        </div>
-      </div>
-
-      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
-        <div>
-          <h2 className="text-lg font-semibold text-chalk">JDC Challenge</h2>
-          <p className="text-sm text-stone-400 mt-1">
-            {isFi
-              ? 'Junior Darts Corporationin harjoitustesti kolmessa osassa: Shanghai 10–15 (kolme tikkaa numeroon, Shanghai +100), yksi tikka jokaiseen tuplaan D1–D20 (50 pistettä) ja Bulliin (100 pistettä) sekä Shanghai 15–20.'
-              : 'The Junior Darts Corporation practice test in three parts: Shanghai 10–15 (three darts per number, Shanghai +100), one dart at each double D1–D20 (50 points) and Bull (100 points), then Shanghai 15–20.'}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex gap-4 text-xs text-stone-400">
-            <span>
-              {isFi ? 'Paras' : 'Best'}:{' '}
-              <strong className="text-chalk font-mono">{practiceBest(ownHistoryJdc) ?? '–'}</strong>
-            </span>
-            <span>
-              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistoryJdc.length}</strong>
-            </span>
-            <span>
-              {isFi ? 'Maksimi' : 'Maximum'}: <strong className="text-chalk font-mono">{practiceMaxScore('jdc')}</strong>
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={() => startScoring('jdc')}
-            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
-          >
-            <Play className="w-4 h-4 fill-ink" />
-            {isFi ? 'Aloita JDC Challenge' : 'Start JDC Challenge'}
-          </button>
-        </div>
-      </div>
+      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-chalk">Shanghai</h2>
+          <p className="text-sm text-stone-400 mt-1">
+            {isFi
+              ? 'Heität kolme tikkaa jokaiseen numeroon 1–20 järjestyksessä. Osumat lasketaan arvonsa mukaan (single, double, triple), ja Single, Double ja Triple samalla kierroksella on Shanghai, josta saa 100 lisäpistettä.'
+              : 'Throw three darts at each number 1–20 in order. Hits score their value (single, double, triple), and a Single, Double and Triple in the same round is a Shanghai worth 100 bonus points.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-4 text-xs text-stone-400">
+            <span>
+              {isFi ? 'Paras' : 'Best'}:{' '}
+              <strong className="text-chalk font-mono">{practiceBest(ownHistoryShanghai) ?? '–'}</strong>
+            </span>
+            <span>
+              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistoryShanghai.length}</strong>
+            </span>
+            <span>
+              {isFi ? 'Maksimi' : 'Maximum'}: <strong className="text-chalk font-mono">{practiceMaxScore('shanghai_practice')}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => startScoring('shanghai_practice')}
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+          >
+            <Play className="w-4 h-4 fill-ink" />
+            {isFi ? 'Aloita Shanghai' : 'Start Shanghai'}
+          </button>
+        </div>
+      </div>
+
+      <div className="bg-panel border border-line rounded-xl p-5 space-y-4">
+        <div>
+          <h2 className="text-lg font-semibold text-chalk">JDC Challenge</h2>
+          <p className="text-sm text-stone-400 mt-1">
+            {isFi
+              ? 'Junior Darts Corporationin harjoitustesti kolmessa osassa: Shanghai 10–15 (kolme tikkaa numeroon, Shanghai +100), yksi tikka jokaiseen tuplaan D1–D20 (50 pistettä) ja Bulliin (100 pistettä) sekä Shanghai 15–20.'
+              : 'The Junior Darts Corporation practice test in three parts: Shanghai 10–15 (three darts per number, Shanghai +100), one dart at each double D1–D20 (50 points) and Bull (100 points), then Shanghai 15–20.'}
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex gap-4 text-xs text-stone-400">
+            <span>
+              {isFi ? 'Paras' : 'Best'}:{' '}
+              <strong className="text-chalk font-mono">{practiceBest(ownHistoryJdc) ?? '–'}</strong>
+            </span>
+            <span>
+              {isFi ? 'Pelejä' : 'Games'}: <strong className="text-chalk font-mono">{ownHistoryJdc.length}</strong>
+            </span>
+            <span>
+              {isFi ? 'Maksimi' : 'Maximum'}: <strong className="text-chalk font-mono">{practiceMaxScore('jdc')}</strong>
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => startScoring('jdc')}
+            className="flex items-center gap-2 px-6 py-3 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[44px]"
+          >
+            <Play className="w-4 h-4 fill-ink" />
+            {isFi ? 'Aloita JDC Challenge' : 'Start JDC Challenge'}
+          </button>
+        </div>
+      </div>
 
       {onStartPractice101 && (
         <div className="bg-panel border border-line rounded-xl p-5 space-y-4">

@@ -87,14 +87,14 @@ export const Checkout121Game: React.FC<Checkout121GameProps> = ({ state, isFi, i
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const canUndo = state.attempts.length > 0;
 
-  // Näppäimistö: 1/2/3 = onnistui niin monella tikalla, 0/H = ei onnistunut, Backspace = kumoa.
+  // Näppäimistö: 1/2/3/Enter = onnistui (aina kolmella tikalla), 0/H = ei onnistunut, Backspace = kumoa.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (confirmAbandon || inputBlocked || e.ctrlKey || e.metaKey || e.altKey) return;
       const el = e.target as HTMLElement | null;
       if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
       const key = e.key.toLowerCase();
-      if (key === '1' || key === '2' || key === '3') onUpdate(checkout121Attempt(state, Number(key) as 1 | 2 | 3));
+      if (key === '1' || key === '2' || key === '3' || key === 'enter') onUpdate(checkout121Attempt(state, 3));
       else if (key === '0' || key === 'h' || key === 'm') onUpdate(checkout121Attempt(state, null));
       else if (key === 'backspace' && canUndo) onUpdate(checkout121Undo(state));
       else return;
@@ -187,19 +187,16 @@ export const Checkout121Game: React.FC<Checkout121GameProps> = ({ state, isFi, i
         </div>
       </div>
 
-      <div className="grid grid-cols-3 gap-2">
-        {([1, 2, 3] as const).map((n) => (
-          <button
-            key={n}
-            type="button"
-            onClick={() => onUpdate(checkout121Attempt(state, n))}
-            className="py-4 rounded-xl font-semibold bg-accent/20 border border-accent/50 text-accent hover:bg-accent/30 transition-colors min-h-[64px] flex items-center justify-center gap-1.5"
-          >
-            <Check className="w-4 h-4" />
-            {n} {isFi ? (n === 1 ? 'tikka' : 'tikkaa') : n === 1 ? 'dart' : 'darts'}
-          </button>
-        ))}
-      </div>
+      {/* [AI] 121 tai enemmän vaatii aina kolme tikkaa, joten valittavana on vain onnistui / ei onnistunut. */}
+      <button
+        type="button"
+        onClick={() => onUpdate(checkout121Attempt(state, 3))}
+        data-testid="checkout121-success"
+        className="w-full py-4 rounded-xl font-semibold bg-accent/20 border border-accent/50 text-accent hover:bg-accent/30 transition-colors min-h-[64px] flex items-center justify-center gap-1.5"
+      >
+        <Check className="w-5 h-5" />
+        {isFi ? 'Onnistui' : 'Checked out'}
+      </button>
       <button
         type="button"
         onClick={() => onUpdate(checkout121Attempt(state, null))}
@@ -222,8 +219,8 @@ export const Checkout121Game: React.FC<Checkout121GameProps> = ({ state, isFi, i
       </div>
       <p className="hidden md:block text-[11px] text-stone-500">
         {isFi
-          ? 'Näppäimet: 1/2/3 = onnistui tikoilla, 0 tai H = ei onnistunut, Backspace = kumoa.'
-          : 'Keys: 1/2/3 = made with that many darts, 0 or H = missed, Backspace = undo.'}
+          ? 'Näppäimet: Enter tai 1–3 = onnistui, 0 tai H = ei onnistunut, Backspace = kumoa.'
+          : 'Keys: Enter or 1–3 = checked out, 0 or H = missed, Backspace = undo.'}
       </p>
 
       {state.attempts.length > 0 && <Checkout121AttemptTable state={state} isFi={isFi} />}

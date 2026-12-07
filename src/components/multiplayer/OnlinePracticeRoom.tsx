@@ -118,9 +118,17 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
     const current = roomRef.current;
     // Odotustilassa isäntä poistaa huoneen (muut saavat ilmoituksen). Muulloin poistuva pelaaja poistetaan huoneesta,
     // jolloin jäljelle jäävät pelaajat voivat pelata loppuun eikä luovuttaja jää odotettavaksi; viimeinen poistuja poistaa huoneen.
+    // [AI] Oman pelinsä päättänyt pelaaja ei luovuta: hänen tuloksensa jää huoneeseen muiden tulostaulukkoon.
+    // Kun kaikki ovat valmiita, isäntä poistaa huoneen; muuten valmis pelaaja vain poistuu näkymästä.
+    const states = current.connectedPlayers.map((p) => current.states[p.userId]).filter(Boolean);
+    const myFinished = !!current.states[userId]?.isFinished;
     try {
       if (current.hostUserId === userId && current.status === 'waiting') {
         await FirestoreService.deletePracticeRoom(current.roomCode);
+      } else if (myFinished) {
+        if (current.hostUserId === userId && duelResult(current.game, states).done) {
+          await FirestoreService.deletePracticeRoom(current.roomCode);
+        }
       } else {
         await FirestoreService.leavePracticeRoom(current.roomCode, userId);
       }

@@ -148,7 +148,9 @@ export function duelUndo(duel: TrainingDuelState, now: number = Date.now()): Tra
   if (last === undefined) return duel;
   const before = duel.sessions[last];
   const after = undoSession(before, now);
-  const removed = Math.max(1, dartCount(before) - dartCount(after));
+  // [AI] Etuajassa lopetettu peli vain avautuu (tikka ei poistu), joten lokista ei poisteta mitään.
+  const reopenedOnly = before.isFinished && !after.isFinished && dartCount(before) === dartCount(after);
+  const removed = reopenedOnly ? 0 : Math.max(1, dartCount(before) - dartCount(after));
   const sessions = duel.sessions.map((s, i) => (i === last ? after : s));
   return {
     ...duel,

@@ -60,6 +60,10 @@ export function atcThrow(state: AtcState, hit: boolean, now: number = Date.now()
 /** Kumoaa viimeisimmän tikan, myös pelin päättäneen. */
 export function atcUndo(state: AtcState, now: number = Date.now()): AtcState {
   if (state.darts.length === 0) return state;
+  // [AI] Etuajassa lopetettu peli ("Tallenna tulos") vain avataan uudelleen: viimeistä tikkaa ei poisteta.
+  if (state.isFinished && state.completed === false) {
+    return { ...state, isFinished: false, completed: undefined, finishedAt: undefined, updatedAt: now };
+  }
   return {
     ...state,
     darts: state.darts.slice(0, -1),

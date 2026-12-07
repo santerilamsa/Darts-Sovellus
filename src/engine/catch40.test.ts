@@ -1,5 +1,6 @@
 // [AI] Yksikkötestit Catch 40 -harjoitukselle (ajetaan npm test -komennolla).
 
+import * as C40 from './catch40';
 import {
   CATCH40_COUNT,
   CATCH40_FIRST,
@@ -56,6 +57,10 @@ export function runCatch40Tests(): { allPassed: boolean; results: Catch40TestRes
     if (!route || route.darts.length > 3) missing++;
   }
   check('Kaikilla kohteilla 61-100 on lopetusreitti', missing === 0);
+
+  // [AI] Etuajassa lopetettu peli avautuu kumoamalla, yritys säilyy.
+  const c40Open = C40.catch40Undo(C40.catch40Finish(C40.catch40Attempt(C40.createCatch40('p', 'P', 1), 2, 2), 3), 4);
+  check('Etuajassa lopetetun kumoaminen avaa pelin', !c40Open.isFinished && c40Open.attempts.length === 1);
 
   return { allPassed: results.every((r) => r.passed), results };
 }

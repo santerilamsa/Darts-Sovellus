@@ -1,5 +1,6 @@
 // [AI] Yksikkötestit vierasotteluiden siirrolle kirjautuneen käyttäjän nimiin (ajetaan npm test -komennolla).
-import { adoptGuestMatch, GUEST_PLAYER_ID } from './guestMatches';
+import { adoptGuestCricket, adoptGuestMatch, GUEST_PLAYER_ID } from './guestMatches';
+import { createCricket, cricketThrow } from './cricket';
 import { createDartThrow, initializeMatch, processThrow } from './scoring';
 import { MatchState, Multiplier, Player } from '../types/darts';
 
@@ -35,6 +36,19 @@ export function runGuestMatchTests(): { allPassed: boolean; results: GuestMatchT
   check('Vuorohistorian pelaajatunnus vaihtuu', adopted.allTurns.length > 0 && adopted.allTurns.every((t) => t.playerId !== GUEST_PLAYER_ID));
   check('Voittaja vaihtuu', match.winnerPlayerId === GUEST_PLAYER_ID ? adopted.winnerPlayerId === 'uid123' : true);
   check('Alkuperäinen ottelu ei muutu', match.players[0].id === GUEST_PLAYER_ID);
+
+  // [AI] Vierastilan Cricket-peli siirtyy käyttäjälle: tunnus vaihtuu merkinnöissä, pisteissä ja voittajassa.
+  const guestPlayer: Player = { id: GUEST_PLAYER_ID, name: 'Vieras', isGuest: true, avatarColor: '#888' };
+  const cricketFriend: Player = { id: 'friend', name: 'Kaveri', isGuest: true, avatarColor: '#999' };
+  let cg = createCricket([guestPlayer, cricketFriend], 1000);
+  cg = cricketThrow(cg, { sector: 20, multiplier: 3 });
+  const adoptedCricket = adoptGuestCricket({ ...cg, winnerPlayerId: GUEST_PLAYER_ID }, 'uid1', 'Santeri');
+  check('Cricket: vierailijan tunnus vaihtuu kaikkialla', !JSON.stringify(adoptedCricket).includes(GUEST_PLAYER_ID) &&
+    adoptedCricket.marks.uid1?.[20] === 3 && adoptedCricket.winnerPlayerId === 'uid1');
+  check('Cricket: nimi päivittyy ja vieras-merkintä poistuu', adoptedCricket.players[0].name === 'Santeri' && !adoptedCricket.players[0].isGuest &&
+    adoptedCricket.players[1].id === 'friend');
+  const othersGame = createCricket([cricketFriend], 1000);
+  check('Cricket: muiden pelit pysyvät ennallaan', adoptGuestCricket(othersGame, 'uid1', 'S') === othersGame);
 
   return { allPassed: results.every((r) => r.passed), results };
 }

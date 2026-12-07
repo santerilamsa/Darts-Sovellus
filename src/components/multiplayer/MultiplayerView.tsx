@@ -294,6 +294,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   const handleStartRoomMatch = async () => {
     if (!currentRoom || !currentUser) return;
     if (currentRoom.hostUserId !== currentUser.uid) return;
+    // [AI] Verkko-ottelu vaatii vähintään kaksi pelaajaa (yksin pelattu "verkko-ottelu" päätyisi tulostauluun).
+    if (currentRoom.connectedPlayers.length < 2) return;
 
     try {
       await FirestoreService.updateRoomMatch(currentRoom.roomCode, {
@@ -547,7 +549,9 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               <button
                 type="button"
                 onClick={handleStartRoomMatch}
-                className="flex items-center gap-2 px-7 py-3.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[48px]"
+                disabled={currentRoom.connectedPlayers.length < 2}
+                title={currentRoom.connectedPlayers.length < 2 ? (isFi ? 'Odotetaan toista pelaajaa' : 'Waiting for another player') : undefined}
+                className="flex items-center gap-2 px-7 py-3.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink transition-all min-h-[48px] disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <Play className="w-4 h-4 fill-ink" />
                 {isFi ? 'Aloita peli' : 'Start Match'}

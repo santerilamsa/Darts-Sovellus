@@ -47,7 +47,7 @@ import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; /
 import { MultiplayerView } from './components/multiplayer/MultiplayerView';
 import { TrainingView } from './components/training/TrainingView';
 import { sounds } from './engine/audio';
-import { GUEST_PLAYER_ID, adoptGuestMatch } from './engine/guestMatches';
+import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch } from './engine/guestMatches';
 import { flushPendingUploads, queueMatchUpload } from './engine/cloudSync';
 
 /** Coordinates authentication, navigation, settings and the active match.  @remarks Code provenance requires author verification. */
@@ -224,12 +224,22 @@ export default function App() {
             t.playerId === GUEST_PLAYER_ID ? { ...t, playerId: user.uid } : t
           );
           StorageService.saveTrainingHistory(adoptedTraining);
+          // [AI] Myös vierastilassa pelatut Cricket-pelit siirretään, muuten ne putoavat tilastoista.
+          StorageService.saveCricketHistory(
+            StorageService.getCricketHistory().map((g) =>
+              adoptGuestCricket(g, user.uid, fallbackProfile.nickname || fallbackProfile.firstName)
+            )
+          );
         }
         if (stored?.id !== user.uid) {
           StorageService.clearUserData();
           setActiveMatch(null);
           setTrainingHistory(StorageService.getTrainingHistory());
           setActiveTraining(null);
+          // [AI] Edellisen käyttäjän keskeneräiset Cricket- ja seurapelit eivät saa jäädä näkyviin.
+          setActiveCricket(null);
+          setActiveParty(null);
+          setCricketHistory(StorageService.getCricketHistory());
           // [AI] Vierasottelut siirretään tilille heti paikallisesti, ennen yhtään verkkokutsua.
           // Näin ne eivät katoa, vaikka profiilin tai otteluiden haku pilvestä epäonnistuisi.
           // Profiili tallennetaan samalla, ettei seuraava kirjautuminen tyhjennä niitä uudelleen.
@@ -250,17 +260,20 @@ export default function App() {
 
         // [A] Käyttäjän omat asetukset pilvestä: ne seuraavat käyttäjää laitteelta toiselle.
         // Jos pilvessä ei vielä ole asetuksia, tallennetaan sinne tämän selaimen asetukset.
-        fetchUserSettings(user.uid).then((cloudSettings) => {
-          if (isStale()) return;
-          if (cloudSettings) {
-            setSettings(cloudSettings);
-            StorageService.saveSettings(cloudSettings);
-          } else {
-            saveUserSettings(user.uid, StorageService.getSettings()).catch((err) =>
-              console.warn('User settings upload failed:', err)
-            );
-          }
-        });
+        fetchUserSettings(user.uid)
+          .then((cloudSettings) => {
+            if (isStale()) return;
+            if (cloudSettings) {
+              setSettings(cloudSettings);
+              StorageService.saveSettings(cloudSettings);
+            } else {
+              saveUserSettings(user.uid, StorageService.getSettings()).catch((err) =>
+                console.warn('User settings upload failed:', err)
+              );
+            }
+          })
+          // [AI] Haku epäonnistui: pilven asetuksiin ei kosketa, käytetään tämän selaimen asetuksia.
+          .catch((err) => console.warn('User settings load failed:', err));
 
         const ownPlayer = applyOwnPlayer(syncedProfile);
         profileApplied = true;

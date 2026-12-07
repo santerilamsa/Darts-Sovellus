@@ -136,7 +136,11 @@ export function runCricketTests(): { allPassed: boolean; results: CricketTestRes
 
   // Tilastot
   const stats = computeCricketStats([w, solo, base()], 'a');
-  check('Tilastot: vain päättyneet pelit', stats.gamesPlayed === 2 && stats.gamesWon === 2 && stats.winPercentage === 100);
+  check('Tilastot: vain päättyneet pelit', stats.gamesPlayed === 2);
+  // [AI] Voitto-% vain vähintään kahden pelaajan peleistä (yksinpeli päättyy aina voittoon).
+  check('Tilastot: voitto-% ilman yksinpelejä', stats.competitiveGames === 1 && stats.gamesWon === 1 && stats.winPercentage === 100);
+  const soloOnly = computeCricketStats([solo], 'a');
+  check('Tilastot: pelkät yksinpelit eivät anna voitto-%:ia', soloOnly.competitiveGames === 0 && soloOnly.gamesWon === 0 && soloOnly.winPercentage === 0);
   check('Tilastot: MPR ja paras kierros', stats.roundsPlayed > 0 && stats.mpr > 0 && stats.bestRoundMarks >= 3 && stats.totalMarks > 0);
   check('Tilastot: paras peli on vähimmät tikat', stats.bestGameDarts !== null && stats.bestGameDarts <= 8);
   const none = computeCricketStats([], 'a');

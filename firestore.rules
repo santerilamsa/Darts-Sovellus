@@ -235,6 +235,8 @@ service cloud.firestore {
         return existing().hostUserId == request.auth.uid &&
           existing().status == 'waiting' &&
           incoming().status == 'playing' &&
+          // [AI] Vähintään kaksi pelaajaa (kuten Cricket- ja harjoitushuoneissa).
+          existing().connectedPlayers.size() >= 2 &&
           incoming().hostUserId == existing().hostUserId &&
           incoming().roomCode == existing().roomCode &&
           incoming().connectedPlayers == existing().connectedPlayers &&

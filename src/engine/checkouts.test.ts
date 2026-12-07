@@ -99,7 +99,8 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
   check('Master Out 60: T20 yhdellä tikalla', same(master(60), ['T20']));
   check('Master Out 180: T20 T20 T20', same(master(180), ['T20', 'T20', 'T20']));
   check('Master Out 40: tavallinen D20', same(master(40), ['D20']));
-  check('Master Out käyttää suosikkituplaa, jos reitti ei pitene', same(master(40, 3, [16]), ['S8', 'D16']));
+  check('Master Out käyttää suosikkituplaa, jos reitti ei pitene', same(master(56, 3, [16]), ['T8', 'D16']));
+  check('Master Out: lyhyempi tavallinen lopetus voittaa suosikin', same(master(40, 3, [16]), ['D20']));
   check('Master Out: Double Outin bogey 162 lopetetaan triplalla', !!master(162) &&
     master(162)!.length === 3 && sum(master(162)!) === 162 && master(162)!.at(-1)!.startsWith('T'));
   check('Master Out 1 ja yli 180: ei reittiä', master(1) === undefined && master(181) === undefined);
@@ -126,10 +127,15 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
     getCheckoutAlternatives(route(score, favs, darts), darts, 'double_out', favs, limit);
   check('Suosikit 16 ja 20, 40: lyhyin reitti D20 voittaa', same(route(40, [16, 20])?.darts, ['D20']));
   check('Suosikit 16 ja 20, 40: toinen suosikki on ensimmäinen vaihtoehto', same(alts(40, [16, 20])[0], ['S8', 'D16']));
-  check('Yhtä pitkät reitit: ensimmäinen suosikki ratkaisee', same(route(100, [10, 16])?.darts, ['T20', 'S20', 'D10']) &&
-    same(route(100, [16, 10])?.darts, ['T20', 'S8', 'D16']));
+  check('Yhtä pitkät reitit: ensimmäinen suosikki ratkaisee', same(route(56, [10, 16])?.darts, ['T12', 'D10']) &&
+    same(route(56, [16, 10])?.darts, ['T8', 'D16']));
   check('Ensimmäinen suosikki ei onnistu: käytetään seuraavaa', same(route(12, [16, 6])?.darts, ['D6']));
-  check('Suosikkireitin vaihtoehtona näkyy vakioreitti', alts(40, [16]).some((r) => same(r, ['D20'])));
+  check('Suosikkireitin vaihtoehtona näkyy vakioreitti', alts(56, [10]).some((r) => same(r, ['S16', 'D20'])));
+  // [AI] Lyhyempi tavallinen lopetus ennen suosikkia: 20 = D10, suosikkireitti S18 + D1 ensimmäisenä vaihtoehtona.
+  check('Lyhyempi tavallinen lopetus voittaa suosikkituplan', same(route(20, [1])?.darts, ['D10']) &&
+    same(alts(20, [1])[0], ['S18', 'D1']));
+  check('Straight Out: 1 lopetetaan S1:llä, tuplalopetuksessa ei reittiä', same(getCheckoutRoute(1, 3, 'straight_out')?.darts, ['S1']) &&
+    getCheckoutRoute(1, 3, 'double_out') === null);
   check('Ilman suosikkeja saadaan kaksi vaihtoehtoa (61)', alts(61, []).length === 2);
   check('Vaihtoehtojen raja 0, 1 ja 3', alts(61, [], 0).length === 0 && alts(61, [], 1).length === 1 && alts(61, [], 3).length === 3);
   check('121: kolme eri vaihtoehtoa', alts(121, [], 3).length === 3);

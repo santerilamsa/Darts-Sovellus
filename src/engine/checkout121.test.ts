@@ -1,5 +1,6 @@
 // [AI] Yksikkötestit 121-lopetusharjoitukselle (ajetaan npm test -komennolla).
 
+import * as C121 from './checkout121';
 import {
   CHECKOUT121_MAX_ATTEMPTS,
   CHECKOUT121_START,
@@ -45,6 +46,13 @@ export function runCheckout121Tests(): { allPassed: boolean; results: Checkout12
   check('Päättäneen yrityksen kumoaminen avaa pelin', !reopened.isFinished && reopened.finishedAt === undefined);
 
   check('Etuajassa lopettaminen vaatii yrityksen', checkout121Finish(s0) === s0 && checkout121Finish(s2, 5000).isFinished);
+
+  // [AI] Onnistuminen on aina kolme tikkaa; etuajassa lopetettu peli avautuu kumoamalla.
+  const ok = C121.checkout121Attempt(C121.createCheckout121('p', 'P', 1), 1, 2);
+  check('121: onnistuminen kirjataan kolmella tikalla', ok.attempts[0].darts === 3);
+  const early = C121.checkout121Finish(ok, 3);
+  const reopenedEarly = C121.checkout121Undo(early, 4);
+  check('121: etuajassa lopetetun kumoaminen avaa pelin poistamatta yritystä', !reopenedEarly.isFinished && reopenedEarly.attempts.length === 1);
 
   return { allPassed: results.every((r) => r.passed), results };
 }
