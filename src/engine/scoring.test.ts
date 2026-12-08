@@ -244,6 +244,32 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   assert('701 and 1001 count toward statistics', countsTowardStats({ mode: 701 }) && countsTowardStats({ mode: 1001 }));
   assert('Practice and 101 do not count', !countsTowardStats({ mode: 701, practice: true }) && !countsTowardStats({ mode: 101 }));
 
+  // Aloittajan kierto: erän sisällä edellisen legin, uudessa erässä edellisen erän aloittajasta
+  const trio: Player[] = [...testPlayers, { id: 'p3', name: 'Player 3', isGuest: false, avatarColor: '#f59e0b' }];
+  // Pelaa legin niin, että haluttu pelaaja voittaa (101 straight out: T20, S20, S1, S20); muut heittävät ohi.
+  const winnerDarts: Record<number, DartThrow> = { 101: t20, 41: s20, 21: createDartThrow(1, 1), 20: s20 };
+  const winLeg = (state: ReturnType<typeof initializeMatch>, winner: string) => {
+    let s = state;
+    for (let i = 0; i < 30 && s.completedLegs.length === state.completedLegs.length; i++) {
+      const id = s.players[s.activePlayerIndex].id;
+      s = processThrow(s, id === winner ? winnerDarts[s.playerScores[id]] : miss).nextState;
+    }
+    return s;
+  };
+  const starters = (state: ReturnType<typeof initializeMatch>, winners: string[]) => {
+    const order = [state.activePlayerIndex];
+    let s = state;
+    for (const winner of winners) {
+      s = winLeg(s, winner);
+      order.push(s.activePlayerIndex);
+    }
+    return order.join(',');
+  };
+  const sets = initializeMatch(testPlayers, 101, 'straight_out', 3, 2);
+  assert('Sets ending 2-0 alternate the set starter', starters(sets, ['p1', 'p1', 'p2', 'p2']) === '0,1,1,0,0');
+  const forfeitedMid = { ...initializeMatch(trio, 101, 'straight_out', 1, 5), forfeitedPlayerIds: ['p2'] };
+  assert('Forfeited player is skipped without giving anyone two starts in a row', starters(forfeitedMid, ['p1', 'p1', 'p1']) === '0,2,0,2');
+
   const allPassed = results.every((r) => r.passed);
   return { allPassed, results };
 }

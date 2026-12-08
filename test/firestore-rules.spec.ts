@@ -546,6 +546,36 @@ export async function runEmulatorRulesTests() {
       console.log('PASS 17: Forged wins, opponent leg/set/bust tampering and history rewrites blocked (A1-A3).');
     }
 
+    // PASS 17c: [AI] aloittajan kierto erien välillä: 2-0-erän jälkeen uuden erän aloittaa toinen pelaaja.
+    {
+      const code = 'ROOM-307';
+      let m = freshMatch(101, 2, 2);
+      await seedRoom(code, m);
+      const play = async (sector: number, mult: Multiplier) => {
+        const uid = activeUid(m);
+        m = engineThrow(m, sector, mult);
+        await assertSucceeds(write(uid, code, m));
+      };
+      const aliceFinish = async () => { await play(20, 3); await play(1, 1); };
+      await aliceFinish(); await play(20, 2); // legi 1 Alicelle, Bob aloittaa legin 2
+      await play(0, 0); await play(0, 0); await play(0, 0);
+      await aliceFinish();
+      const setWon = engineThrow(m, 20, 2);
+      must(setWon.setsWon.alice === 1 && activeUid(setWon) === 'bob', 'Test setup: Bob should start set 2');
+      const oldFormula: any = clean(setWon);
+      Object.assign(oldFormula, { activePlayerIndex: 0, legStarterIndex: 0, setStarterIndex: 0 });
+      await assertFails(write('alice', code, oldFormula));
+      const forgedStarter: any = clean(setWon);
+      forgedStarter.setStarterIndex = 0;
+      await assertFails(write('alice', code, forgedStarter));
+      await assertSucceeds(write('alice', code, setWon));
+      m = setWon;
+      const midLeg: any = clean(engineThrow(m, 0, 0));
+      midLeg.legStarterIndex = 0;
+      await assertFails(write('bob', code, midLeg));
+      console.log('PASS 17c: Set starter rotates between sets and starter fields cannot be forged.');
+    }
+
     // PASS 17b: [AI] pitkä historia (yli 600 vuoroa) ei ylitä sääntöjen 1000 lausekkeen laskentarajaa.
     {
       const code = 'ROOM-306';

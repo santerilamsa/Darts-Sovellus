@@ -444,8 +444,12 @@ export function processThrow(state: MatchState, dart: DartThrow): {
     });
 
     // Rotate starting player for the next leg
-    // [AI] Luovuttaneet pelaajat ohitetaan (ilman luovutuksia sama kuin (legit + 1) % pelaajat).
-    const nextLegStartingPlayerIndex = nextActiveIndex(state.players, state.forfeitedPlayerIds, state.completedLegs.length % state.players.length);
+    // [AI] Erän sisällä aloittaja kiertää edellisen legin aloittajasta, uudessa erässä edellisen erän
+    // aloittajasta (muuten 2-0-erien jälkeen sama pelaaja aloittaisi joka erän). Luovuttaneet ohitetaan.
+    // Kentät puuttuvat ensimmäisessä legissä ja vanhoissa keskeneräisissä peleissä.
+    const legStarter = state.legStarterIndex ?? state.completedLegs.length % state.players.length;
+    const setStarter = state.setStarterIndex ?? 0;
+    const nextLegStartingPlayerIndex = nextActiveIndex(state.players, state.forfeitedPlayerIds, isSetWon ? setStarter : legStarter);
 
     const nextState: MatchState = {
       ...state,
@@ -458,6 +462,8 @@ export function processThrow(state: MatchState, dart: DartThrow): {
       completedLegs: [...state.completedLegs, legRecord],
       completedSets,
       activePlayerIndex: nextLegStartingPlayerIndex,
+      legStarterIndex: nextLegStartingPlayerIndex,
+      setStarterIndex: isSetWon ? nextLegStartingPlayerIndex : setStarter,
       updatedAt: Date.now()
     };
 
