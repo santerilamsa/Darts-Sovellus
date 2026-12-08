@@ -267,8 +267,13 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     if (!pendingCheckout) return;
     const darts = splitTurnTotal(pendingCheckout.total, currentScore, match.finishRule, dartsUsed);
     setPendingCheckout(null);
-    if (darts) applyEstimatedDarts(darts, false);
+    if (darts) applyEstimatedDarts(darts, pendingCheckout.total === 180);
   };
+
+  // [AI] Jos peli muuttuu ikkunan ollessa auki, kysymys vanhenee: sitä ei saa kirjata toiselle pelaajalle.
+  useEffect(() => {
+    setPendingCheckout(null);
+  }, [match.allTurns.length, match.currentTurnDarts.length, match.activePlayerIndex]);
 
   const bustDarts = turnTotalBlockedReason ? null : bustTurnDarts(currentScore, match.finishRule);
 
@@ -711,6 +716,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         language={language}
         onTurnTotal={isOnlineGame ? undefined : handleTurnTotal}
         onBust={bustDarts ? () => applyEstimatedDarts(bustDarts, false) : null}
+        keyboardBlocked={!!pendingCheckout || showAbandonConfirm || match.isFinished}
         turnTotalBlockedReason={turnTotalBlockedReason}
       />
 
@@ -743,6 +749,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             <div className="flex justify-end">
               <button
                 type="button"
+                autoFocus
                 onClick={() => setPendingCheckout(null)}
                 className="px-4 py-2.5 rounded-lg text-sm font-medium bg-raised text-stone-300 hover:text-chalk min-h-[44px]"
               >

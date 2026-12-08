@@ -128,6 +128,8 @@ export function splitTurnTotal(
  * Palauttaa null, jos jäljellä olevasta pistemäärästä ei voi bustata yhdellä vuorolla.
  */
 export function bustTurnDarts(startScore: number, rule: FinishRule): DartThrow[] | null {
+  // Tätä suuremmasta ei voi bustata, joten kaikkia yhdistelmiä ei käydä turhaan läpi joka piirrolla.
+  if (startScore > (rule === 'straight_out' ? 179 : 181)) return null;
   const busts = (remaining: number, c: Candidate) => {
     const after = remaining - c.score;
     if (after < 0) return true;

@@ -15,6 +15,8 @@ interface ScoringKeypadProps {
   onTurnTotal?: (total: number) => string | null;
   // Bust-vuoron kirjaus summatilassa; null-arvo = bust ei ole mahdollinen jäljellä olevasta pistemäärästä.
   onBust?: (() => void) | null;
+  /** Fyysinen näppäimistö pois käytöstä, kun syötön päällä on ikkuna. */
+  keyboardBlocked?: boolean;
   // Summan voi syöttää vain vuoron alussa (ei kesken vuoron eikä Double In -odotuksessa).
   turnTotalBlockedReason?: string | null;
 }
@@ -26,6 +28,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
   language = 'fi',
   onTurnTotal,
   onBust,
+  keyboardBlocked = false,
   turnTotalBlockedReason = null
 }) => {
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
@@ -57,7 +60,7 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
 
   // Summatilassa numerot, Backspace ja Enter toimivat myös fyysiseltä näppäimistöltä.
   useEffect(() => {
-    if (!totalMode) return;
+    if (!totalMode || keyboardBlocked) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
       if (/^[0-9]$/.test(e.key)) pressDigit(e.key);
