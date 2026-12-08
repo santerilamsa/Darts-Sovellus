@@ -30,3 +30,16 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DARTS_SOVELLUS }}
           channelId: live
           projectId: darts-sovellus
+      # [AI] Julkaistaan myös Firestore-säännöt, jotta sivusto ja säännöt pysyvät samassa versiossa.
+      # Palvelutilillä pitää olla rooli "Firebase Rules Admin". Jos oikeutta ei ole, vaihe
+      # epäonnistuu mutta ei kaada sivuston julkaisua (säännöt voi silti julkaista käsin).
+      - name: Julkaise Firestore-säännöt
+        continue-on-error: true
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DARTS_SOVELLUS }}
+        run: |
+          # Avaintiedosto poistetaan myös, jos julkaisu epäonnistuu.
+          trap 'rm -f "$RUNNER_TEMP/firebase-sa.json"' EXIT
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/firebase-sa.json"
+          GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json" \
+            npx --yes firebase-tools@14 deploy --only firestore:rules --project darts-sovellus

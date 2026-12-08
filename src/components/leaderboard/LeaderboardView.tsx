@@ -20,6 +20,9 @@ interface LeaderboardViewProps {
   // [AI] Muiden pelaajien julkiset yhteenvedot (leaderboardStats) ja oma tunnus.
   remoteEntries?: LeaderboardEntry[];
   selfId?: string | null;
+  // [AI] Muiden tulosten latauksen tila; virhe näytetään käyttäjälle ja haun voi yrittää uudelleen.
+  remoteStatus?: 'idle' | 'loading' | 'ready' | 'error';
+  onRetryRemote?: () => void;
 }
 
 type TabType = 'average' | 'wins' | 'checkout' | 'max180';
@@ -33,7 +36,9 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
   mode = 501,
   onModeChange,
   remoteEntries = [],
-  selfId = null
+  selfId = null,
+  remoteStatus = 'idle',
+  onRetryRemote
 }) => {
   const [activeTab, setActiveTab] = useState<TabType>('average');
   const isFi = language === 'fi';
@@ -127,6 +132,33 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
 
       {/* Leaderboard Table / Cards */}
       <div className="bg-panel border border-line rounded-xl p-6">
+        {remoteStatus === 'error' && (
+          <div
+            role="alert"
+            data-testid="leaderboard-error"
+            className="mb-4 rounded-lg border border-red-500/40 bg-red-500/10 px-4 py-3 text-xs text-red-300 flex flex-wrap items-center justify-between gap-3"
+          >
+            <span>
+              {isFi
+                ? 'Muiden pelaajien tuloksia ei saatu ladattua. Näytetään vain omat tulokset. Tarkista verkkoyhteys ja yritä uudelleen.'
+                : "Other players' results could not be loaded. Showing only your own results. Check your connection and try again."}
+            </span>
+            {onRetryRemote && (
+              <button
+                type="button"
+                onClick={onRetryRemote}
+                className="px-3 py-2 rounded-lg bg-raised border border-line-strong text-stone-200 hover:text-chalk min-h-[40px]"
+              >
+                {isFi ? 'Yritä uudelleen' : 'Try again'}
+              </button>
+            )}
+          </div>
+        )}
+        {remoteStatus === 'loading' && (
+          <div className="mb-4 text-xs text-stone-400" role="status">
+            {isFi ? 'Ladataan muiden pelaajien tuloksia…' : "Loading other players' results…"}
+          </div>
+        )}
         <div className="space-y-3">
           {sortedStats.slice(0, leaderboardSize).map((item, idx) => { // [A] rajattu admin-asetuksella
             const skill = getSkillLevel(item.threeDartAvg);
