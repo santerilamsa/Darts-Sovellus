@@ -31,17 +31,6 @@ Sovellus on PWA, eli sen voi asentaa suoraan selaimesta ilman sovelluskauppaa. O
 | Tietokanta | Cloud Firestore |
 | CI | GitHub Actions |
 
-### Komennot
-
-| Komento | Kuvaus |
-|---|---|
-| `npm run dev` | Käynnistää kehityspalvelimen |
-| `npm run build` | Tekee tuotantobuildin (`dist/`) |
-| `npm run lint` | Tyyppitarkistus |
-| `npm test` | Ajaa yksikkötestit |
-| `npm run test:e2e` | Ajaa Playwright-päästä päähän -testit selaimessa |
-| `npm run test:rules:emulator` | Testaa Firestore-säännöt Firebase-emulaattorilla |
-
 ## Ominaisuudet
 
 - Viralliset x01-ottelut 301/501/701/1001: Straight In tai Double In, Double Out, Master Out tai Straight Out, erät ja legit (best of)
