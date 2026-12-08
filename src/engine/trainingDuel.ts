@@ -172,7 +172,8 @@ export function duelApply(duel: TrainingDuelState, next: TrainingSession, now: n
   if (next === prev || next.id !== prev.id) return duel;
   const diff = dartCount(next) - dartCount(prev);
 
-  if (diff < 0 || (diff === 0 && prev.isFinished && !next.isFinished)) {
+  // [AI] Päättynyt tila ei ole koskaan kumoaminen: Halve-Itin tallennus kesken kierroksen vain hylkää keskeneräiset tikat.
+  if (!next.isFinished && (diff < 0 || (diff === 0 && prev.isFinished))) {
     if (duel.log[duel.log.length - 1] !== duel.active) return duelUndo(duel, now);
     const removed = Math.max(1, -diff);
     return {
@@ -185,7 +186,7 @@ export function duelApply(duel: TrainingDuelState, next: TrainingSession, now: n
   }
 
   const sessions = duel.sessions.map((s, i) => (i === duel.active ? next : s));
-  const log = [...duel.log, ...Array(Math.max(0, diff)).fill(duel.active)];
+  const log = diff < 0 ? duel.log.slice(0, duel.log.length + diff) : [...duel.log, ...Array(diff).fill(duel.active)];
   const turnOver = next.isFinished || unitCount(next) > duel.turnStartUnits;
   if (!turnOver) return { ...duel, sessions, log, updatedAt: now };
   const active = nextActive(sessions, duel.active);

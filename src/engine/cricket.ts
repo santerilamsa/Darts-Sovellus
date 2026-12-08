@@ -172,6 +172,8 @@ export function cricketUndo(state: CricketState, now: number = Date.now()): Cric
   if (state.events.length === 0) return state;
   const events = state.events.slice(0, -1);
   let next = createCricket(state.players, state.createdAt, state.id, state.variant);
+  // [AI] Harjoitusmerkintä ei synny tapahtumista, joten se kopioidaan uuteen tilaan.
+  if (state.practice) next = { ...next, practice: true };
   for (const event of events) {
     next = { ...applyEvent(next, event, now), events: [...next.events, event] };
   }
