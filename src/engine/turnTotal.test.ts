@@ -68,6 +68,11 @@ export function runTurnTotalTests(): { allPassed: boolean; results: TurnTotalTes
     check(`Bust ${start} (${rule}): kolme tikkaa ja pisteet palautuvat`, darts?.length === 3 && !!turn?.isBust && turn.darts.length === 3 && after.playerScores.p1 === start);
   }
   check('Bust ei mahdollinen 501:stä', bustTurnDarts(501, 'double_out') === null);
+  check(
+    'Bustin ylärajat: 181 (Double ja Master Out) ja 179 (Straight Out)',
+    !!bustTurnDarts(181, 'double_out') && !!bustTurnDarts(181, 'master_out') && !!bustTurnDarts(179, 'straight_out') &&
+      bustTurnDarts(182, 'double_out') === null && bustTurnDarts(180, 'straight_out') === null
+  );
   check('Straight Out: 182 ei voi bustata', bustTurnDarts(182, 'straight_out') === null);
 
   // Summa moottorin läpi ja tilastot

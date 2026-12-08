@@ -100,6 +100,20 @@ test.describe('Vierasvuoro', () => {
     await expect(page.getByText(/Ottelu päättynyt|Match Finished/)).toBeVisible();
   });
 
+  test('vuoron summa: näppäimistö ei kirjaa lopetusikkunan läpi', async ({ page }) => {
+    await startGuestGame(page);
+    await page.getByTestId('turn-total-mode').click();
+    await page.keyboard.type('60'); // 101 -> 41
+    await page.keyboard.press('Enter');
+    await page.keyboard.type('41');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('checkout-darts-2')).toBeVisible();
+    await page.keyboard.type('2');
+    await page.keyboard.press('Enter'); // kohdistus on Peruuta-napissa: ikkuna sulkeutuu
+    await expect(page.getByTestId('checkout-darts-2')).toBeHidden();
+    await expect(page.getByTestId('last-turn')).toContainText('101 → 41');
+  });
+
   test('vuoron summa: BUST-nappi palauttaa pisteet ja summa estyy kesken vuoron', async ({ page }) => {
     await startGuestGame(page);
     await page.getByRole('button', { name: 'T20', exact: true }).click(); // 101 -> 41, vuoro kesken
