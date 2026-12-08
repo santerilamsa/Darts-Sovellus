@@ -5,6 +5,13 @@ import type { ShanghaiState } from './shanghai';
 import type { KillerState } from './killer';
 import type { TrainingDuelState } from './trainingDuel';
 
+/** Lähetysjonon rivi. match on mukana, kun ottelu on otettu talteen käyttäjän tietoja tyhjennettäessä. */
+interface PendingUpload {
+  userId: string;
+  matchId: string;
+  match?: MatchState;
+}
+
 /** Keskeneräinen seurapeli. */
 export type PartyGameState = ShanghaiState | KillerState;
 import { DEFAULT_SETTINGS, sanitizeSettings } from './settings'; // [A]
@@ -20,6 +27,8 @@ const PLAYERS_KEY = 'darts_pro_players_v1';
 const GUEST_KEY = 'darts_pro_guest_v1';
 // [AI] Ottelut, joiden pilvitallennusta ei ole vielä vahvistettu.
 const PENDING_UPLOADS_KEY = 'darts_pro_pending_uploads_v1';
+// [AI] Käyttäjät, joiden aiemmat 701/1001-ottelut on jo lisätty lähetysjonoon.
+const LONG_BACKFILL_KEY = 'darts_pro_long_backfill_v1';
 // [AI] Harjoituspelit (esim. Bob's 27) omissa avaimissaan, erillään otteluhistoriasta.
 const TRAINING_HISTORY_KEY = 'darts_pro_training_history_v1';
 const ACTIVE_TRAINING_KEY = 'darts_pro_active_training_v1';
@@ -203,7 +212,7 @@ export class StorageService {
   }
 
   // [AI] Pilvilähetysjono: avain on käyttäjän ja ottelun tunnus.
-  private static readPendingUploads(): { userId: string; matchId: string }[] {
+  private static readPendingUploads(): PendingUpload[] {
     try {
       const parsed = JSON.parse(safeGetItem(PENDING_UPLOADS_KEY) || '[]');
       return Array.isArray(parsed) ? parsed : [];
@@ -229,11 +238,33 @@ export class StorageService {
     safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(rest));
   }
 
+  /** Käyttäjän talteen otetut ottelut, joita ei ole vielä saatu pilveen. */
+  static getStashedMatches(userId: string): MatchState[] {
+    return this.readPendingUploads().flatMap((p) => (p.userId === userId && p.match ? [p.match] : []));
+  }
+
+  /** Poistaa kaikki käyttäjän jonossa olevat ottelut (tilin poisto). */
+  static removePendingUploadsFor(userId: string): void {
+    safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(this.readPendingUploads().filter((p) => p.userId !== userId)));
+  }
+
+  /** Onko käyttäjän vanhat 701/1001-ottelut jo lisätty lähetysjonoon tällä laitteella. */
+  static isLongBackfillDone(userId: string): boolean {
+    return (safeGetItem(LONG_BACKFILL_KEY) || '').split(',').includes(userId);
+  }
+
+  static markLongBackfillDone(userId: string): void {
+    if (this.isLongBackfillDone(userId)) return;
+    safeSetItem(LONG_BACKFILL_KEY, [safeGetItem(LONG_BACKFILL_KEY), userId].filter(Boolean).join(','));
+  }
+
   /** Removes saved match history.  @remarks Code provenance requires author verification. */
-  static clearHistory(): void {
+  static clearHistory(userId?: string): void {
     // [AI] Keskeneräinen peli ei ole historiaa: se säilyy, kun pelattujen otteluiden historia tyhjennetään.
     safeRemoveItem(MATCH_HISTORY_KEY);
-    safeRemoveItem(PENDING_UPLOADS_KEY);
+    // [AI] Muiden käyttäjien talteen otetut, lähettämättömät ottelut säilyvät.
+    const others = this.readPendingUploads().filter((p) => p.match && p.userId !== userId);
+    safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(others));
     safeRemoveItem(TRAINING_HISTORY_KEY);
     safeRemoveItem(CRICKET_HISTORY_KEY);
   }
@@ -388,10 +419,16 @@ export class StorageService {
   // Poistaa kaiken käyttäjäkohtaisen tiedon selaimen muistista (uloskirjautuessa
   // tai kun kirjautuja vaihtuu). Asetukset (kieli, äänet) säilyvät.
   static clearUserData(): void {
+    // [AI] Pilveen lähettämättömät ottelut otetaan talteen jonoon, muuten uloskirjautuminen tai tilin vaihto
+    // hävittäisi ne pysyvästi. Ne palautetaan, kun sama käyttäjä kirjautuu takaisin.
+    const history = this.getMatchHistory();
+    const stashed = this.readPendingUploads()
+      .map((p) => ({ ...p, match: history.find((m) => m.id === p.matchId) ?? p.match }))
+      .filter((p) => p.match);
     safeRemoveItem(PROFILE_KEY);
     safeRemoveItem(PLAYERS_KEY);
     safeRemoveItem(MATCH_HISTORY_KEY);
-    safeRemoveItem(PENDING_UPLOADS_KEY);
+    safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(stashed));
     safeRemoveItem(ACTIVE_MATCH_KEY);
     safeRemoveItem(GUEST_KEY);
     // [AI] Harjoitushistoriaa ei tyhjennetä: sitä ei vielä synkronoida pilveen, ja näkymä näyttää
