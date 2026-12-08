@@ -88,6 +88,10 @@ export default function App() {
   // [AI] Julkinen tulostaulu: muiden pelaajien yhteenvedot pilvestä (vain kirjautuneille).
   const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
   const lastLeaderboardUpload = useRef<string>('');
+  // [AI] Tulostaulun latauksen tila, jotta käyttäjä näkee, jos muiden tuloksia ei saada haettua.
+  const [leaderboardStatus, setLeaderboardStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
+  // [AI] Kasvatetaan "Yritä uudelleen" -painikkeella, jolloin haku tehdään uudestaan.
+  const [leaderboardReload, setLeaderboardReload] = useState(0);
 
   // Päivittää oman yhteenvedon pilveen, kun 301/501-tilastot muuttuvat.
   useEffect(() => {
@@ -113,15 +117,21 @@ export default function App() {
   useEffect(() => {
     if (currentPage !== 'leaderboard' || !currentUser) return;
     let cancelled = false;
+    setLeaderboardStatus('loading');
     FirestoreService.getLeaderboardEntries()
       .then((entries) => {
-        if (!cancelled) setLeaderboardEntries(entries);
+        if (cancelled) return;
+        setLeaderboardEntries(entries);
+        setLeaderboardStatus('ready');
       })
-      .catch((err) => console.warn('Leaderboard load warning:', err));
+      .catch((err) => {
+        console.warn('Leaderboard load warning:', err);
+        if (!cancelled) setLeaderboardStatus('error');
+      });
     return () => {
       cancelled = true;
     };
-  }, [currentPage, currentUser]);
+  }, [currentPage, currentUser, leaderboardReload]);
 
   // Synchronize audio setting
   useEffect(() => {
@@ -573,6 +583,7 @@ export default function App() {
   const handleLogout = async () => {
     await logoutUser();
     setIsAdmin(false); // [A]
+    setLeaderboardStatus('idle');
     setLeaderboardEntries([]); // [AI] Julkiset tulostaulutiedot eivät saa jäädä näkyviin uloskirjautumisen jälkeen (vieras ei saa nähdä niitä)
     lastLeaderboardUpload.current = '';
     // Tyhjennetään kirjautuneen käyttäjän tiedot muistista, jotta seuraava kirjautuja ei näe niitä.
@@ -752,6 +763,8 @@ export default function App() {
             players={players}
             language={settings.language}
             remoteEntries={currentUser ? leaderboardEntries : []}
+            remoteStatus={currentUser ? leaderboardStatus : 'idle'}
+            onRetryRemote={() => setLeaderboardReload((n) => n + 1)}
             selfId={currentUser?.uid ?? null}
             leaderboardSize={settings.leaderboardSize} // [A]
           />

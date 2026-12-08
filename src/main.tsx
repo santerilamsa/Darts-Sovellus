@@ -2,9 +2,15 @@
 
 import {createRoot} from 'react-dom/client';
 import App from './App.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import './index.css';
 
-createRoot(document.getElementById('root')!).render(<App />);
+// [AI] Virheraja: jos jokin näkymä kaatuu renderöinnissä, näytetään virhesivu tyhjän ruudun sijaan.
+createRoot(document.getElementById('root')!).render(
+  <ErrorBoundary>
+    <App />
+  </ErrorBoundary>
+);
 
 /** Pyytää service workeria tallentamaan jo latautuneet fontit, jotta ne toimivat offline heti ensimmäisen käynnin jälkeen. */
 async function cacheLoadedFonts() {
