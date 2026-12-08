@@ -66,6 +66,53 @@ test.describe('Vierasvuoro', () => {
     await expect(page.getByRole('button', { name: /Kumoa viimeisin tikka|Undo last dart/ })).toBeDisabled();
   });
 
+  test('vuoron summa: kirjaus, mahdoton summa, kumoaminen ja lopetus tikkamäärällä', async ({ page }) => {
+    await startGuestGame(page);
+    await page.getByTestId('turn-total-mode').click();
+    const digit = (d: string) => page.getByRole('button', { name: d, exact: true }).click();
+    const submit = page.getByTestId('turn-total-submit');
+
+    // Mahdoton summa jää korjattavaksi
+    await digit('1'); await digit('7'); await digit('9');
+    await submit.click();
+    await expect(page.getByTestId('turn-total-message')).toContainText('179');
+    await page.getByRole('button', { name: /Poista numero|Delete digit/ }).click();
+    await page.getByRole('button', { name: /Poista numero|Delete digit/ }).click();
+    await page.getByRole('button', { name: /Poista numero|Delete digit/ }).click();
+
+    // 60 -> 41, edellinen vuoro näyttää summan
+    await digit('6'); await digit('0');
+    await submit.click();
+    await expect(page.getByText('41', { exact: true }).first()).toBeVisible();
+    await expect(page.getByTestId('last-turn')).toContainText('101 → 41');
+
+    // Kumoaminen palauttaa koko vuoron
+    await page.getByRole('button', { name: /Kumoa viimeisin tikka|Undo last dart/ }).click();
+    await expect(page.getByText('101', { exact: true }).first()).toBeVisible();
+    await digit('6'); await digit('0');
+    await submit.click();
+
+    // Lopetus 41: kysytään tikkamäärä, yksi tikka ei ole mahdollinen
+    await digit('4'); await digit('1');
+    await submit.click();
+    await expect(page.getByTestId('checkout-darts-1')).toBeDisabled();
+    await page.getByTestId('checkout-darts-2').click();
+    await expect(page.getByText(/Ottelu päättynyt|Match Finished/)).toBeVisible();
+  });
+
+  test('vuoron summa: BUST-nappi palauttaa pisteet ja summa estyy kesken vuoron', async ({ page }) => {
+    await startGuestGame(page);
+    await page.getByRole('button', { name: 'T20', exact: true }).click(); // 101 -> 41, vuoro kesken
+    await page.getByTestId('turn-total-mode').click();
+    await expect(page.getByTestId('turn-total-message')).toContainText(/vuoron alussa|start of a visit/);
+    await expect(page.getByTestId('turn-total-bust')).toBeDisabled();
+    await page.getByRole('button', { name: /Kumoa viimeisin tikka|Undo last dart/ }).click(); // takaisin 101
+    await expect(page.getByTestId('turn-total-bust')).toBeEnabled(); // 101:stä voi bustata
+    await page.getByTestId('turn-total-bust').click();
+    await expect(page.getByTestId('last-turn')).toContainText('BUST');
+    await expect(page.getByTestId('last-turn')).toContainText('101 → 101');
+  });
+
   test('pelihistoriassa näkyy ottelun infolaatikko ja ottelukohtaiset tilastot', async ({ page }) => {
     await startGuestGame(page);
     await page.getByRole('button', { name: 'T20', exact: true }).click(); // 101 -> 41

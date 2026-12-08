@@ -24,6 +24,8 @@ export interface DartThrow {
   isBust: boolean;
   // Double In: tikka heitettiin ennen avaavaa tuplaa, joten sen pisteet (score) ovat 0.
   notCounted?: boolean;
+  // Vuoro kirjattiin summana: tikka on arvioitu, joten heat map, tuplatilasto ja ensimmäisen tikan ka ohittavat sen.
+  estimated?: boolean;
   timestamp: number;
 }
 

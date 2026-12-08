@@ -584,7 +584,7 @@ function computeAdditionalStats(matches: MatchState[], playerId: string) {
         if (openingDarts >= 3) break;
         if (remaining > 180) {
           const points = isBust ? 0 : dart.score;
-          if (openingDarts === 0) {
+          if (openingDarts === 0 && !dart.estimated) {
             firstDartPoints += points;
             firstDartCount++;
           }
@@ -672,6 +672,7 @@ export function computePlayerStats(match: MatchState, playerId: string): PlayerS
     }
 
     turn.darts.forEach((d) => {
+      if (d.estimated) return; // summana kirjatun vuoron tikat eivät kuulu sektoriosumiin
       const code = formatDartThrow(d);
       sectorHits[code] = (sectorHits[code] || 0) + 1;
     });
@@ -682,6 +683,7 @@ export function computePlayerStats(match: MatchState, playerId: string): PlayerS
     match.currentTurnDarts.forEach((d) => {
       totalDarts += 1;
       totalScored += d.isBust ? 0 : d.score;
+      if (d.estimated) return;
       const code = formatDartThrow(d);
       sectorHits[code] = (sectorHits[code] || 0) + 1;
     });
@@ -783,6 +785,7 @@ export function aggregatePlayerStats(matches: MatchState[], playerId: string, pl
         }
 
         turn.darts.forEach((d) => {
+          if (d.estimated) return;
           const code = formatDartThrow(d);
           sectorHits[code] = (sectorHits[code] || 0) + 1;
         });

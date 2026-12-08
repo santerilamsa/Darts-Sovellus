@@ -29,6 +29,8 @@ export function computeDoubleStats(matches: MatchState[], playerId: string): Dou
 
     for (const turn of match.allTurns) {
       if (turn.playerId !== playerId) continue;
+      // Summana kirjatussa vuorossa tikat ovat arvioituja, joten tuplayrityksiä ei tiedetä.
+      if (turn.darts.some((d) => d.estimated)) continue;
       let remaining = turn.startScore;
 
       for (const dart of turn.darts) {

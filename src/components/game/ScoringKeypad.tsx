@@ -1,26 +1,74 @@
 /** @file Accepts dart input through number buttons or an interactive dartboard. Code provenance requires author verification. */
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Multiplier, DartThrow } from '../../types/darts';
 import { createDartThrow } from '../../engine/scoring';
 import { sounds } from '../../engine/audio';
 import { DartboardSVG } from '../dartboard/DartboardSVG';
-import { Target, Calculator } from 'lucide-react';
+import { Target, Calculator, Sigma, Delete } from 'lucide-react';
 
 interface ScoringKeypadProps {
   onThrow: (dart: DartThrow) => void;
   disabled?: boolean;
   language?: 'fi' | 'en';
+  // Vuoron summan syöttö (vain paikallisissa peleissä). Palauttaa virheilmoituksen tai null, kun summa kirjattiin.
+  onTurnTotal?: (total: number) => string | null;
+  // Bust-vuoron kirjaus summatilassa; null-arvo = bust ei ole mahdollinen jäljellä olevasta pistemäärästä.
+  onBust?: (() => void) | null;
+  // Summan voi syöttää vain vuoron alussa (ei kesken vuoron eikä Double In -odotuksessa).
+  turnTotalBlockedReason?: string | null;
 }
 
 /** Accepts dart input through number buttons or an interactive dartboard.  @remarks Code provenance requires author verification. */
 export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
   onThrow,
   disabled = false,
-  language = 'fi'
+  language = 'fi',
+  onTurnTotal,
+  onBust,
+  turnTotalBlockedReason = null
 }) => {
   const [multiplier, setMultiplier] = useState<Multiplier>(1);
-  const [inputMode, setInputMode] = useState<'keypad' | 'board'>('keypad');
+  const [inputMode, setInputMode] = useState<'keypad' | 'board' | 'total'>('keypad');
+  const [totalInput, setTotalInput] = useState('');
+  const [totalError, setTotalError] = useState<string | null>(null);
+  const totalMode = inputMode === 'total' && !!onTurnTotal;
+  const totalDisabled = disabled || !!turnTotalBlockedReason;
+
+  /** Lisää numeron summaan (enintään kolme numeroa). */
+  const pressDigit = (digit: string) => {
+    if (totalDisabled) return;
+    setTotalError(null);
+    setTotalInput((prev) => (prev === '0' ? digit : (prev + digit).slice(0, 3)));
+  };
+
+  /** Kirjaa syötetyn summan; virheellinen summa jää näkyviin korjattavaksi. */
+  const submitTotal = () => {
+    if (totalDisabled || !onTurnTotal || totalInput === '') return;
+    const error = onTurnTotal(Number(totalInput));
+    if (error) {
+      setTotalError(error);
+    } else {
+      sounds.playDartHit(false, false, false);
+      setTotalInput('');
+      setTotalError(null);
+    }
+  };
+
+  // Summatilassa numerot, Backspace ja Enter toimivat myös fyysiseltä näppäimistöltä.
+  useEffect(() => {
+    if (!totalMode) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (/^[0-9]$/.test(e.key)) pressDigit(e.key);
+      else if (e.key === 'Backspace') setTotalInput((prev) => prev.slice(0, -1));
+      else if (e.key === 'Enter') submitTotal();
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   /** Processes dart input and updates the game state.  @remarks Code provenance requires author verification. */
   const handleThrow = (sector: number, mult: Multiplier) => {
@@ -74,10 +122,25 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
             <Target className="w-3.5 h-3.5" />
             {isFi ? 'Tikkataulu' : 'Dartboard'}
           </button>
+          {onTurnTotal && (
+            <button
+              type="button"
+              data-testid="turn-total-mode"
+              onClick={() => setInputMode('total')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-all min-h-[38px] ${
+                inputMode === 'total'
+                  ? 'bg-chalk text-ink shadow-sm'
+                  : 'text-stone-400 hover:text-stone-200'
+              }`}
+            >
+              <Sigma className="w-3.5 h-3.5" />
+              {isFi ? 'Summa' : 'Total'}
+            </button>
+          )}
         </div>
 
         {/* Quick Common Hotkeys */}
-        <div className="hidden w-full flex-wrap items-center gap-1.5 lg:flex">
+        <div className={`hidden w-full flex-wrap items-center gap-1.5 ${totalMode ? '' : 'lg:flex'}`}>
           <button
             type="button"
             disabled={disabled}
@@ -117,7 +180,84 @@ export const ScoringKeypad: React.FC<ScoringKeypadProps> = ({
         </div>
       </div>
 
-      {inputMode === 'board' ? (
+      {totalMode ? (
+        <div className="bg-panel border border-line rounded-lg p-2 flex flex-col gap-1.5">
+          <div className="flex items-center justify-between gap-2 px-1">
+            <span className="text-xs text-stone-400">
+              {isFi ? 'Vuoron pisteet yhteensä' : 'Points scored this visit'}
+            </span>
+            <span
+              data-testid="turn-total-display"
+              className="min-w-[5rem] text-right text-3xl font-display font-bold text-chalk"
+            >
+              {totalInput || '–'}
+            </span>
+          </div>
+          {(turnTotalBlockedReason || totalError) && (
+            <p
+              data-testid="turn-total-message"
+              className={`px-1 text-xs font-medium ${totalError ? 'text-red-300' : 'text-amber-300'}`}
+            >
+              {totalError ?? turnTotalBlockedReason}
+            </p>
+          )}
+          <div className="grid grid-cols-3 gap-1.5 sm:gap-2">
+            {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((digit) => (
+              <button
+                key={digit}
+                type="button"
+                disabled={totalDisabled}
+                onClick={() => pressDigit(digit)}
+                className="min-h-[48px] rounded-lg bg-raised text-stone-100 hover:bg-raised-2 border border-line-strong text-2xl font-display font-bold active:scale-95 transition-all disabled:opacity-40"
+              >
+                {digit}
+              </button>
+            ))}
+            <button
+              type="button"
+              disabled={totalDisabled || totalInput === ''}
+              onClick={() => {
+                setTotalError(null);
+                setTotalInput((prev) => prev.slice(0, -1));
+              }}
+              aria-label={isFi ? 'Poista numero' : 'Delete digit'}
+              className="min-h-[48px] rounded-lg bg-raised text-stone-300 hover:bg-raised-2 border border-line-strong flex items-center justify-center active:scale-95 transition-all disabled:opacity-40"
+            >
+              <Delete className="w-5 h-5" />
+            </button>
+            <button
+              type="button"
+              disabled={totalDisabled}
+              onClick={() => pressDigit('0')}
+              className="min-h-[48px] rounded-lg bg-raised text-stone-100 hover:bg-raised-2 border border-line-strong text-2xl font-display font-bold active:scale-95 transition-all disabled:opacity-40"
+            >
+              0
+            </button>
+            <button
+              type="button"
+              data-testid="turn-total-submit"
+              disabled={totalDisabled || totalInput === ''}
+              onClick={submitTotal}
+              className="min-h-[48px] rounded-lg bg-chalk text-ink font-semibold text-sm active:scale-95 transition-all disabled:opacity-40"
+            >
+              {isFi ? 'Kirjaa' : 'Enter'}
+            </button>
+          </div>
+          <button
+            type="button"
+            data-testid="turn-total-bust"
+            disabled={totalDisabled || !onBust}
+            onClick={() => {
+              setTotalInput('');
+              setTotalError(null);
+              onBust?.();
+            }}
+            className="min-h-[44px] rounded-lg text-xs sm:text-sm font-semibold bg-red-950/40 text-red-300 border border-red-500/40 hover:bg-red-900/50 active:scale-95 transition-all disabled:opacity-40"
+          >
+            BUST
+          </button>
+        </div>
+      ) : inputMode === 'board' ? (
         <div className="bg-panel border border-line rounded-lg p-4 flex flex-col items-center justify-center">
           <p className="text-xs text-stone-400 mb-2 font-medium">
             {isFi ? 'Napauta sektoria taulusta heittääksesi:' : 'Tap sector on the board to throw:'}
