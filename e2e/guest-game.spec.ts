@@ -27,7 +27,24 @@ test.describe('Vierasvuoro', () => {
     await startGuestGame(page);
     await page.getByRole('button', { name: 'T20', exact: true }).click(); // 101 -> 41
     await page.getByRole('button', { name: 'T20', exact: true }).click(); // 41 - 60 = bust
-    await expect(page.getByText(/BUST/)).toBeVisible();
+    await expect(page.getByText(/BUST! (Pisteet palautettu|Score restored)/)).toBeVisible();
+    // [AI] Bust näkyy myös edellisen vuoron rivillä, ja pisteet palautuvat vuoron alkuun.
+    await expect(page.getByTestId('last-turn')).toContainText('BUST');
+    await expect(page.getByTestId('last-turn')).toContainText('101 → 101');
+  });
+
+  test('vuoron jälkeen heitetty tulos jää näkyviin tarkistusta varten', async ({ page }) => {
+    await startGuestGame(page);
+    await page.getByRole('button', { name: 'T20', exact: true }).click(); // 101 -> 41
+    await page.getByRole('button', { name: '5', exact: true }).click(); // 41 -> 36
+    await expect(page.getByTestId('last-turn')).toHaveCount(0); // vuoro kesken
+    await page.getByRole('button', { name: '1', exact: true }).click(); // 36 -> 35, vuoro päättyy
+    const last = page.getByTestId('last-turn');
+    await expect(last).toContainText('T20 S5 S1');
+    await expect(last).toContainText('= 66');
+    await expect(last).toContainText('101 → 35');
+    await page.getByRole('button', { name: '1', exact: true }).click(); // seuraava vuoro alkaa
+    await expect(page.getByTestId('last-turn')).toHaveCount(0);
   });
 
   test('kumoa-nappi on pois käytöstä ennen ensimmäistä tikkaa ja kumoaa viimeisen tikan', async ({ page }) => {

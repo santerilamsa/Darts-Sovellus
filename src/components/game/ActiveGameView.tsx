@@ -110,6 +110,18 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   // Current turn total
   const turnTotal = match.currentTurnDarts.reduce((sum, d) => sum + (d.isBust ? 0 : d.score), 0);
 
+  // [AI] Edellinen vuoro jää näkyviin, kunnes seuraava pelaaja heittää ensimmäisen tikkansa,
+  // jotta heitetyn tuloksen ja jäljelle jääneet pisteet voi tarkistaa.
+  const lastTurn = match.allTurns[match.allTurns.length - 1];
+  const showLastTurn = !!lastTurn && match.currentTurnDarts.length === 0 && !match.isFinished;
+  const lastTurnPlayer = lastTurn ? match.players.find((p) => p.id === lastTurn.playerId) : undefined;
+  const lastTurnByPlayer = (playerId: string) => {
+    for (let i = match.allTurns.length - 1; i >= 0; i--) {
+      if (match.allTurns[i].playerId === playerId) return match.allTurns[i];
+    }
+    return undefined;
+  };
+
   // Live player stats
   const activeStats = computePlayerStats(match, activePlayer.id);
 
@@ -424,6 +436,30 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             </div>
           </div>
 
+          {/* [AI] Edellinen vuoro: tikat, summa ja pistemuutos tarkistusta varten */}
+          {showLastTurn && lastTurn && (
+            <div
+              data-testid="last-turn"
+              className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-stone-300"
+            >
+              <span className="text-stone-500">
+                {isFi ? 'Edellinen' : 'Last'}
+                {match.players.length > 1 && lastTurnPlayer ? ` · ${lastTurnPlayer.name}` : ''}:
+              </span>
+              <span className="font-mono">
+                {lastTurn.darts.map((d) => formatDartThrow(d)).join(' ')}
+              </span>
+              {lastTurn.isBust ? (
+                <span className="font-semibold text-red-300">BUST</span>
+              ) : (
+                <span className="font-semibold text-chalk">= {lastTurn.turnScore}</span>
+              )}
+              <span className="font-mono text-stone-400">
+                ({lastTurn.startScore} → {lastTurn.isBust ? lastTurn.startScore : lastTurn.endScore})
+              </span>
+            </div>
+          )}
+
           {/* Turn Darts Tracker */}
           <div className="mt-2 pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -563,8 +599,20 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                       Ka {pStats.threeDartAvg}
                     </span>
                   </div>
-                  <div className="text-[10px] text-stone-400 mt-1">
-                    {match.legsWon[p.id] || 0} L | {match.setsWon[p.id] || 0} E
+                  <div className="text-[10px] text-stone-400 mt-1 flex justify-between gap-2">
+                    <span>
+                      {match.legsWon[p.id] || 0} L | {match.setsWon[p.id] || 0} E
+                    </span>
+                    {/* [AI] Pelaajan viimeisin vuoro (tarkistusta varten) */}
+                    {(() => {
+                      const last = lastTurnByPlayer(p.id);
+                      if (!last) return null;
+                      return (
+                        <span data-testid="player-last-turn" className="font-mono">
+                          {isFi ? 'Viim.' : 'Last'} {last.isBust ? 'BUST' : last.turnScore}
+                        </span>
+                      );
+                    })()}
                   </div>
                 </div>
               );
