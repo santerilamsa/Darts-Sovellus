@@ -218,7 +218,8 @@ service cloud.firestore {
           m.legsWon.keys().hasOnly([uid]) && m.legsWon[uid] == 0 &&
           m.setsWon.keys().hasOnly([uid]) && m.setsWon[uid] == 0 &&
           m.allTurns.size() == 0 && m.completedLegs.size() == 0 && m.currentTurnDarts.size() == 0 &&
-          !('forfeitedPlayerIds' in m);
+          !('forfeitedPlayerIds' in m) &&
+          !('legStarterIndex' in m) && !('setStarterIndex' in m);
       }
 
       // Päivitykset jaettu tarkasti neljään todennettuun toimenpiteeseen:
@@ -393,6 +394,21 @@ service cloud.firestore {
           nSets[eSets.size()].winnerPlayerId == u;
       }
 
+      // [AI] Aloittajan kierto (sama kuin pelimoottorissa): erän sisällä edellisen legin aloittajasta,
+      // uudessa erässä edellisen erän aloittajasta. Kentät puuttuvat ensimmäisen legin aikana.
+      function startersValid(e, n, setWon) {
+        let ls = e.get('legStarterIndex', legCount(e) % e.players.size());
+        let ss = e.get('setStarterIndex', 0);
+        return nextIdxOk(e.players, e.get('forfeitedPlayerIds', []), setWon ? ss : ls, n.activePlayerIndex) &&
+          n.legStarterIndex == n.activePlayerIndex &&
+          n.setStarterIndex == (setWon ? n.activePlayerIndex : ss);
+      }
+
+      // [AI] Aloittajakentät eivät muutu (kesken legin tai ottelun päättyessä).
+      function startersUnchanged(e, n) {
+        return !n.diff(e).affectedKeys().hasAny(['legStarterIndex', 'setStarterIndex']);
+      }
+
       // Legin päättyminen. Legit, erät ja voitto lasketaan samoin kuin pelimoottorissa:
       // - heittäjä saa täsmälleen yhden legin, eikä muiden pelaajien legejä tai eriä voi muuttaa
       // - kun legejä on legsToWin, heittäjä saa erän ja kaikkien legit nollautuvat uuteen erään
@@ -422,11 +438,12 @@ service cloud.firestore {
               n.playerScores[u] == 0 &&
               n.playerScores.diff(e.playerScores).affectedKeys().hasOnly([u]) &&
               n.turnStartScore == e.turnStartScore &&
-              n.activePlayerIndex == e.activePlayerIndex)
+              n.activePlayerIndex == e.activePlayerIndex &&
+              startersUnchanged(e, n))
             // Ottelu jatkuu: kaikkien pisteet palautuvat alkuun ja aloittaja kiertää.
             : (allPlayersAt(n.playerScores, e.playerScores, e.mode) &&
               allPlayersAt(n.turnStartScore, e.turnStartScore, e.mode) &&
-              nextIdxOk(e.players, e.get('forfeitedPlayerIds', []), c % e.players.size(), n.activePlayerIndex)));
+              startersValid(e, n, setWon)));
       }
 
       // Ilman legin päättymistä legit, erät ja historia eivät muutu, ottelu ei pääty, ja vain heittäjän
@@ -435,7 +452,8 @@ service cloud.firestore {
       function noLegEndValid(e, n, u) {
         let before = e.playerScores[u];
         let after = n.playerScores[u];
-        return n.legsWon == e.legsWon &&
+        return startersUnchanged(e, n) &&
+          n.legsWon == e.legsWon &&
           n.setsWon == e.setsWon &&
           n.get('completedSets', []) == e.get('completedSets', []) &&
           n.get('completedLegs', []) == e.get('completedLegs', []) &&
@@ -460,7 +478,7 @@ service cloud.firestore {
           n.diff(e).affectedKeys().hasOnly([
             'playerScores', 'turnStartScore', 'legsWon', 'setsWon', 'currentTurnDarts',
             'allTurns', 'completedLegs', 'completedSets', 'activePlayerIndex',
-            'isFinished', 'winnerPlayerId', 'updatedAt'
+            'isFinished', 'winnerPlayerId', 'updatedAt', 'legStarterIndex', 'setStarterIndex'
           ]) &&
           // Voittaja julistetaan vasta ottelun päättyessä
           (!('winnerPlayerId' in n) || n.isFinished == true);

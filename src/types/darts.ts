@@ -94,6 +94,9 @@ export interface MatchState {
   legsToWin: number;
   players: Player[];
   activePlayerIndex: number;
+  // Nykyisen legin ja erän aloittaja (players-indeksi); puuttuu ottelun ensimmäisessä legissä.
+  legStarterIndex?: number;
+  setStarterIndex?: number;
   
   // Game scores
   playerScores: Record<string, number>; // current leg remaining score
