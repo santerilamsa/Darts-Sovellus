@@ -13,12 +13,15 @@ import {
   updateDoc,
   deleteDoc,
   deleteField,
-  runTransaction
+  runTransaction,
+  serverTimestamp,
+  Timestamp
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './config';
 import { MatchState, UserProfile, DartThrow, CricketState } from '../types/darts';
 import { processThrow } from '../engine/scoring';
+import { forfeitCricket, forfeitX01 } from '../engine/forfeit';
 import type { LeaderboardEntry } from '../engine/leaderboard';
 import { createDuelState, DuelGame, DuelPlayerState } from '../engine/practiceDuel';
 
@@ -29,6 +32,9 @@ export interface OnlineRoomData {
   matchState: MatchState;
   status: 'waiting' | 'playing' | 'finished';
   version?: number;
+  // [AI] Palvelimen aika viimeisimmästä pelitoiminnosta (käynnistys, heitto, luovutus). Firestore-säännöt
+  // sallivat vuorossa olevan pelaajan merkitsemisen luovuttaneeksi, kun tästä on kulunut 5 minuuttia.
+  lastActionAt?: Timestamp | null;
   connectedPlayers: {
     userId: string;
     name: string;
@@ -47,6 +53,8 @@ export interface OnlineCricketRoom {
   cricket: CricketState;
   status: 'waiting' | 'playing' | 'finished';
   version?: number;
+  // [AI] Palvelimen aika viimeisimmästä pelitoiminnosta (ks. OnlineRoomData.lastActionAt).
+  lastActionAt?: Timestamp | null;
   connectedPlayers: {
     userId: string;
     name: string;
@@ -481,6 +489,7 @@ export class FirestoreService {
           matchState: nextMatch,
           status: nextMatch.isFinished ? 'finished' : 'playing',
           version: (roomData.version || 1) + 1,
+          lastActionAt: serverTimestamp(),
           updatedAt: Date.now()
         });
 
@@ -504,7 +513,38 @@ export class FirestoreService {
       await updateDoc(roomRef, {
         matchState,
         status: matchState.isFinished ? 'finished' : 'playing',
+        lastActionAt: serverTimestamp(),
         updatedAt: Date.now()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /**
+   * [AI] Luovutus x01-verkko-ottelussa: pelaaja luovuttaa itse, tai vuorossa oleva pelaaja merkitään
+   * luovuttaneeksi, kun hän ei ole heittänyt 5 minuuttiin (säännöt tarkistavat ajan palvelimen kellosta).
+   * Palauttaa ottelun uuden tilan.
+   */
+  static async forfeitRoomPlayer(roomCode: string, playerId: string): Promise<MatchState> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineRooms', roomCode);
+      return await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) throw new Error('Huonetta ei löytynyt');
+        const data = snap.data() as OnlineRoomData;
+        if (data.status !== 'playing') return data.matchState;
+        const next = forfeitX01(data.matchState, playerId);
+        if (next === data.matchState) return next;
+        transaction.update(roomRef, {
+          matchState: next,
+          status: next.isFinished ? 'finished' : 'playing',
+          version: (data.version || 1) + 1,
+          lastActionAt: serverTimestamp(),
+          updatedAt: Date.now()
+        });
+        return next;
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);
@@ -613,6 +653,7 @@ export class FirestoreService {
           status: 'playing',
           cricket: { ...data.cricket, updatedAt: Date.now() },
           version: (data.version || 1) + 1,
+          lastActionAt: serverTimestamp(),
           updatedAt: Date.now()
         });
       });
@@ -629,7 +670,34 @@ export class FirestoreService {
         cricket: JSON.parse(JSON.stringify(cricket)),
         status: cricket.isFinished ? 'finished' : 'playing',
         version: cricket.events.length + 3,
+        lastActionAt: serverTimestamp(),
         updatedAt: Date.now()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /** [AI] Luovutus verkko-Cricketissä (ks. forfeitRoomPlayer). Palauttaa pelin uuden tilan. */
+  static async forfeitCricketPlayer(roomCode: string, playerId: string): Promise<CricketState> {
+    const roomPath = `onlineCricketRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineCricketRooms', roomCode);
+      return await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) throw new Error('Huonetta ei löytynyt');
+        const data = snap.data() as OnlineCricketRoom;
+        if (data.status !== 'playing') return data.cricket;
+        const next = forfeitCricket(data.cricket, playerId);
+        if (next === data.cricket) return next;
+        transaction.update(roomRef, {
+          cricket: JSON.parse(JSON.stringify(next)),
+          status: next.isFinished ? 'finished' : 'playing',
+          version: (data.version || 1) + 1,
+          lastActionAt: serverTimestamp(),
+          updatedAt: Date.now()
+        });
+        return next;
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);

@@ -5,6 +5,8 @@ import { Check, Copy, Play, ShieldAlert } from 'lucide-react';
 import { CricketState } from '../../types/darts';
 import { FirestoreService, OnlineCricketRoom as RoomData } from '../../firebase/service';
 import { CricketGameView } from '../game/CricketGameView';
+import { ForfeitBar } from './ForfeitControls';
+import { forfeiterRecord, hasForfeited } from '../../engine/forfeit';
 
 interface OnlineCricketRoomProps {
   initialRoom: RoomData;
@@ -63,8 +65,31 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
 
   const handleLeave = async () => {
     const current = roomRef.current;
+    const game = current.cricket;
+    // [AI] Kesken olevasta pelistä poistuminen on luovutus (CricketGameView on jo kysynyt vahvistuksen).
+    // Jos peli päättyy, luovuttaja saa sen tappiona; jos se jatkuu muilla, hänelle tallennetaan oma kopio ilman voittoa.
+    if (current.status === 'playing' && !game.isFinished && game.players.some((p) => p.id === userId) && !hasForfeited(game, userId)) {
+      try {
+        const next = await FirestoreService.forfeitCricketPlayer(current.roomCode, userId);
+        if (!savedRef.current.has(next.id)) {
+          savedRef.current.add(next.id);
+          onFinishedRef.current(next.isFinished ? next : forfeiterRecord(next));
+        }
+      } catch (err) {
+        console.error(err);
+        setError(isFi ? 'Luovutus epäonnistui. Yritä uudelleen.' : 'Forfeit failed. Please try again.');
+        return;
+      }
+      onExit();
+      return;
+    }
     // Isäntä poistaa odottavan tai päättyneen huoneen, jottei vanhoja huoneita jää tietokantaan.
-    if (current.hostUserId === userId && (current.status === 'waiting' || current.status === 'finished')) {
+    // Luovuttaneen isännän päättyneen huoneen voi poistaa kuka tahansa pelaaja.
+    const hostLeft = hasForfeited(game, current.hostUserId);
+    if (
+      (current.hostUserId === userId && (current.status === 'waiting' || current.status === 'finished')) ||
+      (current.status === 'finished' && hostLeft)
+    ) {
       try {
         await FirestoreService.deleteCricketRoom(current.roomCode);
       } catch (err) {
@@ -108,6 +133,19 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
             <span>{error}</span>
           </div>
         )}
+        <ForfeitBar
+          players={room.cricket.players}
+          forfeitedPlayerIds={room.cricket.forfeitedPlayerIds}
+          activePlayerId={room.cricket.players[room.cricket.activePlayerIndex]?.id}
+          myId={userId}
+          lastActionAt={room.lastActionAt}
+          isPlaying={room.status === 'playing' && !room.cricket.isFinished}
+          onClaimTimeout={async () => {
+            const active = room.cricket.players[room.cricket.activePlayerIndex];
+            if (active) await FirestoreService.forfeitCricketPlayer(room.roomCode, active.id);
+          }}
+          language={language}
+        />
         <CricketGameView
           key={room.cricket.id}
           state={room.cricket}

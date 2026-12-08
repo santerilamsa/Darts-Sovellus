@@ -1,5 +1,6 @@
 /** @file Cricket-pelin logiikka puhtaina funktioina. Tila rakennetaan tapahtumista, joten kumoaminen on toisto ilman viimeistä tapahtumaa. */
 
+import { nextActiveIndex } from './forfeit';
 import { CricketDart, CricketEvent, CricketState, CricketTurnRecord, CricketVariant, Player } from '../types/darts';
 
 /** Cricketin numerot sulkemisjärjestyksessä (näyttöjärjestys): 20 → 15 ja Bull. */
@@ -121,7 +122,7 @@ function applyDart(state: CricketState, dart: CricketDart, now: number): Cricket
 
   if (darts.length >= CRICKET_DARTS_PER_TURN) {
     next = recordTurn(next, now);
-    next = { ...next, activePlayerIndex: (next.activePlayerIndex + 1) % next.players.length };
+    next = { ...next, activePlayerIndex: nextActiveIndex(next.players, next.forfeitedPlayerIds, next.activePlayerIndex) };
   }
   return next;
 }
@@ -147,7 +148,7 @@ function applyEvent(state: CricketState, event: CricketEvent, now: number): Cric
   if (event.type === 'dart') return applyDart(state, event.dart, now);
   // end_turn
   const recorded = recordTurn(state, now);
-  return { ...recorded, activePlayerIndex: (recorded.activePlayerIndex + 1) % recorded.players.length };
+  return { ...recorded, activePlayerIndex: nextActiveIndex(recorded.players, recorded.forfeitedPlayerIds, recorded.activePlayerIndex) };
 }
 
 /** Kirjaa tikan (sector 0 = huti). */

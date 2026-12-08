@@ -13,6 +13,7 @@ import { initializeTestEnvironment, assertFails, assertSucceeds, RulesTestEnviro
 import { initializeMatch, processThrow, createDartThrow } from '../src/engine/scoring';
 import { createCricket, cricketThrow, cricketEndTurn } from '../src/engine/cricket';
 import { createDuelState, duelThrowAtc, duelThrowHalveIt } from '../src/engine/practiceDuel';
+import { forfeitCricket, forfeitX01 } from '../src/engine/forfeit';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
 const firestoreDeleteField = () => firebase.firestore.FieldValue.delete();
@@ -1012,6 +1013,155 @@ export async function runEmulatorRulesTests() {
     await assertFails(prDoc(bobDb, 'PSOLO').delete());
     await assertSucceeds(prDoc(aliceDb, 'PSOLO').delete());
     console.log('PASS 39: Practice rooms: players can leave (own row and state only), last player can delete the room.');
+
+    // PASS 40: [AI] luovutus x01-verkko-ottelussa: itse luovutus, aikakatkaisu (5 min palvelimen kellolla),
+    // 3 pelaajan peli jatkuu ilman luovuttajaa ja väärennetyt luovutukset hylätään.
+    {
+      const ts = (msAgo: number) => firebase.firestore.Timestamp.fromMillis(Date.now() - msAgo);
+      const serverNow = () => firebase.firestore.FieldValue.serverTimestamp();
+      const carolPl: Player = { id: 'carol', name: 'Carol', isGuest: false, avatarColor: '#f59e0b' };
+      const allDbs: Record<string, typeof aliceDb> = { alice: aliceDb, bob: bobDb, carol: carolDb };
+      const seedX = async (code: string, match: MatchState, idleMs = 0) => {
+        await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+          await ctx.firestore().collection('onlineRooms').doc(code).set({
+            roomCode: code,
+            hostUserId: 'alice',
+            status: 'playing',
+            version: 1,
+            connectedPlayers: match.players.map((p, i) => ({ userId: p.id, name: p.name, avatarColor: p.avatarColor, isHost: i === 0 })),
+            matchState: clean(match),
+            lastActionAt: ts(idleMs),
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+          });
+        });
+      };
+      const put = (uid: string, code: string, next: MatchState) =>
+        allDbs[uid].collection('onlineRooms').doc(code).update({
+          matchState: clean(next),
+          status: next.isFinished ? 'finished' : 'playing',
+          version: 2,
+          lastActionAt: serverNow(),
+          updatedAt: Date.now()
+        });
+
+      // Kaksinpeli: Bob luovuttaa, Alice voittaa.
+      const two = freshMatch(101, 1, 2);
+      await seedX('ROOM-F1', two);
+      const bobQuits = forfeitX01(two, 'bob');
+      must(bobQuits.isFinished && bobQuits.winnerPlayerId === 'alice', 'Test setup: Alice should win by forfeit');
+      await assertFails(put('bob', 'ROOM-F1', forfeitX01(two, 'alice'))); // toisen puolesta ilman aikakatkaisua
+      await assertFails(put('carol', 'ROOM-F1', bobQuits)); // ulkopuolinen
+      await assertFails(put('bob', 'ROOM-F1', { ...bobQuits, winnerPlayerId: 'bob' })); // luovuttaja voittajaksi
+      await assertFails(put('bob', 'ROOM-F1', { ...bobQuits, playerScores: { ...bobQuits.playerScores, alice: 0 } })); // pisteet muuttuvat
+      await assertFails(
+        bobDb.collection('onlineRooms').doc('ROOM-F1').update({
+          matchState: clean(bobQuits), status: 'finished', version: 2, lastActionAt: ts(0), updatedAt: Date.now() // sovelluksen oma kello
+        })
+      );
+      await assertSucceeds(put('bob', 'ROOM-F1', bobQuits));
+      await assertFails(bobDb.collection('onlineRooms').doc('ROOM-F1').delete()); // isäntä ei luovuttanut
+      console.log('  OK: self-forfeit ends a 2-player match; forged forfeits and client timestamps blocked.');
+
+      // Aikakatkaisu: vuorossa olevan Alicen voi merkitä luovuttaneeksi vasta 5 minuutin jälkeen.
+      const t = freshMatch(101, 1, 2);
+      const aliceTimedOut = forfeitX01(t, 'alice');
+      await seedX('ROOM-F2', t, 60 * 1000);
+      await assertFails(put('bob', 'ROOM-F2', aliceTimedOut));
+      await seedX('ROOM-F2', t, 6 * 60 * 1000);
+      await assertSucceeds(put('bob', 'ROOM-F2', aliceTimedOut));
+      await assertSucceeds(bobDb.collection('onlineRooms').doc('ROOM-F2').delete()); // luovuttaneen isännän päättynyt huone
+      await seedX('ROOM-F3', t, 6 * 60 * 1000);
+      await assertFails(put('alice', 'ROOM-F3', forfeitX01(t, 'bob'))); // vain vuorossa olevan voi merkitä
+      console.log('  OK: timeout forfeit only after 5 minutes and only for the player on turn.');
+
+      // Kolme pelaajaa: Alice luovuttaa kesken vuoron, peli jatkuu Bobilla ja Carolilla.
+      let m3 = initializeMatch([alicePlayer, bobPlayer, carolPl], 101, 'double_out', 1, 2, 'online');
+      m3 = engineThrow(m3, 20, 3);
+      await seedX('ROOM-F4', m3);
+      const aliceQuits = forfeitX01(m3, 'alice');
+      must(!aliceQuits.isFinished && aliceQuits.activePlayerIndex === 1 && aliceQuits.currentTurnDarts.length === 0, 'Test setup: turn should pass to Bob');
+      await assertFails(put('alice', 'ROOM-F4', { ...aliceQuits, activePlayerIndex: 2 })); // vuoro ohittaisi Bobin
+      await assertFails(put('alice', 'ROOM-F4', { ...aliceQuits, isFinished: true, winnerPlayerId: 'bob' })); // kaksi pelaajaa jäljellä
+      await assertSucceeds(put('alice', 'ROOM-F4', aliceQuits));
+      let s3 = aliceQuits;
+      const step = async (sector: number, mult: Multiplier) => {
+        const uid = activeUid(s3);
+        s3 = engineThrow(s3, sector, mult);
+        await assertSucceeds(put(uid, 'ROOM-F4', s3));
+      };
+      await step(20, 1); await step(20, 1); await step(20, 1); // Bob -> Carol
+      must(activeUid(s3) === 'carol', 'Test setup: Carol should be on turn');
+      await step(20, 1); await step(20, 1);
+      const carolEnd = engineThrow(s3, 20, 1);
+      must(activeUid(carolEnd) === 'bob', 'Test setup: forfeited Alice should be skipped');
+      await assertFails(
+        put('carol', 'ROOM-F4', { ...carolEnd, activePlayerIndex: 0, turnStartScore: { ...s3.turnStartScore, alice: s3.playerScores.alice } })
+      ); // vuoro luovuttaneelle
+      await assertSucceeds(put('carol', 'ROOM-F4', carolEnd));
+      s3 = carolEnd;
+      await assertFails(put('alice', 'ROOM-F4', engineThrow(s3, 20, 3))); // luovuttanut ei heitä
+      const bobQuits3 = forfeitX01(s3, 'bob');
+      must(bobQuits3.isFinished && bobQuits3.winnerPlayerId === 'carol', 'Test setup: Carol should win');
+      await assertSucceeds(put('bob', 'ROOM-F4', bobQuits3));
+      console.log('PASS 40: x01 forfeits: self, timeout (server clock) and 3-player continuation verified.');
+
+      // PASS 41: luovutus verkko-Cricketissä (3 pelaajaa): kesken jääneet tikat kirjataan vuoroksi,
+      // luovuttanut ohitetaan, ja aikakatkaisu toimii vain 5 minuutin jälkeen.
+      let c = createCricket([crPlayer('alice'), crPlayer('bob'), crPlayer('carol')], 1000, 'cr_F');
+      c = cricketThrow(c, crDart(20, 1));
+      const seedC = async (state: CricketState, idleMs = 0) => {
+        await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+          await ctx.firestore().collection('onlineCricketRooms').doc('CRF').set({
+            roomCode: 'CRF',
+            hostUserId: 'alice',
+            hostName: 'alice',
+            status: 'playing',
+            version: 1,
+            connectedPlayers: ['alice', 'bob', 'carol'].map((id, i) => ({ userId: id, name: id, avatarColor: '#fff', isHost: i === 0 })),
+            cricket: strip(state),
+            lastActionAt: ts(idleMs),
+            createdAt: Date.now(),
+            updatedAt: Date.now()
+          });
+        });
+      };
+      const crDbs: Record<string, typeof aliceDb> = { alice: aliceDb, bob: bobDb, carol: carolDb };
+      const putC = (uid: string, next: CricketState) =>
+        roomDoc(crDbs[uid], 'CRF').update({
+          cricket: strip(next),
+          status: next.isFinished ? 'finished' : 'playing',
+          version: 9,
+          lastActionAt: serverNow(),
+          updatedAt: Date.now()
+        });
+      await seedC(c);
+      const aq = forfeitCricket(c, 'alice');
+      must(aq.turns.length === 1 && aq.activePlayerIndex === 1, 'Test setup: Alice turn recorded, Bob on turn');
+      await assertFails(putC('alice', { ...aq, turns: c.turns })); // heitetyt tikat hukattu
+      await assertFails(putC('bob', aq)); // toisen puolesta ilman aikakatkaisua
+      await assertSucceeds(putC('alice', aq));
+      c = aq;
+      for (let i = 0; i < 3; i++) {
+        const uid = c.players[c.activePlayerIndex].id;
+        c = cricketThrow(c, crDart(0));
+        await assertSucceeds(putC(uid, c));
+      }
+      must(c.players[c.activePlayerIndex].id === 'carol', 'Test setup: Carol should be on turn');
+      const carolEnds = cricketEndTurn(c);
+      must(carolEnds.players[carolEnds.activePlayerIndex].id === 'bob', 'Test setup: Alice should be skipped');
+      await assertFails(putC('carol', { ...carolEnds, activePlayerIndex: 0 })); // vuoro luovuttaneelle
+      await assertSucceeds(putC('carol', carolEnds));
+      c = carolEnds;
+      const bobTimedOut = forfeitCricket(c, 'bob');
+      must(bobTimedOut.isFinished && bobTimedOut.winnerPlayerId === 'carol', 'Test setup: Carol should win');
+      await assertFails(putC('carol', bobTimedOut)); // Bob heitti juuri
+      await seedC(c, 6 * 60 * 1000);
+      await assertFails(putC('carol', { ...bobTimedOut, winnerPlayerId: 'alice' })); // luovuttanut voittajaksi
+      await assertSucceeds(putC('carol', bobTimedOut));
+      await assertSucceeds(roomDoc(carolDb, 'CRF').delete()); // luovuttaneen isännän päättynyt huone
+      console.log('PASS 41: Cricket forfeits: turn recorded, forfeited player skipped, timeout and winner verified.');
+    }
 
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {

@@ -12,6 +12,8 @@ import { loginWithGoogle } from '../../firebase/config';
 import { finishRuleLabel, initializeMatch } from '../../engine/scoring';
 import { bestOfText } from '../../engine/matchStats';
 import { ActiveGameView } from '../game/ActiveGameView';
+import { ForfeitBar, ForfeitConfirm } from './ForfeitControls';
+import { forfeiterRecord, hasForfeited, remainingPlayers } from '../../engine/forfeit';
 import {
   Globe,
   Copy,
@@ -64,6 +66,9 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   const [isJoining, setIsJoining] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  // [AI] Kesken olevasta ottelusta poistuminen on luovutus, joten se vahvistetaan ensin.
+  const [confirmForfeit, setConfirmForfeit] = useState(false);
+  const [isForfeiting, setIsForfeiting] = useState(false);
 
   // Match configuration for new room
   const [mode, setMode] = useState<GameMode>(501);
@@ -125,20 +130,56 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
 
   // [AI] Poistuminen huoneesta. Isäntä poistaa päättyneen tai odottavan huoneen,
   // jotta vanhat huoneet eivät jää tietokantaan; odottavan huoneen muut pelaajat saavat ilmoituksen.
+  // Kesken olevasta ottelusta poistuminen on luovutus (vahvistetaan ensin, ks. handleForfeitAndLeave).
   const handleLeaveRoom = async () => {
     const room = currentRoom;
+    const uid = currentUser?.uid;
+    const match = room?.matchState;
+    if (
+      room?.status === 'playing' &&
+      match &&
+      uid &&
+      !match.isFinished &&
+      match.players.some((p) => p.id === uid) &&
+      !hasForfeited(match, uid)
+    ) {
+      setConfirmForfeit(true);
+      return;
+    }
     setCurrentRoom(null);
+    // Luovuttaneen isännän päättyneen huoneen voi poistaa kuka tahansa pelaaja (säännöt sallivat sen).
+    const hostLeft = !!match && hasForfeited(match, room?.hostUserId ?? '');
     const canDelete =
       !!room &&
       !!currentUser &&
-      room.hostUserId === currentUser.uid &&
-      (room.status === 'finished' || room.status === 'waiting'); // [AI] odottava huone poistuu isännän mukana, muut saavat ilmoituksen
+      ((room.hostUserId === currentUser.uid && (room.status === 'finished' || room.status === 'waiting')) || // [AI] odottava huone poistuu isännän mukana, muut saavat ilmoituksen
+        (room.status === 'finished' && hostLeft));
     if (room && canDelete) {
       try {
         await FirestoreService.deleteRoom(room.roomCode);
       } catch (err) {
         console.warn('Huoneen poisto epäonnistui:', err);
       }
+    }
+  };
+
+  // [AI] Luovutus ja poistuminen. Jos ottelu päättyy (vastustaja voittaa), luovuttaja saa sen tappiona
+  // historiaansa; jos peli jatkuu muilla, luovuttajalle tallennetaan oma päättynyt kopio ilman voittoa.
+  const handleForfeitAndLeave = async () => {
+    const room = currentRoom;
+    if (!room || !currentUser) return;
+    setIsForfeiting(true);
+    try {
+      const next = await FirestoreService.forfeitRoomPlayer(room.roomCode, currentUser.uid);
+      saveFinishedMatchOnce(next.isFinished ? next : forfeiterRecord(next));
+      setConfirmForfeit(false);
+      setCurrentRoom(null);
+    } catch (err) {
+      console.error(err);
+      setConfirmForfeit(false);
+      setErrorMsg(isFi ? 'Luovutus epäonnistui. Yritä uudelleen.' : 'Forfeit failed. Please try again.');
+    } finally {
+      setIsForfeiting(false);
     }
   };
 
@@ -378,6 +419,36 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
             {isFi ? 'Poistu huoneesta' : 'Leave Room'}
           </button>
         </div>
+
+        {errorMsg && (
+          <div className="max-w-4xl mx-auto mb-3 bg-red-500/20 border border-red-500/50 text-red-200 px-4 py-3 rounded-lg text-xs font-medium flex items-center gap-2">
+            <ShieldAlert className="w-4 h-4 text-red-400 shrink-0" />
+            <span>{errorMsg}</span>
+          </div>
+        )}
+
+        <ForfeitBar
+          players={currentRoom.matchState.players}
+          forfeitedPlayerIds={currentRoom.matchState.forfeitedPlayerIds}
+          activePlayerId={currentRoom.matchState.players[currentRoom.matchState.activePlayerIndex]?.id}
+          myId={currentUser?.uid}
+          lastActionAt={currentRoom.lastActionAt}
+          isPlaying={currentRoom.status === 'playing' && !currentRoom.matchState.isFinished}
+          onClaimTimeout={async () => {
+            const active = currentRoom.matchState.players[currentRoom.matchState.activePlayerIndex];
+            if (active) await FirestoreService.forfeitRoomPlayer(currentRoom.roomCode, active.id);
+          }}
+          language={language}
+        />
+
+        <ForfeitConfirm
+          open={confirmForfeit}
+          othersContinue={remainingPlayers(currentRoom.matchState.players, currentRoom.matchState.forfeitedPlayerIds).length > 2}
+          busy={isForfeiting}
+          onConfirm={handleForfeitAndLeave}
+          onCancel={() => setConfirmForfeit(false)}
+          language={language}
+        />
 
         <ActiveGameView
           preferredDoubles={preferredDoubles}

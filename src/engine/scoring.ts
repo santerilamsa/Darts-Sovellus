@@ -1,5 +1,6 @@
 /** @file Applies darts rules, advances matches and computes player statistics. Code provenance requires author verification. */
 
+import { nextActiveIndex } from './forfeit';
 import {
   DartThrow,
   FinishRule,
@@ -311,7 +312,7 @@ export function processThrow(state: MatchState, dart: DartThrow): {
     };
 
     // Move to next player
-    const nextPlayerIndex = (state.activePlayerIndex + 1) % state.players.length;
+    const nextPlayerIndex = nextActiveIndex(state.players, state.forfeitedPlayerIds, state.activePlayerIndex);
     const nextPlayer = state.players[nextPlayerIndex];
 
     const restoredScores = {
@@ -443,7 +444,8 @@ export function processThrow(state: MatchState, dart: DartThrow): {
     });
 
     // Rotate starting player for the next leg
-    const nextLegStartingPlayerIndex = (state.completedLegs.length + 1) % state.players.length;
+    // [AI] Luovuttaneet pelaajat ohitetaan (ilman luovutuksia sama kuin (legit + 1) % pelaajat).
+    const nextLegStartingPlayerIndex = nextActiveIndex(state.players, state.forfeitedPlayerIds, state.completedLegs.length % state.players.length);
 
     const nextState: MatchState = {
       ...state,
@@ -490,7 +492,7 @@ export function processThrow(state: MatchState, dart: DartThrow): {
       checkoutHit: false
     };
 
-    const nextPlayerIndex = (state.activePlayerIndex + 1) % state.players.length;
+    const nextPlayerIndex = nextActiveIndex(state.players, state.forfeitedPlayerIds, state.activePlayerIndex);
     const nextPlayer = state.players[nextPlayerIndex];
 
     const updatedScores = {
