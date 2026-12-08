@@ -48,7 +48,7 @@ import { MultiplayerView } from './components/multiplayer/MultiplayerView';
 import { TrainingView } from './components/training/TrainingView';
 import { sounds } from './engine/audio';
 import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch } from './engine/guestMatches';
-import { flushPendingUploads, queueMatchUpload } from './engine/cloudSync';
+import { flushPendingUploads, mergeMatches, queueMatchUpload } from './engine/cloudSync';
 
 /** Coordinates authentication, navigation, settings and the active match.  @remarks Code provenance requires author verification. */
 export default function App() {
@@ -93,9 +93,14 @@ export default function App() {
   // [AI] Kasvatetaan "Yritä uudelleen" -painikkeella, jolloin haku tehdään uudestaan.
   const [leaderboardReload, setLeaderboardReload] = useState(0);
 
+  // [AI] Käyttäjä, jonka pilvihistoria on saatu haettua. Ennen sitä paikallinen historia voi olla vajaa
+  // (uusi laite, ei verkkoa), eikä siitä laskettu yhteenveto saa korvata pilvessä olevaa.
+  const [historySyncedFor, setHistorySyncedFor] = useState<string | null>(null);
+
   // Päivittää oman yhteenvedon pilveen, kun 301/501-tilastot muuttuvat.
   useEffect(() => {
     if (!currentUser || !profile || profile.id !== currentUser.uid || !authReady) return;
+    if (historySyncedFor !== currentUser.uid) return;
     const entry = buildLeaderboardEntry(
       matchHistory,
       currentUser.uid,
@@ -111,7 +116,28 @@ export default function App() {
       lastLeaderboardUpload.current = ''; // yritetään uudelleen seuraavalla muutoksella
       console.warn('Leaderboard upload warning:', err);
     });
-  }, [matchHistory, currentUser, profile, authReady]);
+  }, [matchHistory, currentUser, profile, authReady, historySyncedFor]);
+
+  // [AI] Yhdistää pilven ottelut paikalliseen historiaan ja merkitsee historian täydeksi.
+  const applyCloudMatches = (userId: string, cloudMatches: MatchState[], first: MatchState[] = []) => {
+    if (cloudMatches.length > 0 || first.length > 0) {
+      const merged = mergeMatches(first, StorageService.getMatchHistory(), cloudMatches);
+      setMatchHistory(merged);
+      StorageService.saveMatchHistory(merged);
+    }
+    setHistorySyncedFor(userId);
+  };
+
+  // [AI] Jos historian haku epäonnistui kirjautuessa, yritetään uudelleen, kun tulostaulu avataan.
+  useEffect(() => {
+    if (currentPage !== 'leaderboard' || !currentUser || historySyncedFor === currentUser.uid) return;
+    const uid = currentUser.uid;
+    FirestoreService.getMatches(uid)
+      .then((cloudMatches) => {
+        if (auth.currentUser?.uid === uid) applyCloudMatches(uid, cloudMatches);
+      })
+      .catch((err) => console.warn('Match history sync warning:', err));
+  }, [currentPage, currentUser, leaderboardReload]);
 
   // Haetaan muiden yhteenvedot, kun tulostaulu avataan.
   useEffect(() => {
@@ -157,6 +183,7 @@ export default function App() {
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
+      setHistorySyncedFor(null);
       // [A] Admin-tila nollataan aina ensin; oikeus haetaan vain kirjautuneelle.
       setIsAdmin(false);
       if (user) {
@@ -293,21 +320,9 @@ export default function App() {
         if (isStale()) return;
         // [AI] Vierasottelut siirretään käyttäjän nimiin (tunnus vaihdetaan) ja tallennetaan pilveen.
         const adoptedMatches = guestMatches.map((m) => adoptGuestMatch(m, user.uid, ownPlayer.name));
-        if ((cloudMatches && cloudMatches.length > 0) || adoptedMatches.length > 0) {
-          // Yhdistetään ID:n perusteella. Vierasottelut ensin, jotta niissä on pilviprofiilin oikea nimi
-          // (paikallisesti ne siirrettiin aiemmin väliaikaisella nimellä).
-          const existingIds = new Set<string>();
-          const merged: MatchState[] = [];
-          [...adoptedMatches, ...StorageService.getMatchHistory(), ...(cloudMatches ?? [])].forEach((cm) => {
-            if (!existingIds.has(cm.id)) {
-              merged.push(cm);
-              existingIds.add(cm.id);
-            }
-          });
-          merged.sort((a, b) => b.createdAt - a.createdAt);
-          setMatchHistory(merged);
-          StorageService.saveMatchHistory(merged);
-        }
+        // Yhdistetään ID:n perusteella. Vierasottelut ensin, jotta niissä on pilviprofiilin oikea nimi
+        // (paikallisesti ne siirrettiin aiemmin väliaikaisella nimellä).
+        applyCloudMatches(user.uid, cloudMatches, adoptedMatches);
       } catch (err) {
         console.warn('Firebase profile/match sync warning:', err);
         if (isStale()) return;

@@ -11,6 +11,15 @@ export function isCloudMatch(match: MatchState): boolean {
   return !match.practice && [101, 301, 501].includes(match.mode);
 }
 
+/** Yhdistää ottelulistat tunnuksen perusteella (aiempi lista voittaa) ja järjestää uusimmasta vanhimpaan. */
+export function mergeMatches(...lists: MatchState[][]): MatchState[] {
+  const byId = new Map<string, MatchState>();
+  lists.flat().forEach((m) => {
+    if (!byId.has(m.id)) byId.set(m.id, m);
+  });
+  return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
+}
+
 /** Lisää ottelun lähetysjonoon, jos se kuuluu pilveen. */
 export function queueMatchUpload(userId: string, match: MatchState): void {
   if (isCloudMatch(match)) StorageService.addPendingUpload(userId, match.id);

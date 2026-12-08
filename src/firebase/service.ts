@@ -7,6 +7,7 @@ import {
   getDoc,
   getDocFromServer,
   getDocs,
+  getDocsFromServer,
   query,
   where,
   onSnapshot,
@@ -272,7 +273,9 @@ export class FirestoreService {
     try {
       // [AI] Vain käyttäjän omat kopiot. Kaikki haetaan (ei limit-rajaa), jotta uusimmat eivät jää pois;
       // järjestys tehdään tässä, koska orderBy toisella kentällä vaatisi erillisen indeksin.
-      const own = await getDocs(query(collection(db, matchesPath), where('createdBy', '==', userId)));
+      // [AI] Palvelimelta: ilman verkkoa getDocs voi palauttaa tyhjän välimuistin ilman virhettä,
+      // jolloin vajaa historia näyttäisi täydeltä.
+      const own = await getDocsFromServer(query(collection(db, matchesPath), where('createdBy', '==', userId)));
       const byId = new Map<string, MatchState>();
       own.docs.forEach((docSnap) => {
         const match = docSnap.data() as MatchState;
