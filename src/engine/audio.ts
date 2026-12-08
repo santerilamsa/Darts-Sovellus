@@ -46,17 +46,32 @@ class SoundController {
         osc.start(now);
         osc.stop(now + 0.35);
       } else if (isTriple) {
-        osc.type = 'triangle';
-        osc.frequency.setValueAtTime(440, now);
-        osc.frequency.exponentialRampToValueAtTime(660, now + 0.12);
+        // [AI] Pehmeä kaksisävelinen kilahdus. Aiempi kolmioaalto alkoi suoraan täydellä voimakkuudella,
+        // mikä kuulosti särinältä; siniaalto ja lyhyt nousu (12 ms) poistavat naksahduksen.
+        const overtone = this.ctx.createOscillator();
+        const overtoneGain = this.ctx.createGain();
 
-        gain.gain.setValueAtTime(0.3, now);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(659.25, now); // E5
+        osc.frequency.exponentialRampToValueAtTime(880, now + 0.08); // A5
+        overtone.type = 'sine';
+        overtone.frequency.setValueAtTime(1318.51, now + 0.06); // E6
+
+        gain.gain.setValueAtTime(0.0001, now);
+        gain.gain.exponentialRampToValueAtTime(0.22, now + 0.012);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        overtoneGain.gain.setValueAtTime(0.0001, now + 0.06);
+        overtoneGain.gain.exponentialRampToValueAtTime(0.07, now + 0.075);
+        overtoneGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
 
         osc.connect(gain);
+        overtone.connect(overtoneGain);
         gain.connect(this.ctx.destination);
+        overtoneGain.connect(this.ctx.destination);
         osc.start(now);
-        osc.stop(now + 0.25);
+        overtone.start(now + 0.06);
+        osc.stop(now + 0.3);
+        overtone.stop(now + 0.3);
       } else if (isDouble) {
         osc.type = 'sine';
         osc.frequency.setValueAtTime(329.63, now); // E4
