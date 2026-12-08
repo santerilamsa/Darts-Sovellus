@@ -626,6 +626,9 @@ export default function App() {
     setActiveTraining(null);
     setActiveCricket(null);
     setActiveParty(null);
+    // Historiat luetaan uudelleen, jottei tilin poistossa poistettu data jää näkyviin muistista.
+    setTrainingHistory(StorageService.getTrainingHistory());
+    setCricketHistory(StorageService.getCricketHistory());
     setCurrentPage('dashboard');
   };
 

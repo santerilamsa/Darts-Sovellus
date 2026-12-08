@@ -154,8 +154,8 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
     try {
       const deletedUserId = currentUser?.uid;
       await deleteUserAccount(!isGoogleOnly ? deletePassword : undefined);
-      // [AI] Poistetun tilin lähettämättömiä otteluita ei säilytetä laitteella.
-      if (deletedUserId) StorageService.removePendingUploadsFor(deletedUserId);
+      // [AI] Poistetun tilin lähettämättömiä otteluita, harjoituksia ja Cricket-pelejä ei säilytetä laitteella.
+      if (deletedUserId) StorageService.removeAccountData(deletedUserId);
       setShowDeleteModal(false);
       if (onLogout) {
         await onLogout();
