@@ -20,18 +20,6 @@ Sovellus on PWA, eli sen voi asentaa suoraan selaimesta ilman sovelluskauppaa. O
 2. Paina **Jaa**-painiketta (neliö, josta lähtee nuoli ylös).
 3. Valitse **Lisää Koti-valikkoon** ja paina **Lisää**.
 
-### Tietokone (Chrome tai Edge)
-
-Avaa osoite ja paina osoiterivin oikeassa reunassa näkyvää asennuskuvaketta.
-
-### Hyvä tietää
-
-- Avaa asennettu sovellus verkossa ennen offline-käyttöä. Sen jälkeen vieraspelit toimivat myös ilman verkkoa.
-- Kirjautuminen ja verkkopeli vaativat yhteyden. Kirjautuneena ilman verkkoa pelattu ottelu tallentuu laitteelle ja lähetetään pilveen, kun sovellus on taas käytössä verkossa. Uloskirjautuminen ennen sitä poistaa lähettämättömän ottelun.
-- Uusi versio latautuu, kun sovellus avataan tai päivitetään verkossa.
-- iPhonessa asennetun sovelluksen tallennustila on erillään Safarista, joten Safarissa vieraana pelatut pelit eivät näy siinä.
-- Puhelimessa sovelluksen saa pois painamalla kuvaketta pitkään. Tietokoneella se poistetaan sovellusikkunan valikosta.
-
 ## Teknologiapino
 
 | Osa | Teknologia |
@@ -43,23 +31,6 @@ Avaa osoite ja paina osoiterivin oikeassa reunassa näkyvää asennuskuvaketta.
 | Tietokanta | Cloud Firestore |
 | CI | GitHub Actions |
 
-## Asennus ja käynnistys
-
-Vaatimukset: **Node.js** (CI käyttää versiota 24) ja **npm**.
-
-```bash
-git clone https://github.com/santerilamsa/Darts-Sovellus.git
-cd Darts-Sovellus
-npm install
-npm run dev
-```
-
-Sovellus aukeaa osoitteessa <http://localhost:3000>.
-
-### Firebase-asetukset
-
-Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (projekti `darts-sovellus`), joten kehityskäyttöön ei tarvita erillisiä asetuksia.
-
 ### Komennot
 
 | Komento | Kuvaus |
@@ -70,18 +41,6 @@ Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (pro
 | `npm test` | Ajaa yksikkötestit |
 | `npm run test:e2e` | Ajaa Playwright-päästä päähän -testit selaimessa |
 | `npm run test:rules:emulator` | Testaa Firestore-säännöt Firebase-emulaattorilla |
-
-Firebase-emulaattori vaatii Javan version 21 tai uudemman.
-
-### Julkaisu
-
-Kun koodi viedään `main`-haaraan, GitHub Actions ajaa tyyppitarkistuksen, testit ja buildin, julkaisee sivuston Firebase Hostingiin ja julkaisee Firestore-säännöt tiedostosta `firestore.rules`. Sääntöjen julkaisu vaatii, että palvelutilillä (`FIREBASE_SERVICE_ACCOUNT_DARTS_SOVELLUS`) on rooli **Firebase Rules Admin**. Jos oikeutta ei ole, vaihe epäonnistuu kaatamatta sivuston julkaisua, ja säännöt voi julkaista käsin:
-
-```bash
-firebase deploy --only firestore:rules
-```
-
-CI:n ja julkaisun voi käynnistää myös käsin Actions-välilehdeltä (**Run workflow**).
 
 ## Ominaisuudet
 
