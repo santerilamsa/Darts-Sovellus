@@ -109,6 +109,8 @@ export interface MatchState {
   
   isFinished: boolean;
   winnerPlayerId?: string;
+  // Verkko-ottelussa luovuttaneet pelaajat: heidän vuoronsa ohitetaan, viimeinen jäljelle jäänyt voittaa.
+  forfeitedPlayerIds?: string[];
   // Aloitussääntö; puuttuu vanhoista otteluista (= Straight In).
   startRule?: StartRule;
   // Ennen peliä valitut suosikkituplat (1-20) tärkeysjärjestyksessä. Puuttuu = käytetään asetusten oletusta.
@@ -372,6 +374,8 @@ export interface CricketState {
   events: CricketEvent[];
   isFinished: boolean;
   winnerPlayerId?: string;
+  // Verkkopelissä luovuttaneet pelaajat: heidän vuoronsa ohitetaan, viimeinen jäljelle jäänyt voittaa.
+  forfeitedPlayerIds?: string[];
   createdAt: number;
   updatedAt: number;
   finishedAt?: number;

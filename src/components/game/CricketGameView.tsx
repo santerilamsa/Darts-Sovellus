@@ -58,6 +58,8 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
   const activePlayer = state.players[state.activePlayerIndex];
   const solo = state.players.length === 1;
   const online = myPlayerId !== undefined;
+  // [AI] Verkkopelissä kesken pelin poistuminen on luovutus (paitsi jos pelaaja on jo luovuttanut).
+  const forfeits = online && !state.isFinished && !state.forfeitedPlayerIds?.includes(myPlayerId ?? '');
   // Verkossa vain vuorossa oleva pelaaja syöttää tikat; paikallisesti aina.
   // [AI] Botti heittää automaattisesti omalla vuorollaan (vain paikallisessa pelissä).
   const botLevel = !online && !state.isFinished ? activePlayer?.bot : undefined;
@@ -92,12 +94,20 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
       {confirmAbandon && (
         <div className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4" role="dialog" aria-modal="true">
           <div className="bg-panel border border-line rounded-xl max-w-sm w-full p-5 space-y-4">
-            <h2 className="text-lg font-semibold text-chalk">{online ? (isFi ? 'Poistutaanko huoneesta?' : 'Leave the room?') : isFi ? 'Lopetetaanko peli?' : 'End this game?'}</h2>
+            <h2 className="text-lg font-semibold text-chalk">
+              {forfeits
+                ? isFi ? 'Luovutetaanko peli?' : 'Forfeit the game?'
+                : online ? (isFi ? 'Poistutaanko huoneesta?' : 'Leave the room?') : isFi ? 'Lopetetaanko peli?' : 'End this game?'}
+            </h2>
             <p className="text-sm text-stone-400">
-              {online
+              {forfeits
                 ? isFi
-                  ? 'Peli keskeytyy muilta pelaajilta eikä sitä tallenneta tilastoihin.'
-                  : 'The game is interrupted for the other players and is not saved to statistics.'
+                  ? 'Poistuminen kesken pelin on luovutus. Jos jäljelle jää yksi pelaaja, hän voittaa; muuten peli jatkuu muilla. Sinulle kirjataan tappio.'
+                  : 'Leaving during the game is a forfeit. If one player remains, they win; otherwise the others continue. You get a loss.'
+                : online
+                ? isFi
+                  ? 'Voit poistua huoneesta. Peli jatkuu muilla pelaajilla.'
+                  : 'You can leave the room. The game continues for the other players.'
                 : isFi
                   ? 'Keskeneräistä peliä ei tallenneta tilastoihin.'
                   : 'The unfinished game will not be saved to statistics.'}
@@ -115,7 +125,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
                 onClick={onAbandon}
                 className="px-4 py-2.5 rounded-lg text-sm font-semibold bg-red-950/60 text-red-200 border border-red-500/40 hover:bg-red-900/60 min-h-[44px]"
               >
-                {online ? (isFi ? 'Poistu' : 'Leave') : isFi ? 'Lopeta' : 'End'}
+                {forfeits ? (isFi ? 'Luovuta ja poistu' : 'Forfeit and leave') : online ? (isFi ? 'Poistu' : 'Leave') : isFi ? 'Lopeta' : 'End'}
               </button>
             </div>
           </div>
