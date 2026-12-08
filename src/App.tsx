@@ -48,7 +48,7 @@ import { MultiplayerView } from './components/multiplayer/MultiplayerView';
 import { TrainingView } from './components/training/TrainingView';
 import { sounds } from './engine/audio';
 import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch } from './engine/guestMatches';
-import { flushPendingUploads, mergeMatches, queueMatchUpload } from './engine/cloudSync';
+import { flushPendingUploads, mergeMatches, queueMatchUpload, queueMissingLongMatches } from './engine/cloudSync';
 
 /** Coordinates authentication, navigation, settings and the active match.  @remarks Code provenance requires author verification. */
 export default function App() {
@@ -125,6 +125,7 @@ export default function App() {
       setMatchHistory(merged);
       StorageService.saveMatchHistory(merged);
     }
+    queueMissingLongMatches(userId, cloudMatches);
     setHistorySyncedFor(userId);
   };
 
@@ -134,7 +135,9 @@ export default function App() {
     const uid = currentUser.uid;
     FirestoreService.getMatches(uid)
       .then((cloudMatches) => {
-        if (auth.currentUser?.uid === uid) applyCloudMatches(uid, cloudMatches);
+        if (auth.currentUser?.uid !== uid) return;
+        applyCloudMatches(uid, cloudMatches);
+        void flushPendingUploads(uid, FirestoreService.uploadMatch);
       })
       .catch((err) => console.warn('Match history sync warning:', err));
   }, [currentPage, currentUser, leaderboardReload]);
@@ -284,9 +287,11 @@ export default function App() {
             adoptGuestMatch(m, user.uid, fallbackProfile.nickname || fallbackProfile.firstName)
           );
           StorageService.saveProfile(fallbackProfile);
-          StorageService.saveMatchHistory(adoptedLocal);
+          // [AI] Mukaan myös tämän käyttäjän aiemmin lähettämättä jääneet ottelut.
+          const localHistory = mergeMatches(adoptedLocal, StorageService.getStashedMatches(user.uid));
+          StorageService.saveMatchHistory(localHistory);
           adoptedLocal.forEach((m) => queueMatchUpload(user.uid, m));
-          setMatchHistory(adoptedLocal);
+          setMatchHistory(localHistory);
         }
 
         const hint = registrationHint ?? (stored?.id === user.uid ? stored : undefined);
@@ -581,7 +586,7 @@ export default function App() {
 
   /** Clears the locally saved match history.  @remarks Code provenance requires author verification. */
   const handleClearData = () => {
-    StorageService.clearHistory();
+    StorageService.clearHistory(currentUser?.uid);
     setMatchHistory([]);
     setTrainingHistory([]);
     setCricketHistory([]);

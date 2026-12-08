@@ -5,6 +5,7 @@ import { UserProfile, PlayerStats } from '../../types/darts';
 import { getSkillLevel } from '../../engine/scoring';
 import { MIN_PASSWORD_LENGTH } from '../../engine/validation';
 import { changeUserPassword, deleteUserAccount } from '../../firebase/auth';
+import { StorageService } from '../../engine/storage';
 import { Calendar, Edit3, Shield, KeyRound, Trash2, AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
 
 interface ProfileViewProps {
@@ -151,7 +152,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
     setDeleteBusy(true);
     try {
+      const deletedUserId = currentUser?.uid;
       await deleteUserAccount(!isGoogleOnly ? deletePassword : undefined);
+      // [AI] Poistetun tilin lähettämättömiä otteluita ei säilytetä laitteella.
+      if (deletedUserId) StorageService.removePendingUploadsFor(deletedUserId);
       setShowDeleteModal(false);
       if (onLogout) {
         await onLogout();
