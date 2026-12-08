@@ -110,6 +110,20 @@ export function sanitizeSettings(raw: unknown): AppSettings {
   };
 }
 
+/**
+ * Asetukset, jotka jäävät laitteelle, kun käyttäjä kirjautuu ulos tai vaihtuu: vain kieli, teema, äänet ja värinä.
+ * Muut (suosikkituplat, oletuspeli ym.) ovat tilikohtaisia, eivätkä saa siirtyä seuraavan käyttäjän tilille.
+ */
+export function deviceSettings(s: AppSettings): AppSettings {
+  return {
+    ...DEFAULT_SETTINGS,
+    language: s.language,
+    theme: s.theme,
+    soundEnabled: s.soundEnabled,
+    hapticsEnabled: s.hapticsEnabled
+  };
+}
+
 /** Keeps unique favorite doubles 1-20 or 25 = Bull (numbers or numeric text) in priority order, up to the maximum. */
 export function sanitizePreferredDoubles(value: unknown): number[] {
   if (!Array.isArray(value)) return [];
