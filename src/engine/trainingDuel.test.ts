@@ -13,7 +13,7 @@ import {
 } from './trainingDuel';
 import { atcFinish, atcThrow, atcUndo } from './atc';
 import { checkout121Attempt, checkout121Undo } from './checkout121';
-import { halveItDart } from './halveit';
+import { halveItDart, halveItFinish } from './halveit';
 import { practiceThrow } from './shanghaiJdc';
 import { bobs27ThrowRound } from './bobs27';
 import { AtcState, Bobs27State, Checkout121State, HalveItState, JdcState } from '../types/darts';
@@ -95,6 +95,16 @@ export function runTrainingDuelTests(): { allPassed: boolean; results: TrainingD
   check('Halve-It: kierros päättää vuoron', h.active === 1 && (h.sessions[0] as HalveItState).score === 85);
   const hBack = duelUndo(h, 2100);
   check('Halve-It: kumoaminen avaa edellisen pelaajan kierroksen', hBack.active === 0 && (hBack.sessions[0] as HalveItState).currentDarts.length === 2);
+
+  // [AI] Halve-It: tuloksen tallennus kesken kierroksen hylkää keskeneräiset tikat, mutta ei ole kumoaminen.
+  let hq = createTrainingDuel('halveit', [A, B], false, 1000)!;
+  for (const p of [15, 0, 30, 0, 0, 0, 16]) hq = duelApply(hq, halveItDart(hq.sessions[hq.active] as HalveItState, p, 2000), 2000);
+  const hQuit = duelApply(hq, halveItFinish(hq.sessions[0] as HalveItState, 2200), 2200);
+  check('Halve-It: tallennus kesken kierroksen siirtää vuoron', hQuit.active === 1 && hQuit.sessions[0].isFinished);
+  check('Halve-It: hylätyt tikat poistuvat lokista', hQuit.log.join() === '0,0,0,1,1,1');
+  const hQuitBack = duelUndo(hQuit, 2300);
+  check('Halve-It: kumoaminen tallennuksen jälkeen kumoaa toisen pelaajan tikan', hQuitBack.active === 1 &&
+    (hQuitBack.sessions[1] as HalveItState).currentDarts.length === 2 && hQuitBack.sessions[0].isFinished);
 
   // Bob's 27: koko kierros kerralla.
   let bb = createTrainingDuel('bobs27', [A, B], true, 1000)!;

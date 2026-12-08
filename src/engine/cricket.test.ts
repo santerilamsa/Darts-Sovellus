@@ -64,6 +64,11 @@ export function runCricketTests(): { allPassed: boolean; results: CricketTestRes
   const turnUndo = cricketUndo(throwAll(base(), [dart(20, 1), dart(19, 1), dart(18, 1)]), 6003);
   check('Vuoron päättäneen tikan kumoaminen palauttaa vuoron samalle pelaajalle', turnUndo.activePlayerIndex === 0 && turnUndo.currentTurnDarts.length === 2 && turnUndo.turns.length === 0);
 
+  // [AI] Harjoitusmerkintä (bottipeli) säilyy kumotessa, muuten peli päätyisi tilastoihin.
+  const practiceUndone = cricketUndo(throwAll({ ...base(), practice: true }, [dart(20, 1), dart(19, 1)]), 6004);
+  check('Kumoaminen säilyttää harjoitusmerkinnän', practiceUndone.practice === true);
+  check('Tavalliseen peliin ei tule harjoitusmerkintää kumotessa', !('practice' in u1));
+
   // Voitto: a sulkee kaikki, b:llä ei pisteitä, a johtaa tasapisteissä (0 >= 0)
   let w = createCricket([player('a'), player('b')], 1000, 'w1');
   // Kahdeksan tikkaa: T20-T15 ja Bull kahdella tikalla (tuplabull + yksittäinen).
