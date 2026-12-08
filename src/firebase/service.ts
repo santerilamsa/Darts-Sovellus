@@ -66,6 +66,10 @@ export interface OnlineCricketRoom {
   updatedAt: number;
 }
 
+/** [AI] Onko jokainen muu pelaaja jo sulkenut näkymän (tai huoneessa ei ole muita)? */
+const othersGone = (room: OnlinePracticeRoom, userId: string) =>
+  room.connectedPlayers.every((p) => p.userId === userId || !!room.leftIds?.includes(p.userId));
+
 /** [AI] Verkkoharjoitushuone (Halve-It tai Around the Clock): jokainen pelaa omaa peliään, tilat ovat states-kentässä. */
 export interface OnlinePracticeRoom {
   roomCode: string;
@@ -81,6 +85,8 @@ export interface OnlinePracticeRoom {
     isHost: boolean;
   }[];
   states: Record<string, DuelPlayerState>;
+  // [AI] Loppuun pelanneet, jotka ovat sulkeneet näkymän (viimeinen poistuja poistaa huoneen).
+  leftIds?: string[];
   createdAt: number;
   updatedAt: number;
 }
@@ -426,6 +432,37 @@ export class FirestoreService {
   }
 
   /**
+   * [AI] Liittynyt pelaaja poistuu odottavasta x01-huoneesta, jottei ottelua voi aloittaa häntä vastaan.
+   * Palauttaa false, jos ottelu ehti alkaa (pelaaja on yhä mukana).
+   */
+  static async leaveRoom(roomCode: string, userId: string): Promise<boolean> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineRooms', roomCode);
+      return await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) return true;
+        const data = snap.data() as OnlineRoomData;
+        if (!data.connectedPlayers.some((p) => p.userId === userId)) return true;
+        if (data.status !== 'waiting') return false;
+        transaction.update(roomRef, {
+          connectedPlayers: data.connectedPlayers.filter((p) => p.userId !== userId),
+          'matchState.players': data.matchState.players.filter((p) => p.id !== userId),
+          [`matchState.playerScores.${userId}`]: deleteField(),
+          [`matchState.turnStartScore.${userId}`]: deleteField(),
+          [`matchState.legsWon.${userId}`]: deleteField(),
+          [`matchState.setsWon.${userId}`]: deleteField(),
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+        return true;
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /**
    * Real-time room listener
     @remarks Code provenance requires author verification. */
   static subscribeToRoom(
@@ -615,6 +652,33 @@ export class FirestoreService {
           updatedAt: Date.now()
         });
         return { ...data, connectedPlayers, cricket };
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /** [AI] Poistuminen odottavasta Cricket-huoneesta (ks. leaveRoom). */
+  static async leaveCricketRoom(roomCode: string, userId: string): Promise<boolean> {
+    const roomPath = `onlineCricketRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineCricketRooms', roomCode);
+      return await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) return true;
+        const data = snap.data() as OnlineCricketRoom;
+        if (!data.connectedPlayers.some((p) => p.userId === userId)) return true;
+        if (data.status !== 'waiting') return false;
+        transaction.update(roomRef, {
+          connectedPlayers: data.connectedPlayers.filter((p) => p.userId !== userId),
+          'cricket.players': data.cricket.players.filter((p) => p.id !== userId),
+          [`cricket.marks.${userId}`]: deleteField(),
+          [`cricket.points.${userId}`]: deleteField(),
+          'cricket.updatedAt': Date.now(),
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+        return true;
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);
@@ -838,7 +902,7 @@ export class FirestoreService {
 
   /**
    * Pelaaja poistuu harjoitushuoneesta: hänet poistetaan pelaajalistasta ja hänen tilansa poistetaan.
-   * Jos hän on viimeinen pelaaja, huone poistetaan kokonaan. Odotustilassa isäntä ei poistu tällä tavalla vaan poistaa huoneen.
+   * Jos muita ei ole enää paikalla, huone poistetaan kokonaan. Odotustilassa isäntä ei poistu tällä tavalla vaan poistaa huoneen.
    */
   static async leavePracticeRoom(roomCode: string, userId: string): Promise<void> {
     const roomPath = `onlinePracticeRooms/${roomCode}`;
@@ -849,13 +913,41 @@ export class FirestoreService {
         if (!snap.exists()) return;
         const data = snap.data() as OnlinePracticeRoom;
         if (!data.connectedPlayers.some((p) => p.userId === userId)) return;
-        if (data.connectedPlayers.length <= 1) {
+        if (othersGone(data, userId)) {
           transaction.delete(roomRef);
           return;
         }
         transaction.update(roomRef, {
           connectedPlayers: data.connectedPlayers.filter((p) => p.userId !== userId),
           [`states.${userId}`]: deleteField(),
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /**
+   * [AI] Loppuun pelannut pelaaja sulkee näkymän: tulos jää muiden tulostaulukkoon. Viimeinen poistuja poistaa huoneen.
+   */
+  static async exitFinishedPracticeRoom(roomCode: string, userId: string): Promise<void> {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlinePracticeRooms', roomCode);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) return;
+        const data = snap.data() as OnlinePracticeRoom;
+        if (!data.connectedPlayers.some((p) => p.userId === userId)) return;
+        if (othersGone(data, userId)) {
+          transaction.delete(roomRef);
+          return;
+        }
+        if (data.leftIds?.includes(userId)) return;
+        transaction.update(roomRef, {
+          leftIds: [...(data.leftIds ?? []), userId],
           version: (data.version || 1) + 1,
           updatedAt: Date.now()
         });
