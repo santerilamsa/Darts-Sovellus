@@ -825,7 +825,7 @@ export async function runEmulatorRulesTests() {
     await assertFails(bobDb.collection('onlineCricketRooms').doc('CRA').delete());
     await assertSucceeds(roomDoc(bobDb, 'CRA').get());
     await assertFails(unauthedDb.collection('onlineCricketRooms').doc('CRA').get());
-    await assertSucceeds(aliceDb.collection('onlineCricketRooms').doc('CRA').delete());
+    await assertFails(aliceDb.collection('onlineCricketRooms').doc('CRA').delete()); // [AI] käynnissä oleva peli
     console.log('PASS 33: Only the host can delete a Cricket room; signed-in users can read it.');
 
     // 34: julkinen tulostaulu (leaderboardStats)
@@ -1191,6 +1191,90 @@ export async function runEmulatorRulesTests() {
       await assertSucceeds(putC('carol', bobTimedOut));
       await assertSucceeds(roomDoc(carolDb, 'CRF').delete()); // luovuttaneen isännän päättynyt huone
       console.log('PASS 41: Cricket forfeits: turn recorded, forfeited player skipped, timeout and winner verified.');
+    }
+
+    // PASS 42: [AI] käynnissä olevaa huonetta isäntä ei voi poistaa (K6); liittynyt voi poistua aulasta (K7).
+    {
+      const seed = (collection: string, code: string, data: object) =>
+        testEnv!.withSecurityRulesDisabled(async (ctx) => {
+          await ctx.firestore().collection(collection).doc(code).set(JSON.parse(JSON.stringify(data)));
+        });
+      const ids = ['alice', 'bob', 'carol'];
+      const connected = (list: string[]) => list.map((id) => ({ userId: id, name: id, avatarColor: '#fff', isHost: id === 'alice' }));
+      const players: Player[] = ids.map((id) => ({ id, name: id, isGuest: false, avatarColor: '#fff' }));
+      const without = <T,>(map: Record<string, T>, id: string) => Object.fromEntries(Object.entries(map).filter(([k]) => k !== id));
+
+      const match = JSON.parse(JSON.stringify(initializeMatch(players, 501, 'double_out', 1, 2, 'online')));
+      const x01 = { roomCode: 'LOBBY1', hostUserId: 'alice', status: 'waiting', connectedPlayers: connected(ids), matchState: match, version: 3 };
+      const x01Without = (id: string) => ({
+        connectedPlayers: connected(ids.filter((i) => i !== id)),
+        'matchState.players': match.players.filter((p: Player) => p.id !== id),
+        'matchState.playerScores': without(match.playerScores, id),
+        'matchState.turnStartScore': without(match.turnStartScore, id),
+        'matchState.legsWon': without(match.legsWon, id),
+        'matchState.setsWon': without(match.setsWon, id),
+        version: 4,
+        updatedAt: Date.now()
+      });
+
+      const cricket = JSON.parse(JSON.stringify(createCricket(players)));
+      const cr = { roomCode: 'LOBBY2', hostUserId: 'alice', status: 'waiting', connectedPlayers: connected(ids), cricket, version: 3 };
+      const crWithout = (id: string) => ({
+        connectedPlayers: connected(ids.filter((i) => i !== id)),
+        'cricket.players': cricket.players.filter((p: Player) => p.id !== id),
+        'cricket.marks': without(cricket.marks, id),
+        'cricket.points': without(cricket.points, id),
+        version: 4,
+        updatedAt: Date.now()
+      });
+
+      for (const [collection, code, room, leave] of [
+        ['onlineRooms', 'LOBBY1', x01, x01Without],
+        ['onlineCricketRooms', 'LOBBY2', cr, crWithout]
+      ] as const) {
+        const ref = (db: typeof aliceDb) => db.collection(collection).doc(code);
+        // bob (keskimmäinen) ja carol (viimeinen) voivat poistua; toisen poistaminen ja isännän poistuminen estetään.
+        for (const [db, id] of [[bobDb, 'bob'], [testEnv.authenticatedContext('carol').firestore(), 'carol']] as const) {
+          await seed(collection, code, room);
+          await assertFails(ref(db).update(leave(id === 'bob' ? 'carol' : 'bob')));
+          await assertSucceeds(ref(db).update(leave(id)));
+        }
+        await seed(collection, code, room);
+        await assertFails(ref(aliceDb).update(leave('alice')));
+        await seed(collection, code, { ...room, status: 'playing' });
+        await assertFails(ref(bobDb).update(leave('bob')));
+        await assertFails(ref(aliceDb).delete());
+        await seed(collection, code, { ...room, status: 'finished' });
+        await assertSucceeds(ref(aliceDb).delete());
+      }
+      console.log('PASS 42: Host cannot delete a running room; a joined player can leave the lobby (x01, Cricket).');
+    }
+
+    // PASS 43: [AI] harjoitushuone ei jää tietokantaan (P4): isäntä voi poistua pelin aikana, ja viimeinen poistaa.
+    {
+      const ref = (db: typeof aliceDb) => db.collection('onlinePracticeRooms').doc('PGONE');
+      const connected = (list: string[]) => list.map((id) => ({ userId: id, name: id, avatarColor: '#fff', isHost: id === 'alice' }));
+      const state = (id: string, isFinished: boolean) => ({ ...JSON.parse(JSON.stringify(createDuelState('atc', id, id, 1000))), isFinished });
+      const seed = (states: Record<string, object>, extra: object = {}) =>
+        testEnv!.withSecurityRulesDisabled(async (ctx) => {
+          await ctx.firestore().collection('onlinePracticeRooms').doc('PGONE').set({
+            roomCode: 'PGONE', hostUserId: 'alice', game: 'atc', status: 'playing',
+            connectedPlayers: connected(Object.keys(states)), states, version: 3, ...extra
+          });
+        });
+      const mark = (db: typeof aliceDb, leftIds: string[]) => ref(db).update({ leftIds, version: 4, updatedAt: Date.now() });
+
+      await seed({ alice: state('alice', false), bob: state('bob', false) });
+      await assertSucceeds(
+        ref(aliceDb).update({ connectedPlayers: connected(['bob']), 'states.alice': firestoreDeleteField(), version: 4, updatedAt: Date.now() })
+      );
+      await seed({ alice: state('alice', true), bob: state('bob', false) });
+      await assertFails(mark(bobDb, ['bob'])); // kesken oleva ei voi merkitä itseään
+      await assertFails(mark(aliceDb, ['bob'])); // toista ei voi merkitä
+      await assertFails(ref(bobDb).delete());
+      await assertSucceeds(mark(aliceDb, ['alice']));
+      await assertSucceeds(ref(bobDb).delete());
+      console.log('PASS 43: Practice rooms: host can leave a running room and the last player deletes it.');
     }
 
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');

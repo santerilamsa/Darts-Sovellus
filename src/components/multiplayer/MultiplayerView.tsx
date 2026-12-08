@@ -13,6 +13,7 @@ import { finishRuleLabel, initializeMatch } from '../../engine/scoring';
 import { bestOfText } from '../../engine/matchStats';
 import { ActiveGameView } from '../game/ActiveGameView';
 import { ForfeitBar, ForfeitConfirm } from './ForfeitControls';
+import { useOnUnmount } from './useOnUnmount';
 import { forfeiterRecord, hasForfeited, remainingPlayers } from '../../engine/forfeit';
 import {
   Globe,
@@ -128,6 +129,13 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     return () => unsubscribe();
   }, [currentRoom?.roomCode]);
 
+  // [AI] Myös toiselle sivulle siirtyminen poistaa liittyneen pelaajan odottavasta huoneesta.
+  useOnUnmount(() => {
+    if (!currentRoom || !currentUser) return;
+    if (currentRoom.status !== 'waiting' || currentRoom.hostUserId === currentUser.uid) return;
+    FirestoreService.leaveRoom(currentRoom.roomCode, currentUser.uid).catch((err) => console.warn('Huoneesta poistuminen epäonnistui:', err));
+  });
+
   // [AI] Poistuminen huoneesta. Isäntä poistaa päättyneen tai odottavan huoneen,
   // jotta vanhat huoneet eivät jää tietokantaan; odottavan huoneen muut pelaajat saavat ilmoituksen.
   // Kesken olevasta ottelusta poistuminen on luovutus (vahvistetaan ensin, ks. handleForfeitAndLeave).
@@ -144,6 +152,16 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       !hasForfeited(match, uid)
     ) {
       setConfirmForfeit(true);
+      return;
+    }
+    // [AI] Liittynyt pelaaja poistetaan odottavasta huoneesta. Jos ottelu ehti alkaa, jäädään näkymään.
+    if (room?.status === 'waiting' && uid && room.hostUserId !== uid) {
+      try {
+        if (!(await FirestoreService.leaveRoom(room.roomCode, uid))) return;
+      } catch (err) {
+        console.warn('Huoneesta poistuminen epäonnistui:', err);
+      }
+      setCurrentRoom(null);
       return;
     }
     setCurrentRoom(null);

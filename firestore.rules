@@ -76,6 +76,11 @@ service cloud.firestore {
         request.time > existing().lastActionAt + duration.value(5, 'm');
     }
 
+    // [AI] Lista b on lista a ilman kohtaa k. k:n pitää olla vähintään 1 (tyhjää viipaletta ei saa muodostaa).
+    function removedAt(a, b, k) {
+      return a.size() == k + 1 ? b == a[0:k] : b == a[0:k].concat(a[k + 1:a.size()]);
+    }
+
     // -------------------------------------------------------------------------
     // 1. Ylläpitäjät (admins)
     // -------------------------------------------------------------------------
@@ -232,12 +237,16 @@ service cloud.firestore {
         // Toimenpide C: Vuorossa oleva heittäjä lähettää heiton
         isThrowingDart() ||
         // Toimenpide D: pelaaja luovuttaa, tai 5 minuuttia heittämättä ollut pelaaja merkitään luovuttaneeksi
-        isForfeiting()
+        isForfeiting() ||
+        // Toimenpide E: liittynyt pelaaja poistuu odottavasta huoneesta
+        isLeavingLobby()
       );
 
-      // [AI] Huoneen poistaa isäntä tai ylläpitäjä. Jos isäntä luovutti ja ottelu on päättynyt,
-      // kuka tahansa ottelun pelaaja voi poistaa huoneen, jottei se jää tietokantaan.
-      allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin() ||
+      // [AI] Huoneen poistaa isäntä tai ylläpitäjä. Käynnissä olevaa ottelua isäntä ei voi poistaa (muuten hän
+      // välttäisi tappion). Jos isäntä luovutti ja ottelu on päättynyt, kuka tahansa ottelun pelaaja voi
+      // poistaa huoneen, jottei se jää tietokantaan.
+      allow delete: if isSignedIn() && (
+        (existing().hostUserId == request.auth.uid && existing().status != 'playing') || isAdmin() ||
         (existing().status == 'finished' &&
           existing().hostUserId in existing().matchState.get('forfeitedPlayerIds', []) &&
           existing().matchState.playerScores.keys().hasAny([request.auth.uid])));
@@ -276,6 +285,35 @@ service cloud.firestore {
           onlyOwnKeyAdded('legsWon', 0) &&
           onlyOwnKeyAdded('setsWon', 0) &&
           historyUnchanged();
+      }
+
+      // [AI] Helper: muu kuin isäntä poistuu odottavasta huoneesta. Vain oma rivi ja omat alkupisteet poistuvat.
+      function isLeavingLobby() {
+        return incoming().diff(existing()).affectedKeys().hasOnly(['connectedPlayers', 'matchState', 'version', 'updatedAt']) &&
+          existing().status == 'waiting' &&
+          existing().hostUserId != request.auth.uid &&
+          incoming().connectedPlayers.size() == existing().connectedPlayers.size() - 1 &&
+          incoming().matchState.diff(existing().matchState).affectedKeys()
+            .hasOnly(['players', 'playerScores', 'turnStartScore', 'legsWon', 'setsWon']) &&
+          onlyOwnKeyRemoved('playerScores') &&
+          onlyOwnKeyRemoved('turnStartScore') &&
+          onlyOwnKeyRemoved('legsWon') &&
+          onlyOwnKeyRemoved('setsWon') &&
+          (leaveAt(1) || leaveAt(2) || leaveAt(3) || leaveAt(4) || leaveAt(5));
+      }
+
+      // Poistuja on kohdassa k, ja molemmista pelaajalistoista puuttuu täsmälleen se rivi.
+      function leaveAt(k) {
+        return existing().connectedPlayers.size() > k &&
+          existing().connectedPlayers[k].userId == request.auth.uid &&
+          existing().matchState.players[k].id == request.auth.uid &&
+          removedAt(existing().connectedPlayers, incoming().connectedPlayers, k) &&
+          removedAt(existing().matchState.players, incoming().matchState.players, k);
+      }
+
+      function onlyOwnKeyRemoved(field) {
+        return incoming().matchState[field].diff(existing().matchState[field]).affectedKeys().hasOnly([request.auth.uid]) &&
+          !incoming().matchState[field].keys().hasAny([request.auth.uid]);
       }
 
       // Helper: Isäntä käynnistää pelin
@@ -557,9 +595,11 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isSignedIn() && isValidId(roomCode) && crIsValidNewRoom();
       allow update: if isSignedIn() && actionTimeOk() &&
-        (isAdmin() || crIsJoining() || crIsHostStarting() || crIsThrowing() || crIsForfeiting());
-      // [AI] Kuten x01-huoneissa: luovuttaneen isännän päättyneen huoneen voi poistaa kuka tahansa pelin pelaaja.
-      allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin() ||
+        (isAdmin() || crIsJoining() || crIsHostStarting() || crIsThrowing() || crIsForfeiting() || crIsLeavingLobby());
+      // [AI] Kuten x01-huoneissa: käynnissä olevaa peliä isäntä ei voi poistaa, ja luovuttaneen isännän
+      // päättyneen huoneen voi poistaa kuka tahansa pelin pelaaja.
+      allow delete: if isSignedIn() && (
+        (existing().hostUserId == request.auth.uid && existing().status != 'playing') || isAdmin() ||
         (existing().status == 'finished' &&
           existing().hostUserId in existing().cricket.get('forfeitedPlayerIds', []) &&
           existing().cricket.points.keys().hasAny([request.auth.uid])));
@@ -621,6 +661,29 @@ service cloud.firestore {
           crIn().marks[uid] == crZeroMarks() &&
           crIn().points.diff(crEx().points).affectedKeys().hasOnly([uid]) &&
           crIn().points[uid] == 0;
+      }
+
+      // [AI] Muu kuin isäntä poistuu odottavasta huoneesta: vain oma rivi, merkinnät ja pisteet poistuvat.
+      function crIsLeavingLobby() {
+        let uid = request.auth.uid;
+        return incoming().diff(existing()).affectedKeys().hasOnly(['connectedPlayers', 'cricket', 'version', 'updatedAt']) &&
+          existing().status == 'waiting' &&
+          existing().hostUserId != uid &&
+          incoming().connectedPlayers.size() == existing().connectedPlayers.size() - 1 &&
+          crIn().diff(crEx()).affectedKeys().hasOnly(['players', 'marks', 'points', 'updatedAt']) &&
+          crIn().marks.diff(crEx().marks).affectedKeys().hasOnly([uid]) &&
+          !crIn().marks.keys().hasAny([uid]) &&
+          crIn().points.diff(crEx().points).affectedKeys().hasOnly([uid]) &&
+          !crIn().points.keys().hasAny([uid]) &&
+          (crLeaveAt(1) || crLeaveAt(2) || crLeaveAt(3) || crLeaveAt(4) || crLeaveAt(5));
+      }
+
+      function crLeaveAt(k) {
+        return existing().connectedPlayers.size() > k &&
+          existing().connectedPlayers[k].userId == request.auth.uid &&
+          crEx().players[k].id == request.auth.uid &&
+          removedAt(existing().connectedPlayers, incoming().connectedPlayers, k) &&
+          removedAt(crEx().players, crIn().players, k);
       }
 
       // Toimenpide B: isäntä käynnistää pelin (vähintään kaksi pelaajaa), peli ei muutu muuten.
@@ -805,10 +868,25 @@ service cloud.firestore {
       allow get: if isSignedIn();
       allow list: if isAdmin();
       allow create: if isSignedIn() && isValidId(roomCode) && prIsValidNewRoom();
-      allow update: if isSignedIn() && (isAdmin() || prIsJoining() || prIsHostStarting() || prIsPlaying() || prIsLeaving());
-      // Huoneen poistaa isäntä, ylläpitäjä tai huoneeseen viimeisenä jäänyt pelaaja (jottei huone jää tietokantaan).
+      allow update: if isSignedIn() &&
+        (isAdmin() || prIsJoining() || prIsHostStarting() || prIsPlaying() || prIsLeaving() || prIsMarkingGone());
+      // Huoneen poistaa isäntä, ylläpitäjä tai viimeisenä jäänyt pelaaja (jottei huone jää tietokantaan):
+      // kaikki muut ovat joko poistuneet huoneesta tai pelanneet loppuun ja sulkeneet näkymän (leftIds).
       allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin() ||
-        (existing().connectedPlayers.size() == 1 && existing().connectedPlayers[0].userId == request.auth.uid));
+        (existing().states.keys().hasAny([request.auth.uid]) &&
+          existing().states.keys().hasOnly(existing().get('leftIds', []).concat([request.auth.uid]))));
+
+      // [AI] Toimenpide E: loppuun pelannut pelaaja sulkee näkymän. Tulos jää muille, ja hänet lisätään leftIds-listaan.
+      function prIsMarkingGone() {
+        let uid = request.auth.uid;
+        let gone = existing().get('leftIds', []);
+        return incoming().diff(existing()).affectedKeys().hasOnly(['leftIds', 'version', 'updatedAt']) &&
+          existing().status == 'playing' &&
+          existing().states.keys().hasAny([uid]) &&
+          existing().states[uid].isFinished == true &&
+          !(uid in gone) &&
+          incoming().leftIds == gone.concat([uid]);
+      }
 
       // Pelaajan alkutila: ei heittoja eikä kierroksia.
       function prCleanState(s, uid, game) {
@@ -887,9 +965,10 @@ service cloud.firestore {
       function prLeaveAt(k) {
         return existing().connectedPlayers.size() > k &&
           existing().connectedPlayers[k].userId == request.auth.uid &&
-          (existing().connectedPlayers.size() == k + 1
-            ? incoming().connectedPlayers == existing().connectedPlayers[0:k]
-            : incoming().connectedPlayers == existing().connectedPlayers[0:k].concat(existing().connectedPlayers[k + 1:]));
+          // [AI] Ensimmäinen rivi (isäntä) erikseen, koska tyhjä viipale [0:0] kaataisi säännön.
+          (k == 0
+            ? incoming().connectedPlayers == existing().connectedPlayers[1:existing().connectedPlayers.size()]
+            : removedAt(existing().connectedPlayers, incoming().connectedPlayers, k));
       }
 
       function prDartOk(p) {

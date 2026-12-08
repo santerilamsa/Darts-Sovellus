@@ -6,6 +6,7 @@ import { CricketState } from '../../types/darts';
 import { FirestoreService, OnlineCricketRoom as RoomData } from '../../firebase/service';
 import { CricketGameView } from '../game/CricketGameView';
 import { ForfeitBar } from './ForfeitControls';
+import { useOnUnmount } from './useOnUnmount';
 import { forfeiterRecord, hasForfeited } from '../../engine/forfeit';
 
 interface OnlineCricketRoomProps {
@@ -63,9 +64,26 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRoom.roomCode, userId]);
 
+  // [AI] Myös toiselle sivulle siirtyminen poistaa liittyneen pelaajan odottavasta huoneesta.
+  useOnUnmount(() => {
+    const current = roomRef.current;
+    if (current.status !== 'waiting' || current.hostUserId === userId) return;
+    FirestoreService.leaveCricketRoom(current.roomCode, userId).catch((err) => console.warn('Huoneesta poistuminen epäonnistui:', err));
+  });
+
   const handleLeave = async () => {
     const current = roomRef.current;
     const game = current.cricket;
+    // [AI] Liittynyt pelaaja poistetaan odottavasta huoneesta. Jos peli ehti alkaa, jäädään näkymään.
+    if (current.status === 'waiting' && current.hostUserId !== userId) {
+      try {
+        if (!(await FirestoreService.leaveCricketRoom(current.roomCode, userId))) return;
+      } catch (err) {
+        console.warn('Huoneesta poistuminen epäonnistui:', err);
+      }
+      onExit();
+      return;
+    }
     // [AI] Kesken olevasta pelistä poistuminen on luovutus (CricketGameView on jo kysynyt vahvistuksen).
     // Jos peli päättyy, luovuttaja saa sen tappiona; jos se jatkuu muilla, hänelle tallennetaan oma kopio ilman voittoa.
     if (current.status === 'playing' && !game.isFinished && game.players.some((p) => p.id === userId) && !hasForfeited(game, userId)) {
