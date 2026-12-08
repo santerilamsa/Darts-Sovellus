@@ -15,7 +15,6 @@ dist-ssr/
 .env.development.local
 .env.test.local
 .env.production.local
-!.env.example
 
 # Service account keys and certificates
 *service-account*.json

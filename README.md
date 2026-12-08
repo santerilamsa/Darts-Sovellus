@@ -58,7 +58,7 @@ Sovellus aukeaa osoitteessa <http://localhost:3000>.
 
 ### Firebase-asetukset
 
-Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (projekti `darts-sovellus`), joten kehityskäyttöön ei tarvita erillisiä asetuksia. Omaa Firebase-projektia varten kopioi `firebase-applet-config.example.json` nimellä `firebase-applet-config.json` ja täytä arvot. Ota projektissa käyttöön Email/Password-kirjautuminen ja Firestore, ja julkaise säännöt tiedostosta `firestore.rules`. Ympäristömuuttujien malli on `.env.example`.
+Sovellus lukee Firebase-asetukset tiedostosta `firebase-applet-config.json` (projekti `darts-sovellus`), joten kehityskäyttöön ei tarvita erillisiä asetuksia.
 
 ### Komennot
 
