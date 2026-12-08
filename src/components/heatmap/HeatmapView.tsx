@@ -46,6 +46,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
         .filter((t) => t.playerId === selectedPlayerId)
         .forEach((turn) => {
           turn.darts.forEach((d) => {
+            if (d.estimated) return; // summana kirjattu vuoro: tikat arvioituja
             total++;
             const code = formatDartThrow(d);
             hits[code] = (hits[code] || 0) + 1;

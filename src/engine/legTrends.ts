@@ -56,7 +56,8 @@ export function computeLegTrends(matches: MatchState[], playerId: string): LegTr
       const dartsThrown = dartPoints.length;
       if (dartsThrown === 0) return;
 
-      trends.firstDart.push({ label, value: dartPoints[0] });
+      // Summana kirjatun vuoron ensimmäinen tikka on arvio, joten se ei kuulu ensimmäisen tikan kaavioon.
+      if (!turns[0].darts[0]?.estimated) trends.firstDart.push({ label, value: dartPoints[0] });
 
       const firstThree = dartPoints.slice(0, 3);
       trends.firstThreeDarts.push({ label, value: round(firstThree.reduce((s, p) => s + p, 0) / firstThree.length) });

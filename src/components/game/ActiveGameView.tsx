@@ -17,6 +17,7 @@ import { Celebration180 } from './Celebration180';
 import { NineDarterCelebration } from './NineDarterCelebration';
 import { isNineDarter } from '../../engine/nineDarter';
 import { BOT_DART_DELAY, botX01Dart } from '../../engine/bot';
+import { bustTurnDarts, checkoutDartOptions, isEstimatedTurn, splitTurnTotal, turnTotalError } from '../../engine/turnTotal';
 import {
   RotateCcw,
   Trophy,
@@ -73,6 +74,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   // [AI] Juhlan nimi otetaan heittohetkellä: vuoro vaihtuu heti 180-heiton jälkeen, joten activePlayer olisi jo seuraava pelaaja.
   const [celebration180Name, setCelebration180Name] = useState('');
   const [nineDarterPlayer, setNineDarterPlayer] = useState<string | null>(null);
+  // [AI] Summana kirjattu lopetus: kysytään tikkamäärä ennen kirjausta.
+  const [pendingCheckout, setPendingCheckout] = useState<{ total: number; options: number[] } | null>(null);
   const observedLegs = useRef({ matchId: match.id, count: match.completedLegs.length });
 
   // [A] Observe newly completed legs for local and online players; ignore historical legs on mount.
@@ -168,7 +171,11 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     setHistoryStack((prev) => [...prev, JSON.parse(JSON.stringify(match))]);
 
     const is180 = completes180(dart);
-    const result = processThrow(match, dart);
+    applyLocalResult(processThrow(match, dart), is180);
+  };
+
+  /** Näyttää paikallisen heiton seuraukset (bust, legin ja ottelun voitto) ja tallentaa uuden tilan. */
+  const applyLocalResult = (result: ReturnType<typeof processThrow>, is180: boolean) => {
     if (is180 && !result.isBust) celebrate180(activePlayer.name);
 
     if (result.isBust) {
@@ -217,6 +224,53 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
     onUpdateMatch(result.nextState);
   };
+
+  // [AI] Vuoron summa: vain paikallisessa pelissä ihmispelaajan vuoron alussa, ei Double In -odotuksessa.
+  const turnTotalBlockedReason =
+    match.currentTurnDarts.length > 0
+      ? (isFi ? 'Summan voi syöttää vain vuoron alussa.' : 'Totals can only be entered at the start of a visit.')
+      : awaitsDoubleIn(match, activePlayer.id)
+      ? (isFi ? 'Double In: syötä tikat yksitellen, kunnes tupla avaa legin.' : 'Double In: enter darts one by one until a double opens the leg.')
+      : null;
+
+  /** Syöttää summana kirjatun vuoron arvioidut tikat moottorille; kumoaminen palauttaa koko vuoron. */
+  const applyEstimatedDarts = (darts: DartThrow[], is180: boolean) => {
+    setHistoryStack((prev) => [...prev, JSON.parse(JSON.stringify(match))]);
+    let state = match;
+    let result = processThrow(state, darts[0]);
+    for (const dart of darts.slice(1)) {
+      if (result.turnCompleted) break;
+      state = result.nextState;
+      result = processThrow(state, dart);
+    }
+    applyLocalResult(result, is180);
+  };
+
+  /** Kirjaa vuoron summan. Palauttaa virheilmoituksen, jos summaa ei voi kirjata. */
+  const handleTurnTotal = (total: number): string | null => {
+    if (turnTotalBlockedReason) return turnTotalBlockedReason;
+    const error = turnTotalError(total, currentScore, match.finishRule);
+    if (error) return isFi ? error.fi : error.en;
+    const options = checkoutDartOptions(total, currentScore, match.finishRule);
+    if (options.length > 0) {
+      setPendingCheckout({ total, options });
+      return null;
+    }
+    const darts = splitTurnTotal(total, currentScore, match.finishRule);
+    if (!darts) return isFi ? 'Summaa ei voitu kirjata' : 'Could not enter total';
+    applyEstimatedDarts(darts, total === 180);
+    return null;
+  };
+
+  /** Kirjaa summana syötetyn lopetuksen valitulla tikkamäärällä. */
+  const confirmCheckout = (dartsUsed: number) => {
+    if (!pendingCheckout) return;
+    const darts = splitTurnTotal(pendingCheckout.total, currentScore, match.finishRule, dartsUsed);
+    setPendingCheckout(null);
+    if (darts) applyEstimatedDarts(darts, false);
+  };
+
+  const bustDarts = turnTotalBlockedReason ? null : bustTurnDarts(currentScore, match.finishRule);
 
   // [AI] Botti heittää automaattisesti omalla vuorollaan (vain paikallisessa pelissä).
   const botLevel = !isOnlineGame && !match.isFinished ? activePlayer.bot : undefined;
@@ -447,7 +501,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                 {match.players.length > 1 && lastTurnPlayer ? ` · ${lastTurnPlayer.name}` : ''}:
               </span>
               <span className="font-mono">
-                {lastTurn.darts.map((d) => formatDartThrow(d)).join(' ')}
+                {isEstimatedTurn(lastTurn.darts)
+                  ? `${isFi ? 'Summa' : 'Total'} (${lastTurn.darts.length} ${isFi ? 'tikkaa' : 'darts'})`
+                  : lastTurn.darts.map((d) => formatDartThrow(d)).join(' ')}
               </span>
               {lastTurn.isBust ? (
                 <span className="font-semibold text-red-300">BUST</span>
@@ -653,7 +709,49 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         onThrow={handleThrow}
         disabled={match.isFinished || (isOnlineGame && !isMyTurn) || !!botLevel}
         language={language}
+        onTurnTotal={isOnlineGame ? undefined : handleTurnTotal}
+        onBust={bustDarts ? () => applyEstimatedDarts(bustDarts, false) : null}
+        turnTotalBlockedReason={turnTotalBlockedReason}
       />
+
+      {/* [AI] Summana kirjattu lopetus: montako tikkaa käytettiin */}
+      {pendingCheckout && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="checkout-darts-title"
+        >
+          <div className="bg-panel border border-line rounded-xl max-w-sm w-full p-5 space-y-4">
+            <h2 id="checkout-darts-title" className="text-lg font-semibold text-chalk">
+              {isFi ? `Lopetus ${pendingCheckout.total} – montako tikkaa?` : `Checkout ${pendingCheckout.total} – how many darts?`}
+            </h2>
+            <div className="grid grid-cols-3 gap-2">
+              {[1, 2, 3].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  data-testid={`checkout-darts-${n}`}
+                  disabled={!pendingCheckout.options.includes(n)}
+                  onClick={() => confirmCheckout(n)}
+                  className="min-h-[52px] rounded-lg bg-raised text-chalk border border-line-strong text-2xl font-display font-bold hover:bg-raised-2 disabled:opacity-30 disabled:cursor-not-allowed"
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+            <div className="flex justify-end">
+              <button
+                type="button"
+                onClick={() => setPendingCheckout(null)}
+                className="px-4 py-2.5 rounded-lg text-sm font-medium bg-raised text-stone-300 hover:text-chalk min-h-[44px]"
+              >
+                {isFi ? 'Peruuta' : 'Cancel'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Victory Modal */}
       {match.isFinished && (
