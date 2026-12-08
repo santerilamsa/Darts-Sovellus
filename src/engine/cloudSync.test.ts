@@ -1,5 +1,5 @@
 // [AI] Yksikkötestit pilvilähetysjonolle (ajetaan npm test -komennolla).
-import { flushPendingUploads, queueMatchUpload } from './cloudSync';
+import { flushPendingUploads, mergeMatches, queueMatchUpload } from './cloudSync';
 import { StorageService } from './storage';
 import { initializeMatch } from './scoring';
 import { Player } from '../types/darts';
@@ -46,6 +46,14 @@ export async function runCloudSyncTests(): Promise<{ allPassed: boolean; results
   check('Jonot ovat käyttäjäkohtaisia', StorageService.getPendingUploads('u4').length === 0);
   StorageService.clearHistory();
   check('Historian tyhjennys tyhjentää jonon', StorageService.getPendingUploads('u3').length === 0);
+
+  const local = { ...match, createdAt: 2, mode: 301 };
+  const cloud = [{ ...match, createdAt: 2 }, { ...match, id: 'm3', createdAt: 3 }];
+  const merged = mergeMatches([local], cloud);
+  check(
+    'Yhdistäminen poistaa tuplat (aiempi voittaa) ja järjestää uusimmasta',
+    merged.map((m) => m.id).join() === 'm3,m1' && merged[1].mode === 301
+  );
 
   return { allPassed: results.every((r) => r.passed), results };
 }
