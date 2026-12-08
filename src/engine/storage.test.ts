@@ -1,7 +1,7 @@
 // [AI] Yksikkötestit ottelun tallennukselle: päättynyt ottelu ei saa poistaa toista keskeneräistä peliä (ajetaan npm test -komennolla).
 import { StorageService } from './storage';
 import { initializeMatch } from './scoring';
-import { Player } from '../types/darts';
+import { CricketState, Player, TrainingSession } from '../types/darts';
 
 export interface StorageTestResult {
   name: string;
@@ -37,6 +37,22 @@ export function runStorageTests(): { allPassed: boolean; results: StorageTestRes
   StorageService.saveMatchHistory([local, online]);
   const replaced = StorageService.getMatchHistory();
   check('saveMatchHistory korvaa historian', replaced.length === 2 && replaced[0].id === local.id);
+
+  // Tilin poisto vie poistetun käyttäjän harjoitukset ja Cricket-pelit, muiden tiedot säilyvät.
+  const other: Player = { ...player, id: 'p2' };
+  const training = (id: string, playerId: string) => ({ id, playerId }) as TrainingSession;
+  const cricket = (id: string, players: Player[]) => ({ id, players }) as CricketState;
+  StorageService.saveTrainingHistory([training('t1', 'p1'), training('t2', 'p2')]);
+  StorageService.saveCricketHistory([cricket('c1', [player, other]), cricket('c2', [other])]);
+  StorageService.addPendingUpload('p1', 'm1');
+  StorageService.addPendingUpload('p2', 'm2');
+  StorageService.removeAccountData('p1');
+  check('Tilin poisto poistaa käyttäjän harjoitukset', StorageService.getTrainingHistory().map((s) => s.id).join() === 't2');
+  check('Tilin poisto poistaa käyttäjän Cricket-pelit', StorageService.getCricketHistory().map((g) => g.id).join() === 'c2');
+  check(
+    'Tilin poisto poistaa vain käyttäjän lähetysjonon',
+    StorageService.getPendingUploads('p1').length === 0 && StorageService.getPendingUploads('p2').length === 1
+  );
 
   StorageService.clearHistory();
   return { allPassed: results.every((r) => r.passed), results };

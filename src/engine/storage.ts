@@ -248,6 +248,16 @@ export class StorageService {
     safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(this.readPendingUploads().filter((p) => p.userId !== userId)));
   }
 
+  /**
+   * Tilin poisto: poistaa laitteelta ne käyttäjän tiedot, jotka uloskirjautuminen jättää talteen
+   * (lähetysjono sekä harjoitus- ja Cricket-historia). Muiden pelaajien harjoitukset säilyvät.
+   */
+  static removeAccountData(userId: string): void {
+    this.removePendingUploadsFor(userId);
+    this.saveTrainingHistory(this.getTrainingHistory().filter((s) => s.playerId !== userId));
+    this.saveCricketHistory(this.getCricketHistory().filter((g) => !g.players.some((p) => p.id === userId)));
+  }
+
   /** Onko käyttäjän vanhat 701/1001-ottelut jo lisätty lähetysjonoon tällä laitteella. */
   static isLongBackfillDone(userId: string): boolean {
     return (safeGetItem(LONG_BACKFILL_KEY) || '').split(',').includes(userId);
