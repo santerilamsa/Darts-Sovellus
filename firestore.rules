@@ -222,6 +222,9 @@ service cloud.firestore {
           incoming().matchState.players.size() == existing().matchState.players.size() + 1 &&
           incoming().matchState.players.hasAll(existing().matchState.players) &&
           incoming().matchState.players[existing().matchState.players.size()].id == request.auth.uid &&
+          // [AI] Liittyjä ei voi lisätä ottelun tilaan muita kenttiä (esim. voittajaa tai valmiita eriä).
+          incoming().matchState.diff(existing().matchState).affectedKeys()
+            .hasOnly(['players', 'playerScores', 'turnStartScore', 'legsWon', 'setsWon']) &&
           // [AI] Liittyjä lisää vain omat alkupisteensä: muiden pisteet, legit ja historia pysyvät ennallaan.
           onlyOwnKeyAdded('playerScores', existing().matchState.mode) &&
           onlyOwnKeyAdded('turnStartScore', existing().matchState.mode) &&
@@ -255,6 +258,8 @@ service cloud.firestore {
           incoming().matchState.isFinished == false &&
           incoming().matchState.get('winnerPlayerId', null) == existing().matchState.get('winnerPlayerId', null) &&
           incoming().matchState.get('turnStartScore', {}) == existing().matchState.get('turnStartScore', {}) &&
+          // [AI] Käynnistys ei muuta ottelun tilaa lainkaan (vain aikaleima päivittyy).
+          incoming().matchState.diff(existing().matchState).affectedKeys().hasOnly(['updatedAt']) &&
           historyUnchanged();
       }
 
@@ -268,146 +273,175 @@ service cloud.firestore {
       function historyUnchanged() {
         return incoming().matchState.get('allTurns', []) == existing().matchState.get('allTurns', []) &&
           incoming().matchState.get('completedLegs', []) == existing().matchState.get('completedLegs', []) &&
+          incoming().matchState.get('completedSets', []) == existing().matchState.get('completedSets', []) &&
           incoming().matchState.get('currentTurnDarts', []) == existing().matchState.get('currentTurnDarts', []);
       }
 
-      // Helper: pelaajan i pisteet pysyvät samoina, ellei i ole vuorossa oleva pelaaja
-      // tai pelaajaa i ei ole olemassa (Rulesissa ei ole silmukoita, joten indeksit käydään läpi erikseen)
-      function scoreUntouched(i) {
-        return i >= existing().matchState.players.size() ||
-          i == existing().matchState.activePlayerIndex ||
-          incoming().matchState.playerScores[existing().matchState.players[i].id] ==
-            existing().matchState.playerScores[existing().matchState.players[i].id];
-      }
+      // [AI] Heiton tarkistus. Apufunktioille annetaan ottelun tila ennen heittoa (e), sen jälkeen (n) ja
+      // heittäjän tunnus (u), jotta samoja lausekkeita ei lasketa uudelleen: sääntöjen laskentaraja on
+      // 1000 lauseketta pyyntöä kohti.
 
-      // [AI] Helper: pelaajan i pisteet palautuvat legin alkuun (legi päättyi, ottelu jatkuu)
-      function scoreReset(i) {
-        return i >= existing().matchState.players.size() ||
-          incoming().matchState.playerScores[existing().matchState.players[i].id] == existing().matchState.mode;
-      }
-
-      // [AI] Helper: päättyneiden legien määrä (vanhoissa dokumenteissa kenttä voi puuttua)
+      // Päättyneiden legien määrä (vanhoissa dokumenteissa kenttä voi puuttua).
       function legCount(state) {
         return state.get('completedLegs', []).size();
       }
 
-      // [AI] Helper: heittäjän oma pistemuutos on mahdollinen yhdellä tikalla.
-      // Jokainen tikka on oma päivityksensä, joten vähennys on enintään 60 (T20). Pisteet eivät saa
-      // mennä negatiivisiksi eivätkä nousta vuoron alun pisteitä korkeammiksi (bust palauttaa ne).
-      function ownScoreChangeValid() {
-        let before = existing().matchState.playerScores[request.auth.uid];
-        let after = incoming().matchState.playerScores[request.auth.uid];
-        let turnStart = existing().matchState.get('turnStartScore', {}).get(request.auth.uid, before);
-        return after >= 0 && before - after <= 60 && after <= turnStart;
+      // Lista b alkaa listalla a (vanha historia säilyy, uudet rivit tulevat loppuun).
+      // Tyhjää viipaletta ([0:0]) ei muodosteta, koska se aiheuttaa sääntöjen arviointivirheen.
+      function startsWith(b, a) {
+        return a.size() == 0 || (b.size() >= a.size() && b[0:a.size()] == a);
       }
 
-      // [AI] Apufunktiot: ottelun tila ennen ja jälkeen heiton sekä heittäjän tunnus.
-      // Sääntöjen laskentaraja on 1000 lauseketta pyyntöä kohti, joten tarkistukset pidetään tiiviinä.
-      function exM() {
-        return existing().matchState;
+      // Kartan (pisteet, vuoron alun pisteet, legit) kaikki pelaajat ovat tallessa ja arvo on v.
+      function allPlayersAt(nMap, eMap, v) {
+        return nMap.size() == eMap.size() &&
+          nMap.keys().hasOnly(eMap.keys()) &&
+          nMap.values().hasOnly([v]);
       }
 
-      function inM() {
-        return incoming().matchState;
-      }
-
-      function me() {
-        return request.auth.uid;
-      }
-
-      // [AI] Helper: vain heittäjän oma pistemäärä muuttuu (muiden pisteet pysyvät ennallaan).
-      function othersScoresUntouched() {
-        return inM().playerScores.diff(exM().playerScores).affectedKeys().hasOnly([me()]);
-      }
-
-      // [AI] Helper: heiton yhteydessä saavat muuttua vain nämä ottelun kentät.
-      function throwTouchesOnlyAllowedKeys() {
-        return inM().diff(exM()).affectedKeys().hasOnly([
-          'playerScores', 'turnStartScore', 'legsWon', 'setsWon', 'currentTurnDarts',
-          'allTurns', 'completedLegs', 'completedSets', 'activePlayerIndex',
-          'isFinished', 'winnerPlayerId', 'updatedAt'
-        ]);
-      }
-
-      // [AI] Helper: vuoron rakenne. Jokainen heitto on oma päivityksensä, ja se on joko
-      // (1) vuoron seuraava tikka (vuoro ja historia eivät muutu) tai
-      // (2) vuoron viimeinen tikka tai bust: vuoron tikat tyhjenevät, historiaan tulee täsmälleen
-      //     yksi heittäjän vuoro, ja ilman legin päättymistä vuoro siirtyy seuraavalle pelaajalle.
-      function turnStructureValid() {
-        return (
-          inM().currentTurnDarts.size() == exM().currentTurnDarts.size() + 1 &&
-          exM().currentTurnDarts.size() <= 1 &&
-          inM().allTurns.size() == exM().allTurns.size() &&
-          inM().activePlayerIndex == exM().activePlayerIndex &&
-          inM().turnStartScore == exM().turnStartScore &&
-          legCount(inM()) == legCount(exM())
-        ) || (
-          inM().currentTurnDarts.size() == 0 &&
-          exM().currentTurnDarts.size() <= 2 &&
-          inM().allTurns.size() == exM().allTurns.size() + 1 &&
-          inM().allTurns[exM().allTurns.size()].playerId == me() &&
-          inM().allTurns.hasAll(exM().allTurns) &&
-          (legCount(inM()) != legCount(exM()) ||
-            inM().activePlayerIndex == (exM().activePlayerIndex + 1) % exM().players.size())
+      // Vuoron rakenne. Jokainen heitto on oma päivityksensä, ja se on joko
+      // (1) vuoron seuraava tikka: aiemmat tikat, vuorohistoria, vuoro ja vuoron alun pisteet pysyvät ennallaan, tai
+      // (2) vuoron viimeinen tikka tai bust: vuoron tikat tyhjenevät ja historiaan tulee täsmälleen yksi
+      //     heittäjän vuoro, jonka tikat ovat vuoron aiemmat tikat + tämä tikka. Vanha historia ei muutu.
+      //     Ilman legin päättymistä vuoro siirtyy seuraavalle (nextTurnValid).
+      function turnStructureValid(e, n, u, legEnd) {
+        let k = e.currentTurnDarts.size();
+        let t = e.allTurns.size();
+        return k <= 2 && (
+          (
+            !legEnd &&
+            k <= 1 &&
+            n.currentTurnDarts.size() == k + 1 &&
+            startsWith(n.currentTurnDarts, e.currentTurnDarts) &&
+            n.allTurns == e.allTurns &&
+            n.activePlayerIndex == e.activePlayerIndex &&
+            n.turnStartScore == e.turnStartScore
+          ) || (
+            n.currentTurnDarts.size() == 0 &&
+            n.allTurns.size() == t + 1 &&
+            startsWith(n.allTurns, e.allTurns) &&
+            n.allTurns[t].playerId == u &&
+            n.allTurns[t].darts.size() == k + 1 &&
+            startsWith(n.allTurns[t].darts, e.currentTurnDarts) &&
+            (legEnd || nextTurnValid(e, n))
+          )
         );
       }
 
-      // [AI] Helper: legit ja erät muuttuvat vain legin päättyessä, korkeintaan yhdellä heittäjälle,
-      // aloittaja kiertää uuteen legiin ja voittaja julistetaan vasta ottelun päättyessä.
-      function legsAndSetsValid() {
-        return (legCount(inM()) != legCount(exM()) ||
-            (inM().legsWon == exM().legsWon && inM().setsWon == exM().setsWon)) &&
-          inM().legsWon.get(me(), 0) <= exM().legsWon.get(me(), 0) + 1 &&
-          inM().setsWon.get(me(), 0) <= exM().setsWon.get(me(), 0) + 1 &&
-          (legCount(inM()) == legCount(exM()) || inM().isFinished == true ||
-            inM().activePlayerIndex == (legCount(exM()) + 1) % exM().players.size()) &&
-          (!('winnerPlayerId' in inM()) || inM().isFinished == true);
+      // Vuoro siirtyy seuraavalle pelaajalle (ei legin loppua), ja vain hänen vuoronsa alun pisteet
+      // päivittyvät hänen nykyisiin pisteisiinsä. Näin vastustajan bust-pisteitä ei voi muuttaa.
+      function nextTurnValid(e, n) {
+        let next = (e.activePlayerIndex + 1) % e.players.size();
+        let nextId = e.players[next].id;
+        return n.activePlayerIndex == next &&
+          n.turnStartScore.diff(e.turnStartScore).affectedKeys().hasOnly([nextId]) &&
+          n.turnStartScore[nextId] == n.playerScores[nextId];
+      }
+
+      // Legin päättävä tikka vie pisteet täsmälleen nollaan ja on lopetussäännön mukainen:
+      // Double Out vaatii tuplan (Bull = tupla), Master Out tuplan tai triplan, Straight Out mikä tahansa osuma.
+      function finishDartValid(e, u, d) {
+        return d.score == e.playerScores[u] &&
+          d.multiplier in [1, 2, 3] &&
+          ((d.sector >= 1 && d.sector <= 20) || (d.sector == 25 && d.multiplier <= 2)) &&
+          d.score == d.sector * d.multiplier &&
+          (e.finishRule == 'straight_out' || d.multiplier == 2 ||
+            (e.finishRule == 'master_out' && d.multiplier == 3));
+      }
+
+      // Legin päättyessä uusi erä kirjataan erähistoriaan (vanhat erät pysyvät ennallaan).
+      function setRecorded(eSets, nSets, u) {
+        return nSets.size() == eSets.size() + 1 &&
+          startsWith(nSets, eSets) &&
+          nSets[eSets.size()].winnerPlayerId == u;
+      }
+
+      // Legin päättyminen. Legit, erät ja voitto lasketaan samoin kuin pelimoottorissa:
+      // - heittäjä saa täsmälleen yhden legin, eikä muiden pelaajien legejä tai eriä voi muuttaa
+      // - kun legejä on legsToWin, heittäjä saa erän ja kaikkien legit nollautuvat uuteen erään
+      // - ottelu päättyy täsmälleen silloin, kun heittäjällä on setsToWin erää (ei aiemmin)
+      // - vanha legihistoria pysyy ennallaan, ja uuden legin voittaja on heittäjä
+      function legEndValid(e, n, u) {
+        let legs = e.legsWon.get(u, 0) + 1;
+        let setWon = legs >= e.legsToWin;
+        let sets = e.setsWon.get(u, 0) + (setWon ? 1 : 0);
+        let finished = setWon && sets >= e.setsToWin;
+        let c = legCount(e);
+        let eSets = e.get('completedSets', []);
+        let nSets = n.get('completedSets', []);
+        return startsWith(n.completedLegs, e.get('completedLegs', [])) &&
+          n.completedLegs[c].winnerPlayerId == u &&
+          finishDartValid(e, u, n.allTurns[e.allTurns.size()].darts[e.currentTurnDarts.size()]) &&
+          n.get('isFinished', false) == finished &&
+          n.setsWon.diff(e.setsWon).affectedKeys().hasOnly([u]) &&
+          n.setsWon.get(u, 0) == sets &&
+          (setWon ? setRecorded(eSets, nSets, u) : nSets == eSets) &&
+          ((setWon && !finished)
+            ? allPlayersAt(n.legsWon, e.legsWon, 0)
+            : (n.legsWon.diff(e.legsWon).affectedKeys().hasOnly([u]) && n.legsWon.get(u, 0) == legs)) &&
+          (finished
+            // Ottelu päättyi: voittaja on heittäjä, hänen pisteensä ovat 0, muiden pisteet ja vuoro eivät muutu.
+            ? (n.winnerPlayerId == u &&
+              n.playerScores[u] == 0 &&
+              n.playerScores.diff(e.playerScores).affectedKeys().hasOnly([u]) &&
+              n.turnStartScore == e.turnStartScore &&
+              n.activePlayerIndex == e.activePlayerIndex)
+            // Ottelu jatkuu: kaikkien pisteet palautuvat alkuun ja aloittaja kiertää.
+            : (allPlayersAt(n.playerScores, e.playerScores, e.mode) &&
+              allPlayersAt(n.turnStartScore, e.turnStartScore, e.mode) &&
+              n.activePlayerIndex == (c + 1) % e.players.size()));
+      }
+
+      // Ilman legin päättymistä legit, erät ja historia eivät muutu, ottelu ei pääty, ja vain heittäjän
+      // omat pisteet muuttuvat yhden tikan verran (enintään 60, T20). Pisteet eivät saa mennä nollaan
+      // (se on legin voitto) eivätkä nousta vuoron alun pisteitä korkeammiksi (bust palauttaa ne).
+      function noLegEndValid(e, n, u) {
+        let before = e.playerScores[u];
+        let after = n.playerScores[u];
+        return n.legsWon == e.legsWon &&
+          n.setsWon == e.setsWon &&
+          n.get('completedSets', []) == e.get('completedSets', []) &&
+          n.get('completedLegs', []) == e.get('completedLegs', []) &&
+          n.get('isFinished', false) == false &&
+          n.playerScores.diff(e.playerScores).affectedKeys().hasOnly([u]) &&
+          after > 0 &&
+          before - after <= 60 &&
+          after <= e.get('turnStartScore', {}).get(u, before);
+      }
+
+      // Heiton yhteydessä saavat muuttua vain nämä ottelun kentät, ja pelaajat ja säännöt pysyvät ennallaan.
+      function throwShapeValid(e, n, u) {
+        return e.isFinished != true &&
+          // Kriittinen vuorotarkistus: vain vuorossa oleva heittäjä voi päivittää ottelua
+          e.players[e.activePlayerIndex].id == u &&
+          n.players == e.players &&
+          n.mode == e.mode &&
+          n.finishRule == e.finishRule &&
+          n.get('startRule', 'straight_in') == e.get('startRule', 'straight_in') &&
+          n.setsToWin == e.setsToWin &&
+          n.legsToWin == e.legsToWin &&
+          n.diff(e).affectedKeys().hasOnly([
+            'playerScores', 'turnStartScore', 'legsWon', 'setsWon', 'currentTurnDarts',
+            'allTurns', 'completedLegs', 'completedSets', 'activePlayerIndex',
+            'isFinished', 'winnerPlayerId', 'updatedAt'
+          ]) &&
+          // Voittaja julistetaan vasta ottelun päättyessä
+          (!('winnerPlayerId' in n) || n.isFinished == true);
+      }
+
+      function throwValid(e, n, u) {
+        let legEnd = legCount(n) == legCount(e) + 1;
+        return throwShapeValid(e, n, u) &&
+          turnStructureValid(e, n, u, legEnd) &&
+          (legEnd ? legEndValid(e, n, u) : noLegEndValid(e, n, u));
       }
 
       // Helper: Heiton suoritus vuorossa olevalta heittäjältä
       function isThrowingDart() {
         return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'status', 'version', 'updatedAt']) &&
           existing().status == 'playing' &&
-          // Estää päivitykset, jos ottelu on jo saavuttanut päätepisteensä
-          exM().isFinished != true &&
-          incoming().hostUserId == existing().hostUserId &&
-          incoming().roomCode == existing().roomCode &&
-          incoming().connectedPlayers == existing().connectedPlayers &&
-          // Kriittinen vuorotarkistus: Vain aktiivinen heittäjä voi päivittää ottelua
-          exM().players[exM().activePlayerIndex].id == me() &&
-          // Pelaajakokoonpano (nimet, ID:t) ja pelimuoto eivät voi muuttua heiton aikana
-          inM().players == exM().players &&
-          inM().mode == exM().mode &&
-          inM().finishRule == exM().finishRule &&
-          inM().setsToWin == exM().setsToWin &&
-          inM().legsToWin == exM().legsToWin &&
-          // [AI] Vain heiton yhteydessä muuttuvat kentät, oikea vuoron rakenne sekä legit ja erät
-          throwTouchesOnlyAllowedKeys() &&
-          incoming().status == (inM().isFinished == true ? 'finished' : 'playing') &&
-          turnStructureValid() &&
-          legsAndSetsValid() &&
-          (
-            // A: tavallinen tikka, bust tai ottelun voittava tikka. Vastustajien pisteet eivät muutu,
-            // ja oma muutos on yhden tikan verran. Legimäärä kasvaa vain ottelun päättyessä.
-            (
-              ((legCount(inM()) == legCount(exM()) && inM().isFinished != true) ||
-                (inM().isFinished == true && legCount(inM()) == legCount(exM()) + 1)) &&
-              othersScoresUntouched() &&
-              ownScoreChangeValid()
-            ) ||
-            // B: legi päättyi ja ottelu jatkuu: lopettavan tikan heittäjällä oli enintään 60 jäljellä,
-            // ja kaikkien pisteet palautuvat alkuun.
-            (
-              inM().isFinished != true &&
-              legCount(inM()) == legCount(exM()) + 1 &&
-              exM().playerScores[me()] <= 60 &&
-              scoreReset(0) && scoreReset(1) && scoreReset(2) &&
-              scoreReset(3) && scoreReset(4) && scoreReset(5)
-            )
-          ) &&
-          // Voittajan eheyden tarkistus: ottelun voittaa vain vuorossa ollut heittäjä, jonka pisteet ovat 0
-          (inM().isFinished != true ||
-            (inM().winnerPlayerId == me() && inM().playerScores[me()] == 0));
+          incoming().status == (incoming().matchState.get('isFinished', false) == true ? 'finished' : 'playing') &&
+          throwValid(existing().matchState, incoming().matchState, request.auth.uid);
       }
     }
 

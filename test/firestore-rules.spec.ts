@@ -458,6 +458,108 @@ export async function runEmulatorRulesTests() {
       console.log('PASS 16: Leg win accepted only with reset scores, rotating starter and correct legs.');
     }
 
+    // PASS 17: [AI] sääntöaukot A1–A3. Ottelu pelataan moottorilla (101, Double Out, 3 legiä voittoon), ja
+    // jokaisessa kohdassa oikeaa seuraavaa tilaa muokataan hyökkäykseksi: väärennetty voitto (A1),
+    // vastustajan legien, erien tai bust-pisteiden muutos (A2) ja historian muokkaus (A3).
+    {
+      const code = 'ROOM-305';
+      let m = freshMatch(101, 1, 3);
+      await seedRoom(code, m);
+      const play = async (sector: number, mult: Multiplier) => {
+        const uid = activeUid(m);
+        m = engineThrow(m, sector, mult);
+        await assertSucceeds(write(uid, code, m));
+      };
+      const deny = async (label: string, next: MatchState, mutate: (x: any) => void) => {
+        const bad: any = clean(next);
+        mutate(bad);
+        await assertFails(write(activeUid(m), code, bad));
+        console.log(`  DENIED: ${label}`);
+      };
+      const lastDart = (x: any) => {
+        const turn = x.allTurns[x.allTurns.length - 1];
+        return turn.darts[turn.darts.length - 1];
+      };
+
+      // Legi 1: Alice jättää 40, Bob heittää T20 ja S1 (40) ja lopettaa D20:lla.
+      await play(20, 3); await play(1, 1); await play(0, 0);
+      await play(20, 3);
+      const bobSecond = engineThrow(m, 1, 1);
+      await deny('A3: vuoron aiemman tikan muokkaus', bobSecond, (x) => { x.currentTurnDarts[0].score = 0; });
+      await deny('A3: vanhan vuoron muokkaus kesken vuoron', bobSecond, (x) => { x.allTurns[0].turnScore = 0; x.allTurns[0].endScore = 101; });
+      await deny('A3: valmis erä lisätty kesken legin', bobSecond, (x) => {
+        x.completedSets = [{ setIndex: 1, winnerPlayerId: 'bob', legsWon: { alice: 0, bob: 3 }, completedAt: 1 }];
+      });
+      await play(1, 1);
+      const bobLeg = engineThrow(m, 20, 2);
+      must(bobLeg.completedLegs.length === 1 && !bobLeg.isFinished, 'Test setup: Bob should win leg 1');
+      await deny('A1: ottelun voitto julistettu jo ensimmäisestä legistä', bobLeg, (x) => {
+        x.isFinished = true;
+        x.winnerPlayerId = 'bob';
+        x.playerScores = { ...clean(m).playerScores, bob: 0 };
+        x.turnStartScore = clean(m).turnStartScore;
+        x.activePlayerIndex = m.activePlayerIndex;
+      });
+      await deny('A1: lopettava tikka ei vastaa pisteitä (S20 merkitty 40:ksi)', bobLeg, (x) => {
+        Object.assign(lastDart(x), { sector: 20, multiplier: 1, score: 40 });
+      });
+      await deny('A3: vanhat vuorot järjestetty uudelleen vuoron päättyessä', bobLeg, (x) => {
+        [x.allTurns[0], x.allTurns[1]] = [x.allTurns[1], x.allTurns[0]];
+      });
+      await assertSucceeds(write('bob', code, bobLeg));
+      m = bobLeg;
+
+      // Legi 2: Bob aloittaa (kolme huti), Alice heittää T20, S1 ja lopettaa D20:lla.
+      await play(0, 0); await play(0, 0); await play(0, 0);
+      await play(20, 3); await play(1, 1);
+      const aliceLeg = engineThrow(m, 20, 2);
+      must(aliceLeg.legsWon.alice === 1 && aliceLeg.legsWon.bob === 1, 'Test setup: legs should be 1-1');
+      await deny('A2: vastustajan legien nollaus', aliceLeg, (x) => { x.legsWon.bob = 0; });
+      await deny('A2: vastustajan erien muutos', aliceLeg, (x) => { x.setsWon.bob = 1; });
+      await deny('A3: aiemman legin voittajan vaihto', aliceLeg, (x) => { x.completedLegs[0].winnerPlayerId = 'alice'; });
+      await deny('A3: kaksi legiä lisätty kerralla', aliceLeg, (x) => { x.completedLegs.push({ ...x.completedLegs[1] }); });
+      await assertSucceeds(write('alice', code, aliceLeg));
+      m = aliceLeg;
+
+      // Legi 3: Alice aloittaa (kolme huti), Bob jättää 20, Alicen vuoron lopussa Bobin bust-pisteitä yritetään muuttaa.
+      await play(0, 0); await play(0, 0); await play(0, 0);
+      await play(20, 3); await play(1, 1); await play(20, 1);
+      await play(0, 0); await play(0, 0);
+      const aliceTurnEnd = engineThrow(m, 0, 0);
+      must(aliceTurnEnd.turnStartScore.bob === 20, 'Test setup: Bob should start his turn from 20');
+      await deny('A2: vastustajan vuoron alun pisteet palautettu 101:een', aliceTurnEnd, (x) => { x.turnStartScore.bob = 101; });
+      await deny('A2: oman vuoron alun pisteet muutettu vuoron vaihtuessa', aliceTurnEnd, (x) => { x.turnStartScore.alice = 1; });
+      await assertSucceeds(write('alice', code, aliceTurnEnd));
+      m = aliceTurnEnd;
+
+      // Bobilla 20 jäljellä: lopetus singlellä ei kelpaa Double Outissa, D10 kelpaa.
+      const bobFinish = engineThrow(m, 10, 2);
+      must(bobFinish.legsWon.bob === 2 && !bobFinish.isFinished, 'Test setup: Bob should win leg 3');
+      await deny('A1: lopetus singlellä Double Outissa', bobFinish, (x) => {
+        Object.assign(lastDart(x), { sector: 20, multiplier: 1, score: 20, isDouble: true });
+      });
+      await deny('A1: pisteet nollaan ilman legin päättymistä', engineThrow(m, 0, 0), (x) => {
+        x.playerScores.bob = 0;
+      });
+      await assertSucceeds(write('bob', code, bobFinish));
+      console.log('PASS 17: Forged wins, opponent leg/set/bust tampering and history rewrites blocked (A1-A3).');
+    }
+
+    // PASS 17b: [AI] pitkä historia (yli 600 vuoroa) ei ylitä sääntöjen 1000 lausekkeen laskentarajaa.
+    {
+      const code = 'ROOM-306';
+      let m = freshMatch(501, 1, 2);
+      for (let i = 0; i < 1800; i++) m = engineThrow(m, 0, 0);
+      must(m.allTurns.length === 600, 'Test setup: expected 600 turns of history');
+      await seedRoom(code, m);
+      for (const [sector, mult] of [[20, 3], [20, 3], [20, 3]] as [number, Multiplier][]) {
+        const uid = activeUid(m);
+        m = engineThrow(m, sector, mult);
+        await assertSucceeds(write(uid, code, m));
+      }
+      console.log('PASS 17b: Throws accepted with a long match history (expression limit not reached).');
+    }
+
     // 8. Terminal match deletion lock
     await assertSucceeds(aliceDb.collection('matches').doc('alice_match_finished_101').set({
       id: 'match_finished_101',
