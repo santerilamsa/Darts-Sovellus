@@ -47,6 +47,7 @@ import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; /
 import { MultiplayerView } from './components/multiplayer/MultiplayerView';
 import { TrainingView } from './components/training/TrainingView';
 import { sounds } from './engine/audio';
+import { deviceSettings } from './engine/settings';
 import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch } from './engine/guestMatches';
 import { flushPendingUploads, mergeMatches, queueMatchUpload, queueMissingLongMatches } from './engine/cloudSync';
 
@@ -182,6 +183,13 @@ export default function App() {
   // [AI] Yksikkötestejä ei enää ajeta selaimessa joka käynnistyksellä (ne ajetaan CI:ssä npm testillä),
   // eikä yhteystarkistus lue sääntöjen estämää test/connection-dokumenttia.
 
+  // Edellisen käyttäjän tilikohtaiset asetukset pois, ettei uusi tili tallenna niitä omaan pilveensä.
+  const resetAccountSettings = () => {
+    const next = deviceSettings(StorageService.getSettings());
+    setSettings(next);
+    StorageService.saveSettings(next);
+  };
+
   // Listen to Firebase Auth state
   useEffect(() => {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
@@ -272,6 +280,8 @@ export default function App() {
           );
         }
         if (stored?.id !== user.uid) {
+          // Jos edellinen kirjautuminen päättyi ilman uloskirjautumispainiketta, hänen asetuksensa ovat vielä muistissa.
+          if (stored && stored.id !== GUEST_PLAYER_ID) resetAccountSettings();
           StorageService.clearUserData();
           setActiveMatch(null);
           setTrainingHistory(StorageService.getTrainingHistory());
@@ -608,6 +618,7 @@ export default function App() {
     lastLeaderboardUpload.current = '';
     // Tyhjennetään kirjautuneen käyttäjän tiedot muistista, jotta seuraava kirjautuja ei näe niitä.
     StorageService.clearUserData();
+    resetAccountSettings();
     setProfile(null);
     setPlayers([]);
     setActiveMatch(null);

@@ -1,7 +1,7 @@
 /** @file Tests defines defaults and validates settings loaded from storage or forms. Code provenance requires author verification. */
 
 // [A] Yksikkötestit asetusten puhdistukselle (ajetaan npm test -komennolla).
-import { sanitizeSettings, resolvePreferredDoubles, DEFAULT_SETTINGS } from './settings';
+import { sanitizeSettings, resolvePreferredDoubles, deviceSettings, DEFAULT_SETTINGS } from './settings';
 
 export interface SettingsTestResult {
   name: string;
@@ -50,6 +50,14 @@ export function runSettingsTests(): { allPassed: boolean; results: SettingsTestR
   check('Vanhan ottelun yksittäinen suosikki toimii', same(resolvePreferredDoubles({ preferredDouble: 12 }, [16]), [12]) &&
     same(resolvePreferredDoubles({ preferredDouble: null }, [16]), []));
   check('Ilman ottelukohtaista valintaa käytetään asetuksia', same(resolvePreferredDoubles({}, [16, 20]), [16, 20]));
+  const previousUser = sanitizeSettings({
+    language: 'en', theme: 'light', soundEnabled: false, hapticsEnabled: false,
+    preferredDoubles: [16], defaultMode: 301, leaderboardSize: 50
+  });
+  check('Käyttäjän vaihtuessa vain laitteen asetukset säilyvät', same(
+    deviceSettings(previousUser),
+    { ...DEFAULT_SETTINGS, language: 'en', theme: 'light', soundEnabled: false, hapticsEnabled: false }
+  ));
 
   return { allPassed: results.every((r) => r.passed), results };
 }
