@@ -39,7 +39,7 @@ export function runCatch40Tests(): { allPassed: boolean; results: Catch40TestRes
   check('Tyhjää peliä ei voi kumota', catch40Undo(s0) === s0);
 
   let full: Catch40State = createCatch40('p1', 'Testaaja', 2000);
-  for (let i = 0; i < CATCH40_COUNT; i++) full = catch40Attempt(full, i % 2 === 0 ? 2 : null, 2001 + i);
+  for (let i = 0; i < CATCH40_COUNT; i++) full = catch40Attempt(full, i % 2 === 0 ? 3 : null, 2001 + i);
   check('Peli päättyy 40 yrityksen jälkeen', full.isFinished && full.attempts.length === CATCH40_COUNT && full.finishedAt !== undefined);
   check('Viimeinen kohde on 100', full.attempts[CATCH40_COUNT - 1].target === 100);
   check('Päättynyttä peliä ei voi jatkaa', catch40Attempt(full, 2) === full && catch40Target(full) === null);
@@ -61,6 +61,13 @@ export function runCatch40Tests(): { allPassed: boolean; results: Catch40TestRes
   // [AI] Etuajassa lopetettu peli avautuu kumoamalla, yritys säilyy.
   const c40Open = C40.catch40Undo(C40.catch40Finish(C40.catch40Attempt(C40.createCatch40('p', 'P', 1), 2, 2), 3), 4);
   check('Etuajassa lopetetun kumoaminen avaa pelin', !c40Open.isFinished && c40Open.attempts.length === 1);
+
+  // 99:ää ei voi lopettaa kahdella tikalla.
+  let at99: Catch40State = createCatch40('p1', 'Testaaja', 6000);
+  while (catch40Target(at99) !== 99) at99 = catch40Attempt(at99, null, 6001);
+  check('99 ei kelpaa kahdella tikalla', catch40Attempt(at99, 2) === at99);
+  check('99 kelpaa kolmella tikalla', catch40Target(catch40Attempt(at99, 3)) === 100);
+  check('100 kelpaa kahdella tikalla', catch40Successes(catch40Attempt(catch40Attempt(at99, null), 2)) === 1);
 
   return { allPassed: results.every((r) => r.passed), results };
 }

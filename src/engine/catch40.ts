@@ -35,6 +35,14 @@ export function catch40Successes(state: Catch40State): number {
 }
 
 /**
+ * Voiko luvun lopettaa tuplaan annetulla tikkamäärällä. Kohteista 61–100 yksikään ei onnistu yhdellä
+ * tikalla, ja 99 vaatii aina kolme.
+ */
+export function catch40CanFinish(target: number, darts: 1 | 2 | 3): boolean {
+  return darts === 3 || (darts === 2 && target !== 99);
+}
+
+/**
  * Kirjaa yrityksen. dartsUsed 2 tai 3 = lopetus onnistui niin monella tikalla, null = ei onnistunut.
  * Seuraava kohde tulee aina, myös epäonnistumisen jälkeen. Peli päättyy 40 yrityksen jälkeen.
  */
@@ -45,6 +53,7 @@ export function catch40Attempt(
 ): Catch40State {
   const target = catch40Target(state);
   if (target === null) return state;
+  if (dartsUsed !== null && !catch40CanFinish(target, dartsUsed)) return state;
   const success = dartsUsed !== null;
   const attempt: Checkout121Attempt = { target, success, darts: success ? dartsUsed : CATCH40_DARTS };
   const attempts = [...state.attempts, attempt];

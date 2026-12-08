@@ -17,6 +17,7 @@ import {
   CATCH40_COUNT,
   catch40Attempt,
   catch40Best,
+  catch40CanFinish,
   catch40Finish,
   catch40Successes,
   catch40Target,
@@ -434,7 +435,8 @@ export const Catch40Game: React.FC<Catch40GameProps> = ({ state, isFi, inputBloc
     const onKey = (e: KeyboardEvent) => {
       if (confirmEnd || inputBlocked || e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e)) return;
       const key = e.key.toLowerCase();
-      if (key === '2' || key === '3') onUpdate(catch40Attempt(state, Number(key) as 2 | 3));
+      if ((key === '2' || key === '3') && target !== null && catch40CanFinish(target, Number(key) as 2 | 3))
+        onUpdate(catch40Attempt(state, Number(key) as 2 | 3));
       else if (key === '0' || key === 'h' || key === 'm') onUpdate(catch40Attempt(state, null));
       else if (key === 'backspace' && canUndo) onUpdate(catch40Undo(state));
       else return;
@@ -442,7 +444,7 @@ export const Catch40Game: React.FC<Catch40GameProps> = ({ state, isFi, inputBloc
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [state, onUpdate, confirmEnd, inputBlocked, canUndo]);
+  }, [state, target, onUpdate, confirmEnd, inputBlocked, canUndo]);
 
   return (
     <div className="w-full max-w-3xl mx-auto space-y-3">
@@ -496,7 +498,8 @@ export const Catch40Game: React.FC<Catch40GameProps> = ({ state, isFi, inputBloc
             key={n}
             type="button"
             onClick={() => onUpdate(catch40Attempt(state, n))}
-            className="py-4 rounded-xl font-semibold bg-accent/20 border border-accent/50 text-accent hover:bg-accent/30 transition-colors min-h-[64px] flex items-center justify-center gap-1.5"
+            disabled={target !== null && !catch40CanFinish(target, n)}
+            className="py-4 rounded-xl font-semibold bg-accent/20 border border-accent/50 text-accent hover:bg-accent/30 disabled:opacity-40 disabled:hover:bg-accent/20 transition-colors min-h-[64px] flex items-center justify-center gap-1.5"
           >
             <Check className="w-4 h-4" />
             {n} {isFi ? 'tikkaa' : 'darts'}
