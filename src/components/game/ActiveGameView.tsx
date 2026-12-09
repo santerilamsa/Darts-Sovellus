@@ -114,10 +114,11 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   // Current turn total
   const turnTotal = match.currentTurnDarts.reduce((sum, d) => sum + (d.isBust ? 0 : d.score), 0);
 
-  // [AI] Edellinen vuoro jää näkyviin, kunnes seuraava pelaaja heittää ensimmäisen tikkansa,
-  // jotta heitetyn tuloksen ja jäljelle jääneet pisteet voi tarkistaa.
+  // [AI] Edellinen vuoro jää näkyviin, jotta heitetyn tuloksen ja jäljelle jääneet pisteet voi tarkistaa.
   const lastTurn = match.allTurns[match.allTurns.length - 1];
   const showLastTurn = !!lastTurn && match.currentTurnDarts.length === 0 && !match.isFinished;
+  // [AI] Edellinen vuoro pysyy näkyvissä seuraavan vuoron ajan; vasta sitä seuraava vuoro korvaa sen.
+  const showPrevTurn = !!lastTurn && !match.isFinished;
   const lastTurnPlayer = lastTurn ? match.players.find((p) => p.id === lastTurn.playerId) : undefined;
   const lastTurnByPlayer = (playerId: string) => {
     for (let i = match.allTurns.length - 1; i >= 0; i--) {
@@ -496,10 +497,10 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             </div>
           </div>
 
-          {/* [AI] Edellinen vuoro: tikat, summa ja pistemuutos tarkistusta varten */}
-          {showLastTurn && lastTurn && (
+          {/* [AI] Edellinen vuoro tarkistusta varten (oma päässälasku): 3 + 8 + 4 = 15 (501 → 486) */}
+          {showPrevTurn && lastTurn && (
             <div
-              data-testid="last-turn"
+              data-testid="turn-history"
               className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-stone-300"
             >
               <span className="text-stone-500">
@@ -509,7 +510,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               <span className="font-mono">
                 {isEstimatedTurn(lastTurn.darts)
                   ? `${isFi ? 'Summa' : 'Total'} (${lastTurn.darts.length} ${isFi ? 'tikkaa' : 'darts'})`
-                  : lastTurn.darts.map((d) => formatDartThrow(d)).join(' ')}
+                  : lastTurn.darts.map((d) => formatDartThrow(d).replace(/^S/, '').replace('Huti', '0')).join(' + ')}
               </span>
               {lastTurn.isBust ? (
                 <span className="font-semibold text-red-300">BUST</span>
@@ -549,14 +550,28 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               </div>
             </div>
 
-            <div className="text-right">
-              <span className="text-xs text-stone-400 block font-medium">
-                {isFi ? 'Vuoron summa' : 'Turn total'}
-              </span>
-              <span className="text-2xl font-display font-bold text-chalk">
-                +{turnTotal}
-              </span>
-            </div>
+            {/* [AI] Vuoron summa tikkojen vieressä: 5 + 7 + T20 = 72. Kolmannen tikan jälkeen jää näkyviin
+                juuri päättynyt vuoro, kunnes seuraava pelaaja heittää. */}
+            {(() => {
+              const shownDarts = match.currentTurnDarts.length > 0 ? match.currentTurnDarts : showPrevTurn && lastTurn ? lastTurn.darts : [];
+              const shownTotal = match.currentTurnDarts.length > 0 ? turnTotal : showPrevTurn && lastTurn ? (lastTurn.isBust ? 0 : lastTurn.turnScore) : 0;
+              const shownBust = match.currentTurnDarts.length === 0 && showPrevTurn && !!lastTurn?.isBust;
+              return (
+                <div data-testid="turn-sum" className="text-right leading-tight min-w-0">
+                  <span className="text-xs text-stone-400 block font-medium">{isFi ? 'Vuoron summa' : 'Turn total'}</span>
+                  <span className="block font-mono text-[11px] sm:text-xs text-stone-300 break-words">
+                    {shownDarts.length === 0
+                      ? '–'
+                      : isEstimatedTurn(shownDarts)
+                      ? `${shownDarts.length} ${isFi ? 'tikkaa' : 'darts'}`
+                      : shownDarts.map((d) => formatDartThrow(d).replace(/^S/, '').replace('Huti', '0')).join(' + ')}
+                  </span>
+                  <span className={`block whitespace-nowrap text-2xl font-display font-bold ${shownBust ? 'text-red-300' : 'text-chalk'}`}>
+                    {shownBust ? 'BUST' : `= ${shownTotal}`}
+                  </span>
+                </div>
+              );
+            })()}
           </div>
 
           {/* Double In: pisteet alkavat laskea vasta tuplasta tai Bullista */}
