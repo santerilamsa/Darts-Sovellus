@@ -869,7 +869,7 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isSignedIn() && isValidId(roomCode) && prIsValidNewRoom();
       allow update: if isSignedIn() &&
-        (isAdmin() || prIsJoining() || prIsHostStarting() || prIsPlaying() || prIsLeaving() || prIsMarkingGone());
+        (isAdmin() || prIsJoining() || prIsHostStarting() || prIsPlaying() || prIsLeaving() || prIsMarkingGone() || prIsRemovingIdle());
       // Huoneen poistaa isäntä, ylläpitäjä tai viimeisenä jäänyt pelaaja (jottei huone jää tietokantaan):
       // kaikki muut ovat joko poistuneet huoneesta tai pelanneet loppuun ja sulkeneet näkymän (leftIds).
       allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin() ||
@@ -928,7 +928,8 @@ service cloud.firestore {
 
       // Toimenpide B: isäntä käynnistää pelin vähintään kahdella pelaajalla.
       function prIsHostStarting() {
-        return incoming().diff(existing()).affectedKeys().hasOnly(['status', 'version', 'updatedAt']) &&
+        return incoming().diff(existing()).affectedKeys().hasOnly(['status', 'version', 'updatedAt', 'lastActionAt']) &&
+          actionTimeOk() &&
           existing().hostUserId == request.auth.uid &&
           existing().status == 'waiting' &&
           incoming().status == 'playing' &&
@@ -938,7 +939,8 @@ service cloud.firestore {
       // Toimenpide C: pelaaja kirjaa yhden tikan omaan tilaansa.
       function prIsPlaying() {
         let uid = request.auth.uid;
-        return incoming().diff(existing()).affectedKeys().hasOnly(['states', 'version', 'updatedAt']) &&
+        return incoming().diff(existing()).affectedKeys().hasOnly(['states', 'version', 'updatedAt', 'lastActionAt']) &&
+          actionTimeOk() &&
           existing().status == 'playing' &&
           existing().states.keys().hasAny([uid]) &&
           incoming().states.diff(existing().states).affectedKeys().hasOnly([uid]) &&
@@ -966,6 +968,31 @@ service cloud.firestore {
         return existing().connectedPlayers.size() > k &&
           existing().connectedPlayers[k].userId == request.auth.uid &&
           // [AI] Ensimmäinen rivi (isäntä) erikseen, koska tyhjä viipale [0:0] kaataisi säännön.
+          (k == 0
+            ? incoming().connectedPlayers == existing().connectedPlayers[1:existing().connectedPlayers.size()]
+            : removedAt(existing().connectedPlayers, incoming().connectedPlayers, k));
+      }
+
+      // [AI] Toimenpide F: kukaan ei ole heittänyt 5 minuuttiin, ja huoneen jäsen poistaa yhden vielä kesken olevan pelaajan.
+      // Valmiit tulokset säilyvät; poistettu pelaaja häviää pelaajalistasta ja tuloksista.
+      function prIsRemovingIdle() {
+        let uid = request.auth.uid;
+        return incoming().diff(existing()).affectedKeys().hasOnly(['connectedPlayers', 'states', 'version', 'updatedAt']) &&
+          existing().status == 'playing' &&
+          idleFiveMinutes() &&
+          existing().states.keys().hasAny([uid]) &&
+          incoming().connectedPlayers.size() == existing().connectedPlayers.size() - 1 &&
+          incoming().connectedPlayers.size() >= 1 &&
+          (prRemoveAt(0) || prRemoveAt(1) || prRemoveAt(2) || prRemoveAt(3) || prRemoveAt(4) || prRemoveAt(5));
+      }
+
+      // Rivi k on poistettu, poistettu pelaaja ei ole minä eikä ole pelannut loppuun, ja vain hänen tilansa on poistettu.
+      function prRemoveAt(k) {
+        return existing().connectedPlayers.size() > k &&
+          existing().connectedPlayers[k].userId != request.auth.uid &&
+          existing().states[existing().connectedPlayers[k].userId].isFinished == false &&
+          !incoming().states.keys().hasAny([existing().connectedPlayers[k].userId]) &&
+          incoming().states.diff(existing().states).affectedKeys().hasOnly([existing().connectedPlayers[k].userId]) &&
           (k == 0
             ? incoming().connectedPlayers == existing().connectedPlayers[1:existing().connectedPlayers.size()]
             : removedAt(existing().connectedPlayers, incoming().connectedPlayers, k));

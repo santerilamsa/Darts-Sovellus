@@ -1277,6 +1277,37 @@ export async function runEmulatorRulesTests() {
       console.log('PASS 43: Practice rooms: host can leave a running room and the last player deletes it.');
     }
 
+    // PASS 44: [AI] harjoitushuoneen aikakatkaisu: 5 min hiljaisuuden jälkeen kesken oleva pelaaja voidaan poistaa.
+    {
+      const ref = (db: typeof aliceDb) => db.collection('onlinePracticeRooms').doc('PIDLE');
+      const connected = (list: string[]) => list.map((id) => ({ userId: id, name: id, avatarColor: '#fff', isHost: id === 'alice' }));
+      const state = (id: string, isFinished: boolean) => ({ ...JSON.parse(JSON.stringify(createDuelState('atc', id, id, 1000))), isFinished });
+      const seed = (states: Record<string, object>, msAgo: number | null) =>
+        testEnv!.withSecurityRulesDisabled(async (ctx) => {
+          await ctx.firestore().collection('onlinePracticeRooms').doc('PIDLE').set({
+            roomCode: 'PIDLE', hostUserId: 'alice', game: 'atc', status: 'playing',
+            connectedPlayers: connected(Object.keys(states)), states, version: 3,
+            ...(msAgo === null ? {} : { lastActionAt: firebase.firestore.Timestamp.fromMillis(Date.now() - msAgo) })
+          });
+        });
+      const remove = (db: typeof aliceDb, id: string, rest: string[]) =>
+        ref(db).update({ connectedPlayers: connected(rest), [`states.${id}`]: firestoreDeleteField(), version: 4, updatedAt: Date.now() });
+
+      await seed({ alice: state('alice', true), bob: state('bob', false) }, 60 * 1000);
+      await assertFails(remove(aliceDb, 'bob', ['alice'])); // vasta minuutti
+      await seed({ alice: state('alice', true), bob: state('bob', false) }, 6 * 60 * 1000);
+      await assertSucceeds(remove(aliceDb, 'bob', ['alice']));
+      await seed({ alice: state('alice', true), bob: state('bob', true) }, 6 * 60 * 1000);
+      await assertFails(remove(aliceDb, 'bob', ['alice'])); // valmista tulosta ei poisteta
+      // Kuuden pelaajan huone: viimeinen kesken oleva poistetaan (kaikki rivit käydään läpi sääntöjen ilmaisurajan sisällä).
+      const six = ['alice', 'bob', 'carol', 'dave', 'erin', 'frank'];
+      await seed(Object.fromEntries(six.map((id) => [id, state(id, id !== 'frank')])), 6 * 60 * 1000);
+      await assertSucceeds(remove(aliceDb, 'frank', six.slice(0, 5)));
+      await seed({ alice: state('alice', true), bob: state('bob', false) }, null);
+      await assertFails(remove(aliceDb, 'bob', ['alice'])); // ei aikaleimaa
+      console.log('PASS 44: Practice rooms: idle players can be removed only after 5 minutes of silence.');
+    }
+
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {
     console.error('Firebase Emulator Test Execution Error:', error);

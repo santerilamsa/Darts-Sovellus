@@ -1,11 +1,12 @@
 /** @file Verkkoharjoitushuone (Halve-It, Around the Clock): odotushuone ja kaksintaistelu, jossa kaikki pelaavat samaa peliä omassa tahdissaan. */
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, Copy, Play, ShieldAlert, Trophy } from 'lucide-react';
+import { Check, Clock, Copy, Play, ShieldAlert, Trophy } from 'lucide-react';
 import { AtcState, HalveItState } from '../../types/darts';
 import { FirestoreService, OnlinePracticeRoom as RoomData } from '../../firebase/service';
 import { DuelPlayerState, duelResult, duelStandings } from '../../engine/practiceDuel';
 import { atcProgress } from '../../engine/atc';
+import { FORFEIT_TIMEOUT_MS } from '../../engine/forfeit';
 import { HalveItGame } from '../training/HalveItViews';
 import { AtcGame } from '../training/AtcCatch40Views';
 
@@ -66,6 +67,54 @@ const Standings: React.FC<{ room: RoomData; userId: string; isFi: boolean }> = (
   );
 };
 
+/** Aikakatkaisu: kun kukaan ei ole heittänyt 5 minuuttiin, kesken olevat pelaajat voi poistaa huoneesta. */
+const IdleBar: React.FC<{ room: RoomData; userId: string; isFi: boolean; onRemove: (id: string) => Promise<void> }> = ({
+  room,
+  userId,
+  isFi,
+  onRemove
+}) => {
+  const [now, setNow] = useState(Date.now());
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 15000);
+    return () => clearInterval(timer);
+  }, []);
+  const lastMs = room.lastActionAt?.toMillis?.();
+  if (room.status !== 'playing' || !lastMs || now - lastMs < FORFEIT_TIMEOUT_MS) return null;
+  const idle = room.connectedPlayers.filter((p) => p.userId !== userId && room.states[p.userId] && !room.states[p.userId].isFinished);
+  if (idle.length === 0) return null;
+  const remove = async (id: string) => {
+    setBusy(true);
+    try {
+      await onRemove(id);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="max-w-3xl mx-auto px-3 py-2 rounded-lg bg-panel border border-line text-xs space-y-2" data-testid="practice-idle-bar">
+      <div className="flex items-center gap-2 text-stone-300">
+        <Clock className="w-3.5 h-3.5 text-stone-500 shrink-0" />
+        <span>{isFi ? 'Kukaan ei ole heittänyt 5 minuuttiin.' : 'Nobody has thrown for 5 minutes.'}</span>
+      </div>
+      {idle.map((p) => (
+        <div key={p.userId} className="flex items-center justify-between gap-2">
+          <span className="text-chalk">{p.name}</span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => remove(p.userId)}
+            className="px-3 py-2 rounded-lg font-medium bg-raised text-chalk hover:bg-raised-2 disabled:opacity-50 min-h-[40px]"
+          >
+            {isFi ? 'Poista huoneesta' : 'Remove from room'}
+          </button>
+        </div>
+      ))}
+    </div>
+  );
+};
+
 /** Verkkoharjoitushuone: odotushuone ja rinnakkainen kaksintaistelu. */
 export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
   initialRoom,
@@ -96,6 +145,11 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
       initialRoom.roomCode,
       (updated) => {
         setRoom(updated);
+        if (updated.status === 'playing' && !updated.connectedPlayers.some((p) => p.userId === userId)) {
+          // Toinen pelaaja poisti minut aikakatkaisun vuoksi.
+          onExitRef.current(isFi ? 'Sinut poistettiin huoneesta, koska et heittänyt 5 minuuttiin.' : 'You were removed from the room for being idle for 5 minutes.');
+          return;
+        }
         const mine = updated.states[userId];
         if (mine?.isFinished && !savedRef.current.has(mine.id)) {
           savedRef.current.add(mine.id);
@@ -159,6 +213,16 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
     });
   };
 
+  const handleRemoveIdle = async (victimId: string) => {
+    setError(null);
+    try {
+      await FirestoreService.removeIdlePracticePlayer(room.roomCode, victimId);
+    } catch (err) {
+      console.warn('Pelaajan poisto epäonnistui:', err);
+      setError(isFi ? 'Poisto epäonnistui. Yritä hetken päästä uudelleen.' : 'Could not remove the player. Try again shortly.');
+    }
+  };
+
   const copyCode = () => {
     navigator.clipboard.writeText(room.roomCode);
     setCopied(true);
@@ -187,6 +251,7 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
       return (
         <div className="w-full max-w-3xl mx-auto space-y-3">
           {errorBox}
+          <IdleBar room={room} userId={userId} isFi={isFi} onRemove={handleRemoveIdle} />
           <div className="bg-panel border border-line rounded-2xl p-6 text-center space-y-3">
             <div className="eyebrow">
               {gameName(room.game)} · {isFi ? 'Kaksintaistelu' : 'Duel'}
@@ -228,6 +293,7 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
     return (
       <div className="space-y-3">
         {errorBox}
+        <IdleBar room={room} userId={userId} isFi={isFi} onRemove={handleRemoveIdle} />
         {room.game === 'halveit' ? (
           <HalveItGame
             key={myState.id}
