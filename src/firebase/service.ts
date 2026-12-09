@@ -85,6 +85,8 @@ export interface OnlinePracticeRoom {
     isHost: boolean;
   }[];
   states: Record<string, DuelPlayerState>;
+  // [AI] Palvelimen aika viimeisimmästä heitosta (tai pelin alusta); aikakatkaisu 5 min.
+  lastActionAt?: Timestamp | null;
   // [AI] Loppuun pelanneet, jotka ovat sulkeneet näkymän (viimeinen poistuja poistaa huoneen).
   leftIds?: string[];
   createdAt: number;
@@ -877,7 +879,8 @@ export class FirestoreService {
         transaction.update(ref, {
           status: 'playing',
           version: (data.version || 1) + 1,
-          updatedAt: Date.now()
+          updatedAt: Date.now(),
+          lastActionAt: serverTimestamp()
         });
       });
     } catch (error) {
@@ -893,7 +896,8 @@ export class FirestoreService {
       await updateDoc(doc(db, 'onlinePracticeRooms', roomCode), {
         [`states.${userId}`]: JSON.parse(JSON.stringify(state)),
         version: darts + 3,
-        updatedAt: Date.now()
+        updatedAt: Date.now(),
+        lastActionAt: serverTimestamp()
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);
@@ -920,6 +924,28 @@ export class FirestoreService {
         transaction.update(roomRef, {
           connectedPlayers: data.connectedPlayers.filter((p) => p.userId !== userId),
           [`states.${userId}`]: deleteField(),
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /** [AI] Aikakatkaisu: poistaa kesken olevan pelaajan huoneesta, kun kukaan ei ole heittänyt 5 minuuttiin (säännöt valvovat). */
+  static async removeIdlePracticePlayer(roomCode: string, victimId: string): Promise<void> {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlinePracticeRooms', roomCode);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) return;
+        const data = snap.data() as OnlinePracticeRoom;
+        if (!data.connectedPlayers.some((p) => p.userId === victimId) || data.states[victimId]?.isFinished) return;
+        transaction.update(roomRef, {
+          connectedPlayers: data.connectedPlayers.filter((p) => p.userId !== victimId),
+          [`states.${victimId}`]: deleteField(),
           version: (data.version || 1) + 1,
           updatedAt: Date.now()
         });
