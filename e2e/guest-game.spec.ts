@@ -29,22 +29,23 @@ test.describe('Vierasvuoro', () => {
     await page.getByRole('button', { name: 'T20', exact: true }).click(); // 41 - 60 = bust
     await expect(page.getByText(/BUST! (Pisteet palautettu|Score restored)/)).toBeVisible();
     // [AI] Bust näkyy myös edellisen vuoron rivillä, ja pisteet palautuvat vuoron alkuun.
-    await expect(page.getByTestId('last-turn')).toContainText('BUST');
-    await expect(page.getByTestId('last-turn')).toContainText('101 → 101');
+    await expect(page.getByTestId('turn-history')).toContainText('BUST');
+    await expect(page.getByTestId('turn-history')).toContainText('101 → 101');
   });
 
   test('vuoron jälkeen heitetty tulos jää näkyviin tarkistusta varten', async ({ page }) => {
     await startGuestGame(page);
     await page.getByRole('button', { name: 'T20', exact: true }).click(); // 101 -> 41
     await page.getByRole('button', { name: '5', exact: true }).click(); // 41 -> 36
-    await expect(page.getByTestId('last-turn')).toHaveCount(0); // vuoro kesken
+    await expect(page.getByTestId('turn-history')).toHaveCount(0); // vuoro kesken
     await page.getByRole('button', { name: '1', exact: true }).click(); // 36 -> 35, vuoro päättyy
-    const last = page.getByTestId('last-turn');
-    await expect(last).toContainText('T20 S5 S1');
+    const last = page.getByTestId('turn-history');
+    await expect(last).toContainText('T20 + 5 + 1');
     await expect(last).toContainText('= 66');
     await expect(last).toContainText('101 → 35');
     await page.getByRole('button', { name: '1', exact: true }).click(); // seuraava vuoro alkaa
-    await expect(page.getByTestId('last-turn')).toHaveCount(0);
+    // [AI] Edellinen vuoro pysyy näkyvissä seuraavan vuoron ajan.
+    await expect(page.getByTestId('turn-history')).toContainText('T20 + 5 + 1');
   });
 
   test('kumoa-nappi on pois käytöstä ennen ensimmäistä tikkaa ja kumoaa viimeisen tikan', async ({ page }) => {
@@ -84,7 +85,7 @@ test.describe('Vierasvuoro', () => {
     await digit('6'); await digit('0');
     await submit.click();
     await expect(page.getByText('41', { exact: true }).first()).toBeVisible();
-    await expect(page.getByTestId('last-turn')).toContainText('101 → 41');
+    await expect(page.getByTestId('turn-history')).toContainText('101 → 41');
 
     // Kumoaminen palauttaa koko vuoron
     await page.getByRole('button', { name: /Kumoa viimeisin tikka|Undo last dart/ }).click();
@@ -111,7 +112,7 @@ test.describe('Vierasvuoro', () => {
     await page.keyboard.type('2');
     await page.keyboard.press('Enter'); // kohdistus on Peruuta-napissa: ikkuna sulkeutuu
     await expect(page.getByTestId('checkout-darts-2')).toBeHidden();
-    await expect(page.getByTestId('last-turn')).toContainText('101 → 41');
+    await expect(page.getByTestId('turn-history')).toContainText('101 → 41');
   });
 
   test('vuoron summa: BUST-nappi palauttaa pisteet ja summa estyy kesken vuoron', async ({ page }) => {
@@ -123,8 +124,8 @@ test.describe('Vierasvuoro', () => {
     await page.getByRole('button', { name: /Kumoa viimeisin tikka|Undo last dart/ }).click(); // takaisin 101
     await expect(page.getByTestId('turn-total-bust')).toBeEnabled(); // 101:stä voi bustata
     await page.getByTestId('turn-total-bust').click();
-    await expect(page.getByTestId('last-turn')).toContainText('BUST');
-    await expect(page.getByTestId('last-turn')).toContainText('101 → 101');
+    await expect(page.getByTestId('turn-history')).toContainText('BUST');
+    await expect(page.getByTestId('turn-history')).toContainText('101 → 101');
   });
 
   test('pelihistoriassa näkyy ottelun infolaatikko ja ottelukohtaiset tilastot', async ({ page }) => {
