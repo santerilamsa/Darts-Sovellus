@@ -123,6 +123,11 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         if (!wasFinished && !iAmHost) {
           setErrorMsg(isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.');
         }
+      },
+      () => {
+        // [AI] Huoneen kuuntelu katkesi virheeseen: palataan aulaan eikä jäädä jumiin.
+        setCurrentRoom(null);
+        setErrorMsg(isFi ? 'Yhteys huoneeseen katkesi.' : 'Lost connection to the room.');
       }
     );
 

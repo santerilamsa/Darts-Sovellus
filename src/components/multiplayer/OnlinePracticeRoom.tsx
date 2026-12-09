@@ -162,6 +162,10 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
         const states = roomRef.current.connectedPlayers.map((p) => roomRef.current.states[p.userId]).filter(Boolean);
         const allDone = duelResult(roomRef.current.game, states).done;
         onExitRef.current(!iAmHost && !allDone ? (isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.') : undefined);
+      },
+      () => {
+        // [AI] Huoneen kuuntelu katkesi virheeseen: poistutaan aulaan eikä jäädä jumiin.
+        onExitRef.current(isFi ? 'Yhteys huoneeseen katkesi.' : 'Lost connection to the room.');
       }
     );
     return () => unsubscribe();
