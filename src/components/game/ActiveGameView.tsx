@@ -497,32 +497,6 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             </div>
           </div>
 
-          {/* [AI] Edellinen vuoro tarkistusta varten (oma päässälasku): 3 + 8 + 4 = 15 (501 → 486) */}
-          {showPrevTurn && lastTurn && (
-            <div
-              data-testid="turn-history"
-              className="mt-2 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-xs text-stone-300"
-            >
-              <span className="text-stone-500">
-                {isFi ? 'Edellinen' : 'Last'}
-                {match.players.length > 1 && lastTurnPlayer ? ` · ${lastTurnPlayer.name}` : ''}:
-              </span>
-              <span className="font-mono">
-                {isEstimatedTurn(lastTurn.darts)
-                  ? `${isFi ? 'Summa' : 'Total'} (${lastTurn.darts.length} ${isFi ? 'tikkaa' : 'darts'})`
-                  : lastTurn.darts.map((d) => formatDartThrow(d).replace(/^S/, '').replace('Huti', '0')).join(' + ')}
-              </span>
-              {lastTurn.isBust ? (
-                <span className="font-semibold text-red-300">BUST</span>
-              ) : (
-                <span className="font-semibold text-chalk">= {lastTurn.turnScore}</span>
-              )}
-              <span className="font-mono text-stone-400">
-                ({lastTurn.startScore} → {lastTurn.isBust ? lastTurn.startScore : lastTurn.endScore})
-              </span>
-            </div>
-          )}
-
           {/* Turn Darts Tracker */}
           <div className="mt-2 pt-2 border-t border-line flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
@@ -550,12 +524,11 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               </div>
             </div>
 
-            {/* [AI] Vuoron summa tikkojen vieressä: 5 + 7 + T20 = 72. Kolmannen tikan jälkeen jää näkyviin
-                juuri päättynyt vuoro, kunnes seuraava pelaaja heittää. */}
+            {/* [AI] Käynnissä olevan vuoron summa tikkojen vieressä: 5 + 7 + T20 = 72 */}
             {(() => {
-              const shownDarts = match.currentTurnDarts.length > 0 ? match.currentTurnDarts : showPrevTurn && lastTurn ? lastTurn.darts : [];
-              const shownTotal = match.currentTurnDarts.length > 0 ? turnTotal : showPrevTurn && lastTurn ? (lastTurn.isBust ? 0 : lastTurn.turnScore) : 0;
-              const shownBust = match.currentTurnDarts.length === 0 && showPrevTurn && !!lastTurn?.isBust;
+              const shownDarts = match.currentTurnDarts;
+              const shownTotal = turnTotal;
+              const shownBust = false;
               return (
                 <div data-testid="turn-sum" className="text-right leading-tight min-w-0">
                   <span className="text-xs text-stone-400 block font-medium">{isFi ? 'Vuoron summa' : 'Turn total'}</span>
@@ -573,6 +546,36 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               );
             })()}
           </div>
+
+          {/* [AI] Edellinen vuoro tikkojen alapuolella tarkistusta varten (oma päässälasku); seuraava vuoro korvaa sen */}
+          {showPrevTurn && lastTurn && (
+            <div
+              data-testid="turn-history"
+              className="mt-2 flex items-center justify-between gap-3 rounded-lg border border-line bg-panel/60 px-3 py-2 text-xs"
+            >
+              <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-0.5">
+                <span className="eyebrow">
+                  {isFi ? 'Edellinen vuoro' : 'Last turn'}
+                  {match.players.length > 1 && lastTurnPlayer ? ` · ${lastTurnPlayer.name}` : ''}
+                </span>
+                <span className="font-mono text-sm text-chalk">
+                  {isEstimatedTurn(lastTurn.darts)
+                    ? `${lastTurn.darts.length} ${isFi ? 'tikkaa' : 'darts'}`
+                    : lastTurn.darts.map((d) => formatDartThrow(d)).join(' · ')}
+                </span>
+              </div>
+              <div className="flex shrink-0 items-center gap-2">
+                <span className="font-mono text-stone-500">
+                  {lastTurn.startScore} → {lastTurn.isBust ? lastTurn.startScore : lastTurn.endScore}
+                </span>
+                {lastTurn.isBust ? (
+                  <span className="font-display text-lg font-bold text-red-300">BUST</span>
+                ) : (
+                  <span className="font-display text-xl font-bold text-chalk">{lastTurn.turnScore}</span>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Double In: pisteet alkavat laskea vasta tuplasta tai Bullista */}
           {awaitsDoubleIn(match, activePlayer.id) && (
