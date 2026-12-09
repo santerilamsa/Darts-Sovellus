@@ -40,12 +40,12 @@ test.describe('Vierasvuoro', () => {
     await expect(page.getByTestId('turn-history')).toHaveCount(0); // vuoro kesken
     await page.getByRole('button', { name: '1', exact: true }).click(); // 36 -> 35, vuoro päättyy
     const last = page.getByTestId('turn-history');
-    await expect(last).toContainText('T20 + 5 + 1');
-    await expect(last).toContainText('= 66');
+    await expect(last).toContainText('T20 · S5 · S1');
+    await expect(last).toContainText('66');
     await expect(last).toContainText('101 → 35');
     await page.getByRole('button', { name: '1', exact: true }).click(); // seuraava vuoro alkaa
     // [AI] Edellinen vuoro pysyy näkyvissä seuraavan vuoron ajan.
-    await expect(page.getByTestId('turn-history')).toContainText('T20 + 5 + 1');
+    await expect(page.getByTestId('turn-history')).toContainText('T20 · S5 · S1');
   });
 
   test('kumoa-nappi on pois käytöstä ennen ensimmäistä tikkaa ja kumoaa viimeisen tikan', async ({ page }) => {
