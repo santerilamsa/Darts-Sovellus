@@ -470,7 +470,8 @@ export class FirestoreService {
   static subscribeToRoom(
     roomCode: string,
     onUpdate: (room: OnlineRoomData) => void,
-    onDeleted?: () => void // [AI] kutsutaan, kun huone poistetaan (esim. isäntä poistuu)
+    onDeleted?: () => void, // [AI] kutsutaan, kun huone poistetaan (esim. isäntä poistuu)
+    onError?: (error: Error) => void
   ): () => void {
     const roomPath = `onlineRooms/${roomCode}`;
     const roomRef = doc(db, 'onlineRooms', roomCode);
@@ -485,7 +486,12 @@ export class FirestoreService {
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, roomPath);
+        // [AI] Kuuntelijan virhe ei saa heittää poikkeusta (näkymä jäätyisi): kirjataan ja ilmoitetaan UI:lle.
+        try {
+          handleFirestoreError(error, OperationType.GET, roomPath);
+        } catch (e) {
+          onError?.(e instanceof Error ? e : new Error(String(e)));
+        }
       }
     );
   }
@@ -691,7 +697,8 @@ export class FirestoreService {
   static subscribeToCricketRoom(
     roomCode: string,
     onUpdate: (room: OnlineCricketRoom) => void,
-    onDeleted?: () => void
+    onDeleted?: () => void,
+    onError?: (error: Error) => void
   ): () => void {
     const roomPath = `onlineCricketRooms/${roomCode}`;
     return onSnapshot(
@@ -704,7 +711,12 @@ export class FirestoreService {
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, roomPath);
+        // [AI] Kuuntelijan virhe ei saa heittää poikkeusta (näkymä jäätyisi): kirjataan ja ilmoitetaan UI:lle.
+        try {
+          handleFirestoreError(error, OperationType.GET, roomPath);
+        } catch (e) {
+          onError?.(e instanceof Error ? e : new Error(String(e)));
+        }
       }
     );
   }
@@ -849,7 +861,8 @@ export class FirestoreService {
   static subscribeToPracticeRoom(
     roomCode: string,
     onUpdate: (room: OnlinePracticeRoom) => void,
-    onDeleted?: () => void
+    onDeleted?: () => void,
+    onError?: (error: Error) => void
   ): () => void {
     const roomPath = `onlinePracticeRooms/${roomCode}`;
     return onSnapshot(
@@ -862,7 +875,12 @@ export class FirestoreService {
         }
       },
       (error) => {
-        handleFirestoreError(error, OperationType.GET, roomPath);
+        // [AI] Kuuntelijan virhe ei saa heittää poikkeusta (näkymä jäätyisi): kirjataan ja ilmoitetaan UI:lle.
+        try {
+          handleFirestoreError(error, OperationType.GET, roomPath);
+        } catch (e) {
+          onError?.(e instanceof Error ? e : new Error(String(e)));
+        }
       }
     );
   }

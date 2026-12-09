@@ -58,6 +58,10 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
         const finished = roomRef.current.status === 'finished';
         const iAmHost = roomRef.current.hostUserId === userId;
         onExitRef.current(!finished && !iAmHost ? (isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.') : undefined);
+      },
+      () => {
+        // [AI] Huoneen kuuntelu katkesi virheeseen: poistutaan aulaan eikä jäädä jumiin.
+        onExitRef.current(isFi ? 'Yhteys huoneeseen katkesi.' : 'Lost connection to the room.');
       }
     );
     return () => unsubscribe();
