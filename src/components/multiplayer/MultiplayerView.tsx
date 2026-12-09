@@ -9,7 +9,7 @@ import { createCricket } from '../../engine/cricket';
 import { OnlineCricketRoom } from './OnlineCricketRoom';
 import { OnlinePracticeRoom } from './OnlinePracticeRoom';
 import { loginWithGoogle } from '../../firebase/config';
-import { finishRuleLabel, initializeMatch } from '../../engine/scoring';
+import { finishRuleLabel, initializeMatch, startRuleLabel } from '../../engine/scoring';
 import { bestOfText } from '../../engine/matchStats';
 import { ActiveGameView } from '../game/ActiveGameView';
 import { ForfeitBar, ForfeitConfirm } from './ForfeitControls';
@@ -589,7 +589,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                 {[
                   String(currentRoom.matchState.mode),
                   finishRuleLabel(currentRoom.matchState.finishRule),
-                  currentRoom.matchState.startRule === 'double_in' ? 'Double In' : 'Straight In',
+                  startRuleLabel(currentRoom.matchState.startRule),
                   bestOfText(currentRoom.matchState.setsToWin, currentRoom.matchState.legsToWin, isFi)
                 ].join(' · ')}
               </p>
@@ -765,6 +765,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   >
                     <option value="straight_in">Straight In {isFi ? '(virallinen)' : '(official)'}</option>
                     <option value="double_in">Double In</option>
+                    <option value="master_in">Master In</option>
                   </select>
                 </div>
                 <div className="grid grid-cols-2 gap-2">

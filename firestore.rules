@@ -212,7 +212,7 @@ service cloud.firestore {
           incoming().connectedPlayers[0].userId == uid &&
           m.mode in [101, 301, 501, 701, 1001] &&
           m.finishRule in ['double_out', 'master_out', 'straight_out'] &&
-          m.get('startRule', 'straight_in') in ['straight_in', 'double_in'] &&
+          m.get('startRule', 'straight_in') in ['straight_in', 'double_in', 'master_in'] &&
           m.setsToWin is int && m.setsToWin >= 1 && m.setsToWin <= 11 &&
           m.legsToWin is int && m.legsToWin >= 1 && m.legsToWin <= 11 &&
           m.isFinished == false &&

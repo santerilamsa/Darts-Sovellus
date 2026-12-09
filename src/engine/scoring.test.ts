@@ -237,6 +237,15 @@ export function runScoringTests(): { allPassed: boolean; results: TestResult[] }
   let diOuter = initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo', 'double_in');
   diOuter = processThrow(diOuter, createDartThrow(25, 1)).nextState;
   assert('Double In: outer bull does not open', diOuter.playerScores[p1] === 501);
+  // Master In: tupla, tripla ja Bull avaavat, yksittäinen ei
+  const miSingle = processThrow(initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo', 'master_in'), s20).nextState;
+  assert('Master In: single does not open', miSingle.playerScores[p1] === 501);
+  const miTriple = processThrow(initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo', 'master_in'), t20).nextState;
+  assert('Master In: triple opens the leg', miTriple.playerScores[p1] === 441);
+  const miDouble = processThrow(initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo', 'master_in'), createDartThrow(20, 2)).nextState;
+  assert('Master In: double opens the leg', miDouble.playerScores[p1] === 461);
+  const diTriple = processThrow(initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo', 'double_in'), t20).nextState;
+  assert('Double In: triple does not open', diTriple.playerScores[p1] === 501);
   const si = processThrow(initializeMatch([testPlayers[0]], 501, 'double_out', 1, 1, 'solo'), t20).nextState;
   assert('Straight In is the default and scores immediately', si.startRule === 'straight_in' && si.playerScores[p1] === 441);
 

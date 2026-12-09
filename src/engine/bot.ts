@@ -102,7 +102,7 @@ export function aimFromCode(code: string): Aim | null {
 export function chooseX01Aim(match: MatchState): Aim {
   const player = match.players[match.activePlayerIndex];
   const remaining = match.playerScores[player.id] ?? match.mode;
-  if (awaitsDoubleIn(match, player.id)) return { sector: 20, multiplier: 2 };
+  if (awaitsDoubleIn(match, player.id)) return match.startRule === 'master_in' ? { sector: 20, multiplier: 3 } : { sector: 20, multiplier: 2 };
   const dartsLeft = 3 - match.currentTurnDarts.length;
   const route = getCheckoutRoute(remaining, dartsLeft, match.finishRule);
   const fromRoute = route?.darts[0] ? aimFromCode(route.darts[0]) : null;
