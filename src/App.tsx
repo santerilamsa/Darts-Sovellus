@@ -62,6 +62,8 @@ export default function App() {
   // Vierailijatila: käyttäjä pelaa ilman kirjautumista (pelit vain tässä selaimessa).
   const [guestMode, setGuestMode] = useState<boolean>(StorageService.isGuest());
   const [settings, setSettings] = useState<AppSettings>(StorageService.getSettings());
+  // [AI] Kasvaa aina kun käyttäjä muuttaa asetuksia: kirjautumisen pilvihaku ei saa ylikirjoittaa tuoretta muutosta.
+  const settingsEditCountRef = useRef(0);
   const [players, setPlayers] = useState<Player[]>(StorageService.getSavedPlayers());
   const [activeMatch, setActiveMatch] = useState<MatchState | null>(StorageService.getActiveMatch());
   const [matchHistory, setMatchHistory] = useState<MatchState[]>(StorageService.getMatchHistory());
@@ -312,9 +314,12 @@ export default function App() {
 
         // [A] Käyttäjän omat asetukset pilvestä: ne seuraavat käyttäjää laitteelta toiselle.
         // Jos pilvessä ei vielä ole asetuksia, tallennetaan sinne tämän selaimen asetukset.
+        const editsBeforeFetch = settingsEditCountRef.current;
         fetchUserSettings(user.uid)
           .then((cloudSettings) => {
             if (isStale()) return;
+            // [AI] Käyttäjä ehti muuttaa asetuksia haun aikana: oma muutos voittaa (se tallennetaan pilveen erikseen).
+            if (settingsEditCountRef.current !== editsBeforeFetch) return;
             if (cloudSettings) {
               setSettings(cloudSettings);
               StorageService.saveSettings(cloudSettings);
@@ -573,6 +578,7 @@ export default function App() {
 
   /** Applies settings and persists them for the current user.  @remarks Code provenance requires author verification. */
   const handleUpdateSettings = (updated: AppSettings) => {
+    settingsEditCountRef.current += 1;
     setSettings(updated);
     StorageService.saveSettings(updated);
 
