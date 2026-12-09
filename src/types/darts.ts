@@ -6,7 +6,7 @@ export type GameMode = 101 | 301 | 501 | 701 | 1001;
 export type FinishRule = 'double_out' | 'master_out' | 'straight_out';
 
 // Double In: pisteet alkavat laskea vasta ensimmäisestä tuplasta tai Bullista.
-export type StartRule = 'straight_in' | 'double_in';
+export type StartRule = 'straight_in' | 'double_in' | 'master_in';
 
 export type GameType = 'solo' | 'local' | 'online';
 

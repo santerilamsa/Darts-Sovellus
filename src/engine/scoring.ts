@@ -61,9 +61,22 @@ export function finishRuleLabel(rule: FinishRule): string {
   return 'Straight Out';
 }
 
-/** Double In -ottelussa pelaaja ei ole vielä avannut legiä, kun pisteet ovat aloituspisteet. */
+/** Aloitussäännön nimi näytölle. */
+export function startRuleLabel(rule: StartRule | undefined): string {
+  if (rule === 'double_in') return 'Double In';
+  if (rule === 'master_in') return 'Master In';
+  return 'Straight In';
+}
+
+/** Double/Master In -ottelussa pelaaja ei ole vielä avannut legiä, kun pisteet ovat aloituspisteet. */
 export function awaitsDoubleIn(match: Pick<MatchState, 'startRule' | 'mode' | 'playerScores'>, playerId: string): boolean {
-  return match.startRule === 'double_in' && match.playerScores[playerId] === match.mode;
+  return (match.startRule === 'double_in' || match.startRule === 'master_in') && match.playerScores[playerId] === match.mode;
+}
+
+/** Avaako tikka legin: Double In = tupla tai Bull, Master In = tupla, tripla tai Bull. */
+export function opensLeg(startRule: StartRule | undefined, dart: Pick<DartThrow, 'isDouble' | 'isTriple' | 'isBullseye'>): boolean {
+  if (dart.isDouble || dart.isBullseye) return true;
+  return startRule === 'master_in' && dart.isTriple;
 }
 
 /**
@@ -282,9 +295,9 @@ export function processThrow(state: MatchState, dart: DartThrow): {
 
   const activePlayer = state.players[state.activePlayerIndex];
   const currentScore = state.playerScores[activePlayer.id];
-  // Double In: ennen tuplaa tai Bullia heitetyt tikat eivät vähennä pisteitä.
+  // Double/Master In: ennen avaavaa tikkaa heitetyt tikat eivät vähennä pisteitä.
   const counted =
-    awaitsDoubleIn(state, activePlayer.id) && !dart.isDouble && !dart.isBullseye
+    awaitsDoubleIn(state, activePlayer.id) && !opensLeg(state.startRule, dart)
       ? { ...dart, score: 0, notCounted: true }
       : dart;
   const evalResult = evaluateThrow(currentScore, counted, state.finishRule);

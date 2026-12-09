@@ -7,6 +7,7 @@ import {
   formatDartThrow,
   computePlayerStats,
   finishRuleLabel,
+  startRuleLabel,
   awaitsDoubleIn
 } from '../../engine/scoring';
 import { getCheckoutAlternatives, getCheckoutRoute } from '../../engine/checkouts';
@@ -230,7 +231,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     match.currentTurnDarts.length > 0
       ? (isFi ? 'Summan voi syöttää vain vuoron alussa.' : 'Totals can only be entered at the start of a visit.')
       : awaitsDoubleIn(match, activePlayer.id)
-      ? (isFi ? 'Double In: syötä tikat yksitellen, kunnes tupla avaa legin.' : 'Double In: enter darts one by one until a double opens the leg.')
+      ? (isFi ? 'Aloitussääntö: syötä tikat yksitellen, kunnes tikka avaa legin.' : 'Start rule: enter darts one by one until a dart opens the leg.')
       : null;
 
   /** Syöttää summana kirjatun vuoron arvioidut tikat moottorille; kumoaminen palauttaa koko vuoron. */
@@ -386,9 +387,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               <span className="text-[11px] px-2.5 py-0.5 rounded-full font-medium bg-accent/15 text-accent border border-accent/30">
                 {finishRuleLabel(match.finishRule)}
               </span>
-              {match.startRule === 'double_in' && (
+              {(match.startRule === 'double_in' || match.startRule === 'master_in') && (
                 <span className="text-[11px] px-2.5 py-0.5 rounded-full font-medium bg-accent/15 text-accent border border-accent/30">
-                  Double In
+                  {startRuleLabel(match.startRule)}
                 </span>
               )}
             </div>
@@ -564,9 +565,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
               data-testid="double-in-hint"
               className="mt-2 p-2 rounded-lg bg-amber-500/10 border border-amber-500/40 text-xs text-amber-300 font-medium"
             >
-              {isFi
-                ? 'Double In: pisteet alkavat laskea tuplasta tai Bullista.'
-                : 'Double In: scoring starts with a double or bull.'}
+              {match.startRule === 'master_in'
+                ? (isFi ? 'Master In: pisteet alkavat laskea tuplasta, triplasta tai Bullista.' : 'Master In: scoring starts with a double, triple or bull.')
+                : (isFi ? 'Double In: pisteet alkavat laskea tuplasta tai Bullista.' : 'Double In: scoring starts with a double or bull.')}
             </div>
           )}
 

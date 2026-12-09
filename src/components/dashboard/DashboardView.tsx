@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { MatchState, PlayerStats, UserProfile } from '../../types/darts';
-import { finishRuleLabel, getSkillLevel } from '../../engine/scoring';
+import { finishRuleLabel, getSkillLevel, startRuleLabel } from '../../engine/scoring';
 import { DartboardSVG } from '../dartboard/DartboardSVG';
 import { AnimatedNumber } from './AnimatedNumber';
 import { HeroBoard } from './HeroBoard';
@@ -317,7 +317,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                             <span>{dateStr}</span>
                             <span>•</span>
                             <span>
-                              {match.startRule === 'double_in' ? 'Double In • ' : ''}
+                              {match.startRule === 'double_in' || match.startRule === 'master_in' ? `${startRuleLabel(match.startRule)} • ` : ''}
                               {finishRuleLabel(match.finishRule)}
                             </span>
                           </div>

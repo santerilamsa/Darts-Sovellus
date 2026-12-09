@@ -349,17 +349,18 @@ export const NewGameModal: React.FC<NewGameModalProps> = ({
             )}
           </div>
 
-          {/* Aloitussääntö: Straight In tai Double In */}
+          {/* Aloitussääntö: Straight In, Double In tai Master In */}
           <div>
             <label className="eyebrow block mb-2">{isFi ? '3. Aloitussääntö' : '3. Start Rule'}</label>
             {ruleButtons<StartRule>(
               [
                 ['straight_in', 'Straight In', isFi ? 'Virallinen: pisteet heti' : 'Official: every dart scores'],
-                ['double_in', 'Double In', isFi ? 'Legi avataan tuplalla' : 'Open the leg with a double']
+                ['double_in', 'Double In', isFi ? 'Legi avataan tuplalla' : 'Open the leg with a double'],
+                ['master_in', 'Master In', isFi ? 'Tupla tai tripla avaa legin' : 'Open with a double or triple']
               ],
               startRule,
               setStartRule,
-              'grid-cols-2'
+              'grid-cols-3'
             )}
           </div>
 

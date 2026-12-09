@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { MatchState } from '../../types/darts';
-import { computePlayerStats, finishRuleLabel } from '../../engine/scoring';
+import { computePlayerStats, finishRuleLabel, startRuleLabel } from '../../engine/scoring';
 import { bestLegDarts, bestOfText, matchInfo } from '../../engine/matchStats';
 import { History, Calendar, Trophy, ChevronDown, ChevronUp, Target } from 'lucide-react';
 
@@ -111,7 +111,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                         <span>{dateStr}</span>
                         <span>•</span>
                         <span>
-                          {match.startRule === 'double_in' ? 'Double In • ' : ''}
+                          {match.startRule === 'double_in' || match.startRule === 'master_in' ? `${startRuleLabel(match.startRule)} • ` : ''}
                           {finishRuleLabel(match.finishRule)}
                         </span>
                         <span>•</span>
@@ -241,7 +241,7 @@ const MatchInfoBox: React.FC<{ match: MatchState; isFi: boolean }> = ({ match, i
     [isFi ? 'Pelimuoto' : 'Game', `${match.mode}${match.practice ? (isFi ? ' (harjoitus)' : ' (practice)') : ''}`],
     [
       isFi ? 'Säännöt' : 'Rules',
-      `${match.startRule === 'double_in' ? 'Double In' : 'Straight In'} · ${finishRuleLabel(match.finishRule)}`
+      `${startRuleLabel(match.startRule)} · ${finishRuleLabel(match.finishRule)}`
     ],
     [isFi ? 'Formaatti' : 'Format', bestOfText(match.setsToWin, match.legsToWin, isFi)],
     [isFi ? 'Tulos' : 'Result', result]
