@@ -36,7 +36,7 @@ export function ModeFilter<T extends string | number = GameMode>({
   const items = (options ?? (DEFAULT_OPTIONS as unknown as ModeOption<T>[]));
   return (
     <div
-      className="inline-flex flex-wrap rounded-lg bg-raised p-1"
+      className="inline-flex flex-wrap max-w-full rounded-lg bg-raised p-1"
       role="group"
       aria-label={language === 'fi' ? 'Pelimuoto' : 'Game mode'}
     >

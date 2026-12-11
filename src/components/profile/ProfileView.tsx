@@ -186,7 +186,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
 
           <div className="flex-1 text-center sm:text-left space-y-2">
             <div className="flex flex-wrap items-center justify-center sm:justify-start gap-2">
-              <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
+              <h1 className="text-3xl sm:text-4xl md:text-5xl break-words font-display font-bold uppercase text-chalk leading-none">
                 {profile.nickname}
               </h1>
               <span className={`text-xs px-2.5 py-0.5 rounded-full border font-medium ${skill.color}`}>

@@ -72,9 +72,9 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 pb-16">
       {/* Header and Filters */}
-      <div className="flex flex-col md:flex-row items-start md:items-center justify-between gap-4 bg-panel border border-line rounded-xl p-6">
+      <div className="flex flex-col md:flex-row md:flex-wrap items-start md:items-center justify-between gap-4 bg-panel border border-line rounded-xl p-6">
         <div>
-          <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl break-words font-display font-bold uppercase text-chalk leading-none">
             {isFi ? 'Heittojen lämpökartta' : 'Throw Heatmap'}
           </h1>
           <p className="text-xs text-stone-400 mt-1">
@@ -85,7 +85,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
         </div>
 
         {/* Player and Time Filters */}
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
           {onModeChange && <ModeFilter mode={mode} onChange={onModeChange} language={language} />}
           {/* Pelaajavalinta näkyy vain, kun pelaajia on useampi kuin yksi */}
           {players.length > 1 && (

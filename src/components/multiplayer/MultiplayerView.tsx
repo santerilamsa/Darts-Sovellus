@@ -514,7 +514,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               {isFi ? 'Verkkomoninpeli' : 'Online Multiplayer'}
             </span>
           </div>
-          <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl break-words font-display font-bold uppercase text-chalk leading-none">
             {isFi ? 'Darts Pro Online' : 'Darts Pro Online'}
           </h1>
           <p className="text-xs text-stone-400 mt-1">

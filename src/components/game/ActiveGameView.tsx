@@ -901,7 +901,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             <h3 className="text-xs uppercase tracking-wider text-accent font-semibold mb-1">
               {isFi ? 'Ottelu päättynyt' : 'Match Finished'}
             </h3>
-            <h2 className="text-2xl sm:text-3xl font-display font-bold text-chalk mb-4">
+            <h2 className="text-2xl sm:text-3xl font-display font-bold text-chalk mb-4 break-words">
               {match.players.find((p) => p.id === match.winnerPlayerId)?.name}{' '}
               {isFi ? 'voitti ottelun!' : 'won the match!'}
             </h2>
