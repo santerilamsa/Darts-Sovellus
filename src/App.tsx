@@ -1,7 +1,7 @@
 /** @file Coordinates authentication, navigation, settings and the active match. Code provenance requires author verification. */
 
-﻿import React, { useState, useEffect, useRef } from 'react';
-import { onAuthStateChanged, User } from 'firebase/auth';
+import React, { useState, useEffect, useRef, lazy, Suspense } from 'react';
+import { User } from 'firebase/auth';
 import {
   MatchState,
   UserProfile,
@@ -20,36 +20,42 @@ import { createShanghai } from './engine/shanghai';
 import { createKiller } from './engine/killer';
 import type { PartyGameState } from './engine/storage';
 import { StorageService } from './engine/storage';
-import {
-  aggregatePlayerStats,
-  countsTowardStats,
-  initializeMatch
-} from './engine/scoring';
+import { countsTowardStats, initializeMatch } from './engine/scoring';
+import { aggregatePlayerStats } from './engine/playerStats';
 import { auth, logoutUser } from './firebase/config';
 import { FirestoreService } from './firebase/service';
-import { LeaderboardEntry, buildLeaderboardEntry } from './engine/leaderboard';
-import { consumeRegistrationHint } from './firebase/auth';
 import { AuthView } from './components/auth/AuthView';
 import { Sidebar } from './components/navigation/Sidebar';
 import { MobileNav } from './components/navigation/MobileNav';
 import { MobileMenuDrawer } from './components/navigation/MobileMenuDrawer';
+import { useAppearance } from './hooks/useAppearance';
+import { useAuthSync } from './hooks/useAuthSync';
+import { useLeaderboard } from './hooks/useLeaderboard';
 import { DashboardView } from './components/dashboard/DashboardView';
 import { ActiveGameView } from './components/game/ActiveGameView';
 import { NewGameModal } from './components/game/NewGameModal';
-import { StatisticsView } from './components/stats/StatisticsView';
-import { HeatmapView } from './components/heatmap/HeatmapView';
-import { LeaderboardView } from './components/leaderboard/LeaderboardView';
-import { MatchHistoryView } from './components/history/MatchHistoryView';
-import { ProfileView } from './components/profile/ProfileView';
-import { SettingsView } from './components/settings/SettingsView';
-import { fetchIsAdmin } from './firebase/roles'; // [A]
-import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; // [A]
-import { MultiplayerView } from './components/multiplayer/MultiplayerView';
-import { TrainingView } from './components/training/TrainingView';
-import { sounds } from './engine/audio';
+
+import { saveUserSettings } from './firebase/userSettings'; // [A]
+
 import { deviceSettings } from './engine/settings';
-import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch } from './engine/guestMatches';
-import { flushPendingUploads, mergeMatches, queueMatchUpload, queueMissingLongMatches } from './engine/cloudSync';
+import { GUEST_PLAYER_ID } from './engine/guestMatches';
+import {
+  flushPendingUploads,
+  mergeMatches,
+  queueMatchUpload,
+  queueMissingLongMatches
+} from './engine/cloudSync';
+
+// Harvemmin avattavat näkymät ladataan vasta, kun käyttäjä avaa ne. Etusivu ja pelinäkymä ovat
+// pääpaketissa, jotta sovellus käynnistyy ja peli alkaa ilman lisälatausta.
+const StatisticsView = lazy(() => import('./components/stats/StatisticsView').then((m) => ({ default: m.StatisticsView })));
+const HeatmapView = lazy(() => import('./components/heatmap/HeatmapView').then((m) => ({ default: m.HeatmapView })));
+const LeaderboardView = lazy(() => import('./components/leaderboard/LeaderboardView').then((m) => ({ default: m.LeaderboardView })));
+const MatchHistoryView = lazy(() => import('./components/history/MatchHistoryView').then((m) => ({ default: m.MatchHistoryView })));
+const ProfileView = lazy(() => import('./components/profile/ProfileView').then((m) => ({ default: m.ProfileView })));
+const SettingsView = lazy(() => import('./components/settings/SettingsView').then((m) => ({ default: m.SettingsView })));
+const MultiplayerView = lazy(() => import('./components/multiplayer/MultiplayerView').then((m) => ({ default: m.MultiplayerView })));
+const TrainingView = lazy(() => import('./components/training/TrainingView').then((m) => ({ default: m.TrainingView })));
 
 /** Coordinates authentication, navigation, settings and the active match.  @remarks Code provenance requires author verification. */
 export default function App() {
@@ -90,38 +96,11 @@ export default function App() {
   // [A] Ajastin, jolla asetusten pilvitallennusta viivästetään (ei tallennusta joka näppäilyllä).
   const settingsSaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // [AI] Julkinen tulostaulu: muiden pelaajien yhteenvedot pilvestä (vain kirjautuneille).
-  const [leaderboardEntries, setLeaderboardEntries] = useState<LeaderboardEntry[]>([]);
-  const lastLeaderboardUpload = useRef<string>('');
-  // [AI] Tulostaulun latauksen tila, jotta käyttäjä näkee, jos muiden tuloksia ei saada haettua.
-  const [leaderboardStatus, setLeaderboardStatus] = useState<'idle' | 'loading' | 'ready' | 'error'>('idle');
-  // [AI] Kasvatetaan "Yritä uudelleen" -painikkeella, jolloin haku tehdään uudestaan.
-  const [leaderboardReload, setLeaderboardReload] = useState(0);
 
   // [AI] Käyttäjä, jonka pilvihistoria on saatu haettua. Ennen sitä paikallinen historia voi olla vajaa
   // (uusi laite, ei verkkoa), eikä siitä laskettu yhteenveto saa korvata pilvessä olevaa.
   const [historySyncedFor, setHistorySyncedFor] = useState<string | null>(null);
 
-  // Päivittää oman yhteenvedon pilveen, kun 301/501-tilastot muuttuvat.
-  useEffect(() => {
-    if (!currentUser || !profile || profile.id !== currentUser.uid || !authReady) return;
-    if (historySyncedFor !== currentUser.uid) return;
-    const entry = buildLeaderboardEntry(
-      matchHistory,
-      currentUser.uid,
-      profile.nickname || profile.firstName,
-      profile.avatarColor
-    );
-    if (!entry) return;
-    const { updatedAt: _ignored, ...stable } = entry;
-    const key = JSON.stringify(stable);
-    if (key === lastLeaderboardUpload.current) return;
-    lastLeaderboardUpload.current = key;
-    FirestoreService.saveLeaderboardEntry(entry).catch((err) => {
-      lastLeaderboardUpload.current = ''; // yritetään uudelleen seuraavalla muutoksella
-      console.warn('Leaderboard upload warning:', err);
-    });
-  }, [matchHistory, currentUser, profile, authReady, historySyncedFor]);
 
   // [AI] Yhdistää pilven ottelut paikalliseen historiaan ja merkitsee historian täydeksi.
   const applyCloudMatches = (userId: string, cloudMatches: MatchState[], first: MatchState[] = []) => {
@@ -133,6 +112,15 @@ export default function App() {
     queueMissingLongMatches(userId, cloudMatches);
     setHistorySyncedFor(userId);
   };
+
+  const { leaderboardEntries, leaderboardStatus, leaderboardReload, setLeaderboardReload, resetLeaderboard } = useLeaderboard({
+    currentPage,
+    currentUser,
+    profile,
+    authReady,
+    matchHistory,
+    historySyncedFor
+  });
 
   // [AI] Jos historian haku epäonnistui kirjautuessa, yritetään uudelleen, kun tulostaulu avataan.
   useEffect(() => {
@@ -147,42 +135,8 @@ export default function App() {
       .catch((err) => console.warn('Match history sync warning:', err));
   }, [currentPage, currentUser, leaderboardReload]);
 
-  // Haetaan muiden yhteenvedot, kun tulostaulu avataan.
-  useEffect(() => {
-    if (currentPage !== 'leaderboard' || !currentUser) return;
-    let cancelled = false;
-    setLeaderboardStatus('loading');
-    FirestoreService.getLeaderboardEntries()
-      .then((entries) => {
-        if (cancelled) return;
-        setLeaderboardEntries(entries);
-        setLeaderboardStatus('ready');
-      })
-      .catch((err) => {
-        console.warn('Leaderboard load warning:', err);
-        if (!cancelled) setLeaderboardStatus('error');
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [currentPage, currentUser, leaderboardReload]);
 
-  // Synchronize audio setting
-  useEffect(() => {
-    sounds.enabled = settings.soundEnabled;
-  }, [settings.soundEnabled]);
-
-  // [A] Teema: vaalea tila lisää <html>-elementtiin luokan theme-light (värit index.css:ssä).
-  useEffect(() => {
-    const root = document.documentElement;
-    root.classList.toggle('theme-light', settings.theme === 'light');
-    root.classList.toggle('dark', settings.theme !== 'light');
-  }, [settings.theme]);
-
-  // [A] Sivun kieli seuraa kieliasetusta (ruudunlukijat ja selaimen käännöstyökalut).
-  useEffect(() => {
-    document.documentElement.lang = settings.language;
-  }, [settings.language]);
+  useAppearance(settings);
 
   // [AI] Yksikkötestejä ei enää ajeta selaimessa joka käynnistyksellä (ne ajetaan CI:ssä npm testillä),
   // eikä yhteystarkistus lue sääntöjen estämää test/connection-dokumenttia.
@@ -194,179 +148,28 @@ export default function App() {
     StorageService.saveSettings(next);
   };
 
-  // Listen to Firebase Auth state
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (user) => {
-      setCurrentUser(user);
-      setHistorySyncedFor(null);
-      // [A] Admin-tila nollataan aina ensin; oikeus haetaan vain kirjautuneelle.
-      setIsAdmin(false);
-      if (user) {
-        fetchIsAdmin(user.uid).then(setIsAdmin);
-      }
 
-      // Ei kirjautunutta käyttäjää: nollataan profiili, jolloin näytetään kirjautumisnäkymä.
-      if (!user) {
-        // Vierailijalla profiili säilyy muistissa; muuten nollataan.
-        if (!StorageService.isGuest()) {
-          setProfile(null);
-        }
-        setAuthReady(true);
-        return;
-      }
-
-      // [AI] Kilpailutilanne: await-kutsujen aikana käyttäjä on voinut kirjautua ulos tai vaihtaa tiliä.
-      // Silloin tämän (vanhentuneen) kirjautumisen tuloksia ei saa tallentaa tilaan eikä muistiin.
-      const isStale = () => auth.currentUser?.uid !== user.uid;
-
-      // Kirjautuminen päättää vierailijatilan.
-      setGuestMode(false);
-      StorageService.setGuest(false);
-
-      // Nimivihje tulee rekisteröitymisestä. Se pitää hakea heti, ennen yhtään await-kutsua.
-      const registrationHint = consumeRegistrationHint();
-
-      // [AI] Väliaikainen profiili Firebase-tilin tiedoista. Käytetään, jos pilviprofiilia ei saada (esim. ei verkkoa).
-      const fallbackProfile: UserProfile = {
-        id: user.uid,
-        firstName: registrationHint?.firstName || user.displayName || '',
-        lastName: registrationHint?.lastName || '',
-        nickname: registrationHint?.nickname || user.displayName || user.email?.split('@')[0] || '',
-        email: user.email || '',
-        avatarColor: '#10b981',
-        joinedAt: Date.now()
-      };
-
-      // Kirjautunut käyttäjä on aina pelaajalistan ensimmäinen pelaaja.
-      const applyOwnPlayer = (p: UserProfile): Player => {
-        const ownPlayer: Player = {
-          id: p.id,
-          name: p.nickname || p.firstName,
-          isGuest: false,
-          avatarColor: p.avatarColor
-        };
-        // 'user_testaaja' ja 'player_guest_2' ovat vanhoja oletuspelaajia, jotka voivat olla jäänneinä selaimen muistissa.
-        const otherPlayers = StorageService.getSavedPlayers().filter(
-          (pl) => pl.id !== ownPlayer.id && pl.id !== 'user_testaaja' && pl.id !== 'player_guest_2'
-        );
-        const nextPlayers = [ownPlayer, ...otherPlayers];
-        setPlayers(nextPlayers);
-        StorageService.savePlayers(nextPlayers);
-        return ownPlayer;
-      };
-
-      // [AI] Profiili ja pelaajalista asetettu oikealle käyttäjälle (ei jää vierasprofiilia virhetilanteessa).
-      let profileApplied = false;
-      // Paikallinen profiili ennen kirjautumista; catch-haara käyttää sitä, jos se on tämän käyttäjän.
-      let baseProfile: UserProfile = fallbackProfile;
-
-      try {
-        // Jos selaimen muistissa on toisen käyttäjän tietoja, poistetaan ne,
-        // ettei kahden tilin pelit sekoitu keskenään.
-        const stored = StorageService.getProfile();
-        if (stored?.id === user.uid) baseProfile = stored;
-        // Vierastilassa pelatut valmiit ottelut otetaan talteen ennen tyhjennystä ja siirretään tilille.
-        const guestMatches =
-          stored?.id === GUEST_PLAYER_ID
-            ? StorageService.getMatchHistory().filter((m) => m.isFinished)
-            : [];
-        // [AI] Vierastilassa pelatut harjoitukset siirretään samalla tavalla käyttäjän nimiin.
-        if (stored?.id === GUEST_PLAYER_ID) {
-          const adoptedTraining = StorageService.getTrainingHistory().map((t) =>
-            t.playerId === GUEST_PLAYER_ID ? { ...t, playerId: user.uid } : t
-          );
-          StorageService.saveTrainingHistory(adoptedTraining);
-          // [AI] Myös vierastilassa pelatut Cricket-pelit siirretään, muuten ne putoavat tilastoista.
-          StorageService.saveCricketHistory(
-            StorageService.getCricketHistory().map((g) =>
-              adoptGuestCricket(g, user.uid, fallbackProfile.nickname || fallbackProfile.firstName)
-            )
-          );
-        }
-        if (stored?.id !== user.uid) {
-          // Jos edellinen kirjautuminen päättyi ilman uloskirjautumispainiketta, hänen asetuksensa ovat vielä muistissa.
-          if (stored && stored.id !== GUEST_PLAYER_ID) resetAccountSettings();
-          StorageService.clearUserData();
-          setActiveMatch(null);
-          setTrainingHistory(StorageService.getTrainingHistory());
-          setActiveTraining(null);
-          // [AI] Edellisen käyttäjän keskeneräiset Cricket- ja seurapelit eivät saa jäädä näkyviin.
-          setActiveCricket(null);
-          setActiveParty(null);
-          setCricketHistory(StorageService.getCricketHistory());
-          // [AI] Vierasottelut siirretään tilille heti paikallisesti, ennen yhtään verkkokutsua.
-          // Näin ne eivät katoa, vaikka profiilin tai otteluiden haku pilvestä epäonnistuisi.
-          // Profiili tallennetaan samalla, ettei seuraava kirjautuminen tyhjennä niitä uudelleen.
-          const adoptedLocal = guestMatches.map((m) =>
-            adoptGuestMatch(m, user.uid, fallbackProfile.nickname || fallbackProfile.firstName)
-          );
-          StorageService.saveProfile(fallbackProfile);
-          // [AI] Mukaan myös tämän käyttäjän aiemmin lähettämättä jääneet ottelut.
-          const localHistory = mergeMatches(adoptedLocal, StorageService.getStashedMatches(user.uid));
-          StorageService.saveMatchHistory(localHistory);
-          adoptedLocal.forEach((m) => queueMatchUpload(user.uid, m));
-          setMatchHistory(localHistory);
-        }
-
-        const hint = registrationHint ?? (stored?.id === user.uid ? stored : undefined);
-        const syncedProfile = await FirestoreService.syncUserProfile(user, hint);
-        if (isStale()) return;
-        setProfile(syncedProfile);
-        StorageService.saveProfile(syncedProfile);
-
-        // [A] Käyttäjän omat asetukset pilvestä: ne seuraavat käyttäjää laitteelta toiselle.
-        // Jos pilvessä ei vielä ole asetuksia, tallennetaan sinne tämän selaimen asetukset.
-        const editsBeforeFetch = settingsEditCountRef.current;
-        fetchUserSettings(user.uid)
-          .then((cloudSettings) => {
-            if (isStale()) return;
-            // [AI] Käyttäjä ehti muuttaa asetuksia haun aikana: oma muutos voittaa (se tallennetaan pilveen erikseen).
-            if (settingsEditCountRef.current !== editsBeforeFetch) return;
-            if (cloudSettings) {
-              setSettings(cloudSettings);
-              StorageService.saveSettings(cloudSettings);
-            } else {
-              saveUserSettings(user.uid, StorageService.getSettings()).catch((err) =>
-                console.warn('User settings upload failed:', err)
-              );
-            }
-          })
-          // [AI] Haku epäonnistui: pilven asetuksiin ei kosketa, käytetään tämän selaimen asetuksia.
-          .catch((err) => console.warn('User settings load failed:', err));
-
-        const ownPlayer = applyOwnPlayer(syncedProfile);
-        profileApplied = true;
-
-        // Sync cloud matches
-        const cloudMatches = await FirestoreService.getMatches(user.uid); // [AI] vain omat ottelut
-        if (isStale()) return;
-        // [AI] Vierasottelut siirretään käyttäjän nimiin (tunnus vaihdetaan) ja tallennetaan pilveen.
-        const adoptedMatches = guestMatches.map((m) => adoptGuestMatch(m, user.uid, ownPlayer.name));
-        // Yhdistetään ID:n perusteella. Vierasottelut ensin, jotta niissä on pilviprofiilin oikea nimi
-        // (paikallisesti ne siirrettiin aiemmin väliaikaisella nimellä).
-        applyCloudMatches(user.uid, cloudMatches, adoptedMatches);
-      } catch (err) {
-        console.warn('Firebase profile/match sync warning:', err);
-        if (isStale()) return;
-        // Jos profiilin haku epäonnistuu (esim. ei verkkoa), käyttäjä on silti kirjautunut.
-        // Käytetään tämän käyttäjän paikallista profiilia tai väliaikaista profiilia Firebase-tilin tiedoista,
-        // ettei käyttäjä jää lukkoon. [AI] Aiempaa profiilia (esim. vierasprofiilia) ei säilytetä,
-        // koska silloin ottelut pelattaisiin väärällä pelaajatunnuksella.
-        if (!profileApplied) {
-          setProfile(baseProfile);
-          StorageService.saveProfile(baseProfile);
-          applyOwnPlayer(baseProfile);
-        }
-      } finally {
-        // [AI] Lähetetään odottavat ottelut (vierasottelut ja aiemmin ilman verkkoa pelatut). Tehdään vasta
-        // synkronoinnin jälkeen, jotta vierasotteluissa on jo pilviprofiilin nimi. Ei odoteta valmistumista.
-        if (!isStale()) void flushPendingUploads(user.uid, FirestoreService.uploadMatch);
-        setAuthReady(true);
-      }
-    });
-
-    return () => unsubscribe();
-  }, []);
+  // Kirjautumistilan kuuntelu: profiilin, asetusten ja otteluiden synkronointi pilven kanssa.
+  useAuthSync({
+    setCurrentUser,
+    setHistorySyncedFor,
+    setIsAdmin,
+    setProfile,
+    setAuthReady,
+    setGuestMode,
+    setPlayers,
+    setActiveMatch,
+    setTrainingHistory,
+    setActiveTraining,
+    setActiveCricket,
+    setActiveParty,
+    setCricketHistory,
+    setMatchHistory,
+    setSettings,
+    settingsEditCountRef,
+    resetAccountSettings,
+    applyCloudMatches
+  });
 
   // Aloittaa pelaamisen ilman kirjautumista. Vierailijalle tehdään paikallinen profiili.
   const handleContinueAsGuest = () => {
@@ -621,9 +424,7 @@ export default function App() {
   const handleLogout = async () => {
     await logoutUser();
     setIsAdmin(false); // [A]
-    setLeaderboardStatus('idle');
-    setLeaderboardEntries([]); // [AI] Julkiset tulostaulutiedot eivät saa jäädä näkyviin uloskirjautumisen jälkeen (vieras ei saa nähdä niitä)
-    lastLeaderboardUpload.current = '';
+    resetLeaderboard(); // [AI] Julkiset tulostaulutiedot eivät saa jäädä näkyviin uloskirjautumisen jälkeen (vieras ei saa nähdä niitä)
     // Tyhjennetään kirjautuneen käyttäjän tiedot muistista, jotta seuraava kirjautuja ei näe niitä.
     StorageService.clearUserData();
     resetAccountSettings();
@@ -695,6 +496,7 @@ export default function App() {
       <main key={currentPage} className={`animate-page-in flex-1 min-h-screen flex flex-col overflow-y-auto max-w-7xl mx-auto w-full ${
         (currentPage === 'active_game' && activeMatch) || (currentPage === 'multiplayer' && isInOnlineMatch) ? 'px-2 py-2 md:px-4' : 'px-4 md:px-8 py-6'
       }`}>
+        <Suspense fallback={<p className="py-12 text-center text-stone-400">{settings.language === 'en' ? 'Loading…' : 'Ladataan…'}</p>}>
         {currentPage === 'dashboard' && (
           <DashboardView
             profile={profile}
@@ -844,6 +646,7 @@ export default function App() {
             language={settings.language}
           />
         )}
+        </Suspense>
       </main>
 
       {/* New Game Setup Modal */}

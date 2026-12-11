@@ -2,7 +2,8 @@
 
 import React, { useState } from 'react';
 import { MatchState } from '../../types/darts';
-import { computePlayerStats, finishRuleLabel, startRuleLabel } from '../../engine/scoring';
+import { finishRuleLabel, startRuleLabel } from '../../engine/scoring';
+import { computePlayerStats } from '../../engine/playerStats';
 import { bestLegDarts, bestOfText, matchInfo } from '../../engine/matchStats';
 import { History, Calendar, Trophy, ChevronDown, ChevronUp, Target } from 'lucide-react';
 

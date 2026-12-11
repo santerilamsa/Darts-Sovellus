@@ -5,7 +5,8 @@ import { CricketState, MatchState, Player, PlayerStats } from '../../types/darts
 import { ModeFilter } from './ModeFilter';
 import { CricketStatsPanel } from './CricketStatsPanel';
 import { computeCricketStats } from '../../engine/cricketStats';
-import { aggregatePlayerStats, countsTowardStats, getSkillLevel } from '../../engine/scoring';
+import { countsTowardStats } from '../../engine/scoring';
+import { aggregatePlayerStats, getSkillLevel } from '../../engine/playerStats';
 import { ChartLengths } from '../../types/darts'; // [A]
 import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [A]
 import { LegTrendCharts } from './LegTrendCharts'; // [A]

@@ -1,7 +1,8 @@
 // [AI] Yksikkötestit vuoron summan syötölle (ajetaan npm test -komennolla).
 
 import { bustTurnDarts, checkoutDartOptions, isPossibleTurnTotal, splitTurnTotal, turnTotalError } from './turnTotal';
-import { computePlayerStats, initializeMatch, processThrow } from './scoring';
+import { initializeMatch, processThrow } from './scoring';
+import { computePlayerStats } from './playerStats';
 import { computeDoubleStats } from './doubleStats';
 import { DartThrow, MatchState, Player } from '../types/darts';
 

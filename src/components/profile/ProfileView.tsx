@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { UserProfile, PlayerStats } from '../../types/darts';
-import { getSkillLevel } from '../../engine/scoring';
+import { getSkillLevel } from '../../engine/playerStats';
 import { MIN_PASSWORD_LENGTH } from '../../engine/validation';
 import { changeUserPassword, deleteUserAccount } from '../../firebase/auth';
 import { StorageService } from '../../engine/storage';

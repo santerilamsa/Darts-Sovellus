@@ -1,7 +1,8 @@
 /** @file Julkisen tulostaulun yhteenvedot: pelaajan tilastot pelimuodoittain, jotka voi jakaa muille kirjautuneille. */
 
 import { MatchState, PlayerStats } from '../types/darts';
-import { aggregatePlayerStats, countsTowardStats } from './scoring';
+import { countsTowardStats } from './scoring';
+import { aggregatePlayerStats } from './playerStats';
 
 /** Tulostaulun nimimerkin enimmäispituus (sama raja on Firestore-säännöissä). */
 export const LEADERBOARD_NAME_MAX = 40;
