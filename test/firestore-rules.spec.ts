@@ -347,9 +347,18 @@ export async function runEmulatorRulesTests() {
     };
     const freshMatch = (mode: 101 | 301 | 501, sets: number, legs: number) =>
       initializeMatch([alicePlayer, bobPlayer], mode, 'double_out', sets, legs, 'online');
-    const write = (uid: string, code: string, next: MatchState) =>
+    const readRoom = async (code: string) => {
+      let data: any;
+      await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+        data = (await ctx.firestore().collection('onlineRooms').doc(code).get()).data();
+      });
+      return data;
+    };
+    // Kuten sovellus: heiton mukana tallennetaan tila ennen heittoa (tai summana syötetyn vuoron kumoamistila).
+    const write = async (uid: string, code: string, next: MatchState, undo?: unknown) =>
       dbs[uid].collection('onlineRooms').doc(code).update({
         matchState: clean(next),
+        undo: undo === undefined ? { by: uid, matchState: (await readRoom(code)).matchState } : undo,
         status: next.isFinished ? 'finished' : 'playing',
         version: 2,
         updatedAt: Date.now()
@@ -417,6 +426,48 @@ export async function runEmulatorRulesTests() {
       await attack('vuoron päättyessä vastustajan pisteet muutettu', (m) => { m.playerScores.bob = 1; }, s2, third);
       await assertSucceeds(write('alice', code, third));
       console.log('PASS 14: Attacks on turn order, history, legs, sets and extra fields blocked; legit turn end accepted.');
+    }
+
+    // PASS 14b: oman viimeisimmän heiton tai summana syötetyn vuoron kumoaminen
+    {
+      const code = 'ROOM-UNDO';
+      const base = freshMatch(101, 1, 1);
+      await seedRoom(code, base);
+      const undo = async (uid: string, matchState?: unknown) =>
+        dbs[uid].collection('onlineRooms').doc(code).update({
+          matchState: matchState ?? (await readRoom(code)).undo.matchState,
+          undo: firestoreDeleteField(),
+          version: 3,
+          updatedAt: Date.now()
+        });
+      const first = engineThrow(base, 20, 1);
+      await assertFails(write('alice', code, first, null)); // heitto ilman kumoamistilaa
+      await assertFails(write('alice', code, first, { by: 'alice', matchState: clean(first) })); // keksitty tila
+      await assertFails(write('alice', code, first, { by: 'bob', matchState: clean(base) })); // väärä tekijä
+      await assertSucceeds(write('alice', code, first));
+      await assertFails(undo('bob'));
+      await assertFails(undo('alice', { ...clean(base), playerScores: { alice: 1, bob: 101 } }));
+      await assertSucceeds(undo('alice'));
+      await assertFails(undo('alice', clean(base))); // vain kerran
+      // Summana syötetty vuoro: kolme tikkaa, yksi kumoamistila, kumoaminen palauttaa koko vuoron.
+      const visitUndo = { by: 'alice', matchState: (await readRoom(code)).matchState };
+      let m = base;
+      for (let i = 0; i < 3; i++) {
+        m = engineThrow(m, 5, 1);
+        await assertSucceeds(write('alice', code, m, visitUndo));
+      }
+      await assertFails(undo('bob'));
+      await assertSucceeds(undo('alice'));
+      must((await readRoom(code)).matchState.playerScores.alice === 101, 'undo should restore the whole visit');
+      // Vastustajan heiton jälkeen omaa heittoa ei voi enää kumota.
+      m = base;
+      for (let i = 0; i < 3; i++) {
+        m = engineThrow(m, 5, 1);
+        await assertSucceeds(write('alice', code, m));
+      }
+      await assertSucceeds(write('bob', code, engineThrow(m, 20, 1)));
+      await assertFails(undo('alice'));
+      console.log('PASS 14b: Own last throw or visit can be undone; forged, repeated and late undos blocked.');
     }
 
     // PASS 15: ei-aktiivinen pelaaja ei voi kirjoittaa vaikka tila olisi moottorin mukainen
@@ -1066,9 +1117,21 @@ export async function runEmulatorRulesTests() {
           });
         });
       };
+      // Luovutus poistaa kumoamistilan kuten sovellus (FirestoreService.forfeitRoomPlayer).
       const put = (uid: string, code: string, next: MatchState) =>
         allDbs[uid].collection('onlineRooms').doc(code).update({
           matchState: clean(next),
+          undo: firestoreDeleteField(),
+          status: next.isFinished ? 'finished' : 'playing',
+          version: 2,
+          lastActionAt: serverNow(),
+          updatedAt: Date.now()
+        });
+      // Heitto tallentaa kumoamistilan; luovutus (put) ei saa tallentaa sitä.
+      const putThrow = async (uid: string, code: string, next: MatchState) =>
+        allDbs[uid].collection('onlineRooms').doc(code).update({
+          matchState: clean(next),
+          undo: { by: uid, matchState: (await readRoom(code)).matchState },
           status: next.isFinished ? 'finished' : 'playing',
           version: 2,
           lastActionAt: serverNow(),
@@ -1118,7 +1181,7 @@ export async function runEmulatorRulesTests() {
       const step = async (sector: number, mult: Multiplier) => {
         const uid = activeUid(s3);
         s3 = engineThrow(s3, sector, mult);
-        await assertSucceeds(put(uid, 'ROOM-F4', s3));
+        await assertSucceeds(putThrow(uid, 'ROOM-F4', s3));
       };
       await step(20, 1); await step(20, 1); await step(20, 1); // Bob -> Carol
       must(activeUid(s3) === 'carol', 'Test setup: Carol should be on turn');
@@ -1126,11 +1189,11 @@ export async function runEmulatorRulesTests() {
       const carolEnd = engineThrow(s3, 20, 1);
       must(activeUid(carolEnd) === 'bob', 'Test setup: forfeited Alice should be skipped');
       await assertFails(
-        put('carol', 'ROOM-F4', { ...carolEnd, activePlayerIndex: 0, turnStartScore: { ...s3.turnStartScore, alice: s3.playerScores.alice } })
+        putThrow('carol', 'ROOM-F4', { ...carolEnd, activePlayerIndex: 0, turnStartScore: { ...s3.turnStartScore, alice: s3.playerScores.alice } })
       ); // vuoro luovuttaneelle
-      await assertSucceeds(put('carol', 'ROOM-F4', carolEnd));
+      await assertSucceeds(putThrow('carol', 'ROOM-F4', carolEnd));
       s3 = carolEnd;
-      await assertFails(put('alice', 'ROOM-F4', engineThrow(s3, 20, 3))); // luovuttanut ei heitä
+      await assertFails(putThrow('alice', 'ROOM-F4', engineThrow(s3, 20, 3))); // luovuttanut ei heitä
       const bobQuits3 = forfeitX01(s3, 'bob');
       must(bobQuits3.isFinished && bobQuits3.winnerPlayerId === 'carol', 'Test setup: Carol should win');
       await assertSucceeds(put('bob', 'ROOM-F4', bobQuits3));

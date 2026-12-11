@@ -83,6 +83,8 @@ export default function App() {
   const [trainingHistory, setTrainingHistory] = useState<TrainingSession[]>(StorageService.getTrainingHistory());
   const [isNewGameModalOpen, setIsNewGameModalOpen] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  // x01-verkko-ottelu on näkyvissä: alapalkki piiloon kuten paikallisessa ottelussa.
+  const [isInOnlineMatch, setIsInOnlineMatch] = useState(false);
   // [A] Onko kirjautunut käyttäjä ylläpitäjä (/admins/{uid} olemassa).
   const [isAdmin, setIsAdmin] = useState(false);
   // [A] Ajastin, jolla asetusten pilvitallennusta viivästetään (ei tallennusta joka näppäilyllä).
@@ -691,7 +693,7 @@ export default function App() {
 
       {/* Main Content Area */}
       <main key={currentPage} className={`animate-page-in flex-1 min-h-screen flex flex-col overflow-y-auto max-w-7xl mx-auto w-full ${
-        currentPage === 'active_game' && activeMatch ? 'px-2 py-2 md:px-4' : 'px-4 md:px-8 py-6'
+        (currentPage === 'active_game' && activeMatch) || (currentPage === 'multiplayer' && isInOnlineMatch) ? 'px-2 py-2 md:px-4' : 'px-4 md:px-8 py-6'
       }`}>
         {currentPage === 'dashboard' && (
           <DashboardView
@@ -747,6 +749,7 @@ export default function App() {
 
         {currentPage === 'multiplayer' && (
           <MultiplayerView
+            onMatchActiveChange={setIsInOnlineMatch}
             preferredDoubles={settings.preferredDoubles}
             checkoutAlternatives={settings.checkoutAlternatives}
             currentUser={currentUser}
@@ -861,7 +864,7 @@ export default function App() {
       )}
 
       {/* Mobile Bottom Navigation */}
-      {!(currentPage === 'active_game' && activeMatch) && <MobileNav
+      {!((currentPage === 'active_game' && activeMatch) || (currentPage === 'multiplayer' && isInOnlineMatch)) && <MobileNav
         currentPage={currentPage}
         onNavigate={handleNavigate}
         hasActiveGame={activeMatch !== null && !activeMatch.isFinished}

@@ -206,6 +206,7 @@ service cloud.firestore {
         let m = incoming().matchState;
         let uid = request.auth.uid;
         return incoming().hostUserId == uid &&
+          !('undo' in incoming()) &&
           incoming().roomCode == roomCode &&
           incoming().status == 'waiting' &&
           incoming().connectedPlayers.size() == 1 &&
@@ -227,7 +228,7 @@ service cloud.firestore {
           !('legStarterIndex' in m) && !('setStarterIndex' in m);
       }
 
-      // Päivitykset jaettu tarkasti neljään todennettuun toimenpiteeseen:
+      // Päivitykset jaettu tarkasti kuuteen todennettuun toimenpiteeseen:
       allow update: if isSignedIn() && actionTimeOk() && (
         isAdmin() ||
         // Toimenpide A: Uusi pelaaja liittyy odottavaan huoneeseen
@@ -239,7 +240,9 @@ service cloud.firestore {
         // Toimenpide D: pelaaja luovuttaa, tai 5 minuuttia heittämättä ollut pelaaja merkitään luovuttaneeksi
         isForfeiting() ||
         // Toimenpide E: liittynyt pelaaja poistuu odottavasta huoneesta
-        isLeavingLobby()
+        isLeavingLobby() ||
+        // Toimenpide F: heittäjä kumoaa oman viimeisimmän heittonsa
+        isUndoingThrow()
       );
 
       // [AI] Huoneen poistaa isäntä tai ylläpitäjä. Käynnissä olevaa ottelua isäntä ei voi poistaa (muuten hän
@@ -319,6 +322,7 @@ service cloud.firestore {
       // Helper: Isäntä käynnistää pelin
       function isHostStartingMatch() {
         return existing().hostUserId == request.auth.uid &&
+          !('undo' in incoming()) &&
           existing().status == 'waiting' &&
           incoming().status == 'playing' &&
           // [AI] Vähintään kaksi pelaajaa (kuten Cricket- ja harjoitushuoneissa).
@@ -531,10 +535,31 @@ service cloud.firestore {
 
       // Helper: Heiton suoritus vuorossa olevalta heittäjältä
       function isThrowingDart() {
-        return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
+        return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'undo', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
           existing().status == 'playing' &&
           incoming().status == (incoming().matchState.get('isFinished', false) == true ? 'finished' : 'playing') &&
+          undoRecorded(request.auth.uid) &&
           throwValid(existing().matchState, incoming().matchState, request.auth.uid);
+      }
+
+      // Jokainen heitto tallentaa kumoamistilan: joko tilan juuri ennen tätä heittoa, tai kesken vuoron saman
+      // heittäjän aiemman tilan (summana syötetty vuoro kumoutuu kokonaan). Tilaa ei voi keksiä itse.
+      function undoRecorded(uid) {
+        let u = incoming().get('undo', null);
+        return u != null && u.keys().hasOnly(['by', 'matchState']) && u.by == uid &&
+          (u.matchState == existing().matchState ||
+            (existing().matchState.currentTurnDarts.size() > 0 && u == existing().get('undo', null)));
+      }
+
+      // Kumoaminen: vain viimeisimmän heiton tekijä, vain tallennettuun tilaan ja vain kerran. Seuraava heitto
+      // tai luovutus korvaa kumoamistilan, ja päättynyttä ottelua ei voi kumota.
+      function isUndoingThrow() {
+        return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'undo', 'version', 'updatedAt', 'lastActionAt']) &&
+          existing().status == 'playing' &&
+          existing().get('undo', null) != null &&
+          existing().undo.by == request.auth.uid &&
+          !('undo' in incoming()) &&
+          incoming().matchState == existing().undo.matchState;
       }
 
       // [AI] Luovutus. Pelaaja f lisätään luovuttaneiden listaan (forfeitedPlayerIds), joko itse (f == u)
@@ -576,8 +601,10 @@ service cloud.firestore {
       }
 
       function isForfeiting() {
-        return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
+        return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'undo', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
           existing().status == 'playing' &&
+          // Luovutus poistaa kumoamistilan, ettei kumoaminen palauta luovuttanutta peliin.
+          !('undo' in incoming()) &&
           forfeitValid(existing().matchState, incoming().matchState, request.auth.uid);
       }
     }
