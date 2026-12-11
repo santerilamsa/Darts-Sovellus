@@ -198,9 +198,9 @@ export const AtcGame: React.FC<AtcGameProps> = ({ state, isFi, inputBlocked, onU
       )}
 
       <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-3 py-1">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-chalk">Around the Clock</span>
-          <span className="text-xs text-stone-400">{state.playerName}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-chalk shrink-0">Around the Clock</span>
+          <span className="text-xs text-stone-400 truncate">{state.playerName}</span>
         </div>
         {!online && (
           <button
@@ -459,9 +459,9 @@ export const Catch40Game: React.FC<Catch40GameProps> = ({ state, isFi, inputBloc
       )}
 
       <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-3 py-1">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-chalk">Catch 40</span>
-          <span className="text-xs text-stone-400">{state.playerName}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-chalk shrink-0">Catch 40</span>
+          <span className="text-xs text-stone-400 truncate">{state.playerName}</span>
         </div>
         <button
           type="button"

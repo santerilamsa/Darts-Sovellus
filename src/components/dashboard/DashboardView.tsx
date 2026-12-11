@@ -53,12 +53,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         <div className="absolute -bottom-28 right-24 w-64 h-64 rounded-full bg-signal/20 blur-[90px] pointer-events-none" aria-hidden="true" />
         <HeroBoard />
         <div className="relative flex flex-col md:flex-row items-start md:items-end justify-between gap-6">
-          <div className="space-y-3">
+          <div className="space-y-3 min-w-0 max-w-full">
             <div className="eyebrow flex items-center gap-2">
               <span className="w-1.5 h-1.5 rounded-full bg-accent shadow-[0_0_10px_2px_var(--color-accent)]" />
               {new Date().toLocaleDateString(isFi ? 'fi-FI' : 'en-GB', { weekday: 'long', day: 'numeric', month: 'long' })}
             </div>
-            <h1 className="text-3xl sm:text-5xl font-display font-bold uppercase text-chalk leading-[0.95]">
+            <h1 className="text-3xl sm:text-5xl font-display font-bold uppercase text-chalk leading-[0.95] break-words">
               {isFi ? 'Hei' : 'Hi'}, {profile.nickname || profile.firstName}
             </h1>
             <p className="text-sm text-stone-400">
@@ -297,9 +297,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         >
                           {match.mode}
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <div className="text-sm font-semibold text-chalk flex flex-wrap items-center gap-2">
-                            <span>{match.players.map((p) => p.name).join(' vs ')}</span>
+                            <span className="break-all">{match.players.map((p) => p.name).join(' vs ')}</span>
                             {winner && (
                               <span
                                 className={`text-[10px] px-2 py-0.5 rounded-full font-medium ${

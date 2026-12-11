@@ -35,14 +35,14 @@ const Standings: React.FC<{ room: RoomData; userId: string; isFi: boolean }> = (
             key={r.playerId}
             className={`flex items-center justify-between py-2 text-sm ${r.playerId === userId ? 'text-chalk' : 'text-stone-300'}`}
           >
-            <span className="flex items-center gap-2">
-              <span className="w-5 text-xs font-mono text-stone-500">#{i + 1}</span>
-              <span className={r.playerId === userId ? 'font-semibold' : ''}>
+            <span className="flex items-center gap-2 min-w-0">
+              <span className="w-5 shrink-0 text-xs font-mono text-stone-500">#{i + 1}</span>
+              <span className={`truncate ${r.playerId === userId ? 'font-semibold' : ''}`}>
                 {r.playerName}
                 {r.playerId === userId ? (isFi ? ' (sinä)' : ' (you)') : ''}
               </span>
             </span>
-            <span className="flex items-center gap-3 text-xs font-mono">
+            <span className="flex items-center gap-3 text-xs font-mono shrink-0 pl-2">
               {room.game === 'halveit' ? (
                 <>
                   <span className="text-stone-400">

@@ -139,9 +139,9 @@ export const ScoringPracticeGame = <T extends ScoringPracticeState>({
       )}
 
       <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-3 py-1">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-chalk">{practiceGameName(state.game)}</span>
-          <span className="text-xs text-stone-400">{state.playerName}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-chalk shrink-0">{practiceGameName(state.game)}</span>
+          <span className="text-xs text-stone-400 truncate">{state.playerName}</span>
         </div>
         <button
           type="button"

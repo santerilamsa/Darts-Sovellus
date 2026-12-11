@@ -66,7 +66,7 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
               {isFi ? 'Rankingit' : 'Rankings'}
             </span>
           </div>
-          <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl break-words font-display font-bold uppercase text-chalk leading-none">
             {isFi ? 'Tulostaulu & Parhaat' : 'Leaderboard'}
           </h1>
           <p className="text-xs text-stone-400 mt-1">
@@ -201,11 +201,11 @@ export const LeaderboardView: React.FC<LeaderboardViewProps> = ({
                     : 'bg-sunk border-line'
                 }`}
               >
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-3 min-w-0">
                   {rankBadge}
-                  <div>
+                  <div className="min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-base font-semibold text-chalk">
+                      <span className="text-base font-semibold text-chalk break-all">
                         {item.playerName}
                       </span>
                       <span className={`text-[10px] px-2 py-0.5 rounded-full font-medium border ${skill.color}`}>

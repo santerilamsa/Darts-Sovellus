@@ -958,9 +958,9 @@ const Bobs27Game: React.FC<Bobs27GameProps> = ({ state, isFi, inputBlocked, onUp
       )}
 
       <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-3 py-1">
-        <div className="flex items-center gap-2">
-          <span className="font-semibold text-chalk">Bob&apos;s 27</span>
-          <span className="text-xs text-stone-400">{state.playerName}</span>
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-chalk shrink-0">Bob&apos;s 27</span>
+          <span className="text-xs text-stone-400 truncate">{state.playerName}</span>
         </div>
         <button
           type="button"

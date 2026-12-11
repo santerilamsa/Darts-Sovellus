@@ -108,7 +108,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {isFi ? 'Konfiguraatio' : 'Configuration'}
           </span>
         </div>
-        <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
+        <h1 className="text-3xl sm:text-4xl md:text-5xl break-words font-display font-bold uppercase text-chalk leading-none">
           {isFi ? 'Asetukset' : 'Settings'}
         </h1>
         <p className="text-xs text-stone-400 mt-1">

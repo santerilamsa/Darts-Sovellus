@@ -167,7 +167,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   return (
     <div className="w-full max-w-5xl mx-auto space-y-6 pb-16">
       {/* Header and Player Selector */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-panel border border-line rounded-xl p-6">
+      <div className="flex flex-wrap flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-panel border border-line rounded-xl p-6">
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="eyebrow">
@@ -179,7 +179,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
               </span>
             )}
           </div>
-          <h1 className="text-4xl md:text-5xl font-display font-bold uppercase text-chalk leading-none">
+          <h1 className="text-3xl sm:text-4xl md:text-5xl break-words font-display font-bold uppercase text-chalk leading-none">
             {isFi ? 'Pelaajatilastot' : 'Player Statistics'}
           </h1>
           <p className="text-[11px] text-stone-400 mt-2">
@@ -196,10 +196,10 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-col items-start sm:items-end gap-3">
+        <div className="flex flex-col items-start sm:items-end gap-3 min-w-0 max-w-full">
           <ModeFilter<StatsView> mode={view} onChange={setView} options={viewOptions} language={language} />
           {/* [AI] Ajanjakson valinta */}
-          <div className="inline-flex rounded-lg bg-raised p-1" role="group" aria-label={isFi ? 'Ajanjakso' : 'Time period'}>
+          <div className="inline-flex flex-wrap max-w-full rounded-lg bg-raised p-1" role="group" aria-label={isFi ? 'Ajanjakso' : 'Time period'}>
             {periodOptions.map((o) => (
               <button
                 key={o.id}
@@ -346,7 +346,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
                 {isFi ? 'Kehitys otteluittain' : 'Progress by Match'}
               </h3>
             </div>
-            <div className="inline-flex rounded-lg bg-raised p-1 mb-3" role="group" aria-label={isFi ? 'Mittari' : 'Metric'}>
+            <div className="inline-flex flex-wrap max-w-full rounded-lg bg-raised p-1 mb-3" role="group" aria-label={isFi ? 'Mittari' : 'Metric'}>
               {trendMetricOptions.map((o) => (
                 <button
                   key={o.id}
