@@ -62,7 +62,8 @@ export function parseFinnishNumber(word: string): number | null {
 
 /**
  * Yksittäiset tikat: "tripla 10", "tupla kaksikymmentä bull huti". Pelkkä numero ei ole tikka (se on vuoron summa),
- * ja ilman kerrointa sanotun yksöisen eteen sanotaan "yksi"-sijasta "sinkku" tai "single". Muu teksti → null.
+ * joten yksöisen eteen sanotaan "sinkku" tai "single". Bull = 50, "sinkku bull"/"ulkobull"/"sinkku 25" = 25.
+ * Muu teksti → null.
  * AI-GENERATED (Claude)
  */
 export function parseDarts(text: string): SpokenDart[] | null {
@@ -74,6 +75,7 @@ export function parseDarts(text: string): SpokenDart[] | null {
   for (let i = 0; i < words.length; i++) {
     const word = words[i];
     if (/^(bull|bulli|napakymppi)$/.test(word)) darts.push({ sector: 25, multiplier: 2 });
+    else if (/^(ulkobull|ulkobulli)$/.test(word)) darts.push({ sector: 25, multiplier: 1 });
     else if (/^(huti|ohi|miss)$/.test(word)) darts.push({ sector: 0, multiplier: 1 });
     else {
       const multiplier = /^(tripla|kolmois|triple|treble)$/.test(word)
@@ -84,8 +86,15 @@ export function parseDarts(text: string): SpokenDart[] | null {
             ? 1
             : null;
       const next = words[++i] ?? '';
+      if (multiplier === null) return null;
+      // Bull: tupla = 50, sinkku = ulompi 25. Triplabullia ei ole.
+      if (/^(bull|bulli|25|kaksikymmentäviisi)$/.test(next)) {
+        if (multiplier === 3) return null;
+        darts.push({ sector: 25, multiplier });
+        continue;
+      }
       const sector = /^\d{1,2}$/.test(next) ? Number(next) : next === 'kymppi' ? 10 : parseFinnishNumber(next);
-      if (multiplier === null || sector === null || sector < 1 || sector > 20) return null;
+      if (sector === null || sector < 1 || sector > 20) return null;
       darts.push({ sector, multiplier });
     }
   }
@@ -103,7 +112,8 @@ export function parseVoiceCommand(transcript: string): VoiceCommand | null {
   if (/^(paljonko|mitä)( on)? (jäljellä|lopetus)$|^(lopetus|checkout|what's left|what is left)$/.test(text)) {
     return { type: 'checkout' };
   }
-  const darts = /^(yhdellä|kahdella|kolmella|one|two|three)( (tikalla|tikka|darts?))?$/.exec(text);
+  // Lopetuksen tikkamäärä. Pelkkä "kaksi" tai "2" on summa; pelinäkymä tulkitsee sen tikkamääräksi, kun kysymys on auki.
+  const darts = /^(yhdellä|kahdella|kolmella|one|two|three)( (tikalla|tikka|tikkaa|darts?))?$/.exec(text);
   if (darts) {
     const n = { yhdellä: 1, one: 1, kahdella: 2, two: 2, kolmella: 3, three: 3 }[darts[1]] as number;
     return { type: 'dartsUsed', darts: n };
