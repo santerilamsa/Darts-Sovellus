@@ -8,12 +8,15 @@ import {
   computePlayerStats,
   finishRuleLabel,
   startRuleLabel,
-  awaitsDoubleIn
+  awaitsDoubleIn,
+  createDartThrow
 } from '../../engine/scoring';
 import { getCheckoutAlternatives, getCheckoutRoute } from '../../engine/checkouts';
 import { resolvePreferredDoubles } from '../../engine/settings';
 import { sounds } from '../../engine/audio';
 import { ScoringKeypad } from './ScoringKeypad';
+import { McpCall, VoiceControl } from './VoiceControl';
+import { describeRemaining, VoiceCommand } from '../../engine/voiceCommands';
 import { Celebration180 } from './Celebration180';
 import { NineDarterCelebration } from './NineDarterCelebration';
 import { isNineDarter } from '../../engine/nineDarter';
@@ -246,6 +249,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       result = processThrow(state, dart);
     }
     applyLocalResult(result, is180);
+    return result;
   };
 
   /** Kirjaa vuoron summan. Palauttaa virheilmoituksen, jos summaa ei voi kirjata. */
@@ -278,6 +282,72 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   }, [match.allTurns.length, match.currentTurnDarts.length, match.activePlayerIndex]);
 
   const bustDarts = turnTotalBlockedReason ? null : bustTurnDarts(currentScore, match.finishRule);
+
+  /**
+   * Puhuttu tilanne pelaajalle, jolla on annettu pistemäärä.
+   * AI-GENERATED (Claude)
+   */
+  const describe = (remaining: number, dartsLeft = 3) =>
+    describeRemaining(remaining, match.finishRule, favouriteDoubles, isFi, dartsLeft);
+
+  /**
+   * Suorittaa ääni- tai MCP-komennon samoilla toiminnoilla kuin näppäimistö ja palauttaa vastauksen.
+   * AI-GENERATED (Claude)
+   */
+  const runCommand = (command: VoiceCommand): string => {
+    if (command.type === 'undo') {
+      if (undoIndex < 0 || match.isFinished) return isFi ? 'Ei kumottavaa.' : 'Nothing to undo.';
+      handleUndo();
+      return isFi ? 'Edellinen heitto peruttu.' : 'Last throw undone.';
+    }
+    if (command.type === 'checkout') return describe(currentScore, dartsRemainingThisTurn);
+    if (match.isFinished) return isFi ? 'Peli on päättynyt.' : 'The game is over.';
+    if (activePlayer.bot) return isFi ? 'Odota, botti heittää.' : 'Wait, the bot is throwing.';
+    if (command.type === 'dartsUsed') {
+      if (!pendingCheckout?.options.includes(command.darts)) {
+        return isFi ? 'Tikkamäärä ei kelpaa.' : 'That dart count does not fit.';
+      }
+      confirmCheckout(command.darts);
+      return isFi ? `Lopetus kirjattu, ${activePlayer.name}!` : `Checkout recorded, ${activePlayer.name}!`;
+    }
+    if (command.type === 'bust') {
+      if (!bustDarts) return isFi ? 'Tästä ei voi mennä yli.' : 'Cannot bust from here.';
+      applyEstimatedDarts(bustDarts, false);
+      return isFi ? `Yli. ${describe(currentScore)}` : `Bust. ${describe(currentScore)}`;
+    }
+    if (command.type === 'darts') {
+      const darts = command.darts.map((d) => createDartThrow(d.sector, d.multiplier));
+      const total = [...match.currentTurnDarts, ...darts].reduce((sum, d) => sum + d.score, 0);
+      const result = applyEstimatedDarts(darts, total === 180);
+      if (result.isBust) return isFi ? 'Yli.' : 'Bust.';
+      if (result.isMatchWin || result.isLegWin) return isFi ? `${activePlayer.name} voitti legin!` : `${activePlayer.name} won the leg!`;
+      const after = result.nextState;
+      const left = after.playerScores[activePlayer.id] ?? match.mode;
+      return describe(left, result.turnCompleted ? 3 : 3 - after.currentTurnDarts.length);
+    }
+    const error = handleTurnTotal(command.total);
+    if (error) return error;
+    if (checkoutDartOptions(command.total, currentScore, match.finishRule).length > 0) {
+      return isFi ? 'Lopetus! Montako tikkaa?' : 'Checkout! How many darts?';
+    }
+    return `${activePlayer.name}, ${describe(currentScore - command.total)}`;
+  };
+
+  /**
+   * Muuntaa MCP-työkalukutsun komennoksi. Pelaajan nimi tarkistetaan, ettei tulos mene väärälle.
+   * AI-GENERATED (Claude)
+   */
+  const runMcpCall = ({ tool, args }: McpCall): string => {
+    if (tool === 'get_checkout_suggestion') return describe(args.remaining_score ?? currentScore);
+    if (tool === 'undo_last_throw') return runCommand({ type: 'undo' });
+    if (tool === 'record_throw') {
+      if (args.player && args.player.toLowerCase() !== activePlayer.name.toLowerCase()) {
+        return isFi ? `Vuorossa on ${activePlayer.name}, ei ${args.player}.` : `It is ${activePlayer.name}'s turn, not ${args.player}'s.`;
+      }
+      return runCommand({ type: 'score', total: Number(args.score) });
+    }
+    return `Unknown tool: ${tool}`;
+  };
 
   // [AI] Botti heittää automaattisesti omalla vuorollaan (vain paikallisessa pelissä).
   const botLevel = !isOnlineGame && !match.isFinished ? activePlayer.bot : undefined;
@@ -709,6 +779,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             {isFi ? `${activePlayer.name} heittää…` : `${activePlayer.name} is throwing…`}
           </div>
         )}
+
+        {/* Ääniohjaus ja MCP: vain paikallisessa pelissä */}
+        {!isOnlineGame && <VoiceControl isFi={isFi} onCommand={runCommand} onMcpCall={runMcpCall} />}
 
         {/* Turn Status Notice for Online Matches */}
         {isOnlineGame && (
