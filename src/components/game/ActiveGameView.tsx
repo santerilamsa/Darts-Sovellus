@@ -43,7 +43,11 @@ interface ActiveGameViewProps {
   onExit: () => void;
   currentUserId?: string;
   isOnlineGame?: boolean;
-  onOnlineThrow?: (dart: DartThrow) => Promise<void>;
+  // continuesVisit = summana syötetyn vuoron jatkotikka (kumoaminen palauttaa koko vuoron).
+  onOnlineThrow?: (dart: DartThrow, continuesVisit?: boolean) => Promise<void>;
+  // Verkkopelissä oman viimeisimmän heiton voi kumota, kunnes joku muu heittää.
+  canOnlineUndo?: boolean;
+  onOnlineUndo?: () => Promise<void>;
   language?: 'fi' | 'en';
   celebrationsEnabled?: boolean;
   // [A] Montako vaihtoehtoista reittiä näytetään optimaalisen lisäksi (0 = vain optimaalinen).
@@ -62,6 +66,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   currentUserId,
   isOnlineGame = false,
   onOnlineThrow,
+  canOnlineUndo = false,
+  onOnlineUndo,
   language = 'fi',
   celebrationsEnabled = true,
   checkoutAlternatives = 1, // [A]
@@ -152,6 +158,22 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
   const isMyTurn = !isOnlineGame || !currentUserId || activePlayer.id === currentUserId;
 
+  // Verkkopelin lähetys on kesken: estää päällekkäiset syötöt, ettei sama tikka lähde kahdesti.
+  const [isSending, setIsSending] = useState(false);
+
+  /** Ajaa verkkotoiminnon (heitto tai kumoaminen) ja näyttää virheen, jos se epäonnistuu. */
+  const sendOnline = async (action: () => Promise<void>) => {
+    setIsSending(true);
+    try {
+      await action();
+    } catch (err) {
+      setLastBustMessage(err instanceof Error ? err.message : 'Virhe heiton lähetyksessä');
+      setTimeout(() => setLastBustMessage(null), 3000);
+    } finally {
+      setIsSending(false);
+    }
+  };
+
   /** Processes dart input and updates the game state.  @remarks Code provenance requires author verification. */
   const handleThrow = async (dart: DartThrow) => {
     if (isOnlineGame && onOnlineThrow) {
@@ -160,15 +182,13 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         setTimeout(() => setLastBustMessage(null), 2500);
         return;
       }
-      try {
-        const is180 = completes180(dart);
-        const throwerName = activePlayer.name;
+      if (isSending) return;
+      const is180 = completes180(dart);
+      const throwerName = activePlayer.name;
+      await sendOnline(async () => {
         await onOnlineThrow(dart);
         if (is180) celebrate180(throwerName);
-      } catch (err) {
-        setLastBustMessage(err instanceof Error ? err.message : 'Virhe heiton lähetyksessä');
-        setTimeout(() => setLastBustMessage(null), 3000);
-      }
+      });
       return;
     }
 
@@ -230,7 +250,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     onUpdateMatch(result.nextState);
   };
 
-  // [AI] Vuoron summa: vain paikallisessa pelissä ihmispelaajan vuoron alussa, ei Double In -odotuksessa.
+  // Vuoron summa: ihmispelaajan vuoron alussa, ei Double In -odotuksessa.
   const turnTotalBlockedReason =
     match.currentTurnDarts.length > 0
       ? (isFi ? 'Summan voi syöttää vain vuoron alussa.' : 'Totals can only be entered at the start of a visit.')
@@ -243,16 +263,29 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
    * kirjatusta vuorosta (puhutut tikat voivat jäädä laskematta, esim. Double In -odotuksessa).
    */
   const applyEstimatedDarts = (darts: DartThrow[], is180?: boolean) => {
-    setHistoryStack((prev) => [...prev, JSON.parse(JSON.stringify(match))]);
     let state = match;
     let result = processThrow(state, darts[0]);
+    const thrown = [darts[0]];
     for (const dart of darts.slice(1)) {
       if (result.turnCompleted) break;
       state = result.nextState;
       result = processThrow(state, dart);
+      thrown.push(dart);
     }
     const lastTurn = result.nextState.allTurns[result.nextState.allTurns.length - 1];
     const scored180 = result.turnCompleted && !result.isBust && lastTurn?.turnScore === 180;
+    if (isOnlineGame) {
+      // Säännöt hyväksyvät yhden tikan päivitystä kohti, joten vuoro lähetetään tikka kerrallaan.
+      // Huonekuuntelija päivittää näkymän; täällä näytetään vain 180-juhla.
+      if (!onOnlineThrow || !isMyTurn || isSending) return result;
+      const throwerName = activePlayer.name;
+      void sendOnline(async () => {
+        for (const [i, dart] of thrown.entries()) await onOnlineThrow(dart, i > 0);
+        if (is180 ?? scored180) celebrate180(throwerName);
+      });
+      return result;
+    }
+    setHistoryStack((prev) => [...prev, JSON.parse(JSON.stringify(match))]);
     applyLocalResult(result, is180 ?? scored180);
     return result;
   };
@@ -402,6 +435,10 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
   /** Restores the match state from before the latest local dart.  @remarks Code provenance requires author verification. */
   const handleUndo = () => {
+    if (isOnlineGame) {
+      if (onOnlineUndo && canOnlineUndo && !isSending) void sendOnline(onOnlineUndo);
+      return;
+    }
     // [AI] Päättynyttä ottelua ei voi kumota: se on jo tallennettu historiaan ja pilveen.
     if (undoIndex < 0 || match.isFinished) return;
     const previousState = historyStack[undoIndex];
@@ -743,10 +780,11 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           )}
         </div>
 
-        {!isOnlineGame && (
+        {(!isOnlineGame || onOnlineUndo) && (
           <button
             type="button"
-            disabled={undoIndex < 0 || match.isFinished} // [AI] ei kumoamista voiton jälkeen
+            // Ei kumoamista voiton jälkeen. Verkossa vain oma viimeisin heitto, kunnes joku muu heittää.
+            disabled={(isOnlineGame ? !canOnlineUndo || isSending : undoIndex < 0) || match.isFinished}
             onClick={handleUndo}
             className="inline-flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-line-strong bg-panel px-4 text-sm font-medium text-chalk hover:bg-raised disabled:cursor-not-allowed disabled:text-stone-600"
           >
@@ -842,9 +880,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       {/* Interactive Scoring Input Area */}
       <ScoringKeypad
         onThrow={handleThrow}
-        disabled={match.isFinished || (isOnlineGame && !isMyTurn) || !!botLevel}
+        disabled={match.isFinished || (isOnlineGame && (!isMyTurn || isSending)) || !!botLevel}
         language={language}
-        onTurnTotal={isOnlineGame ? undefined : handleTurnTotal}
+        onTurnTotal={handleTurnTotal}
         onBust={bustDarts ? () => applyEstimatedDarts(bustDarts, false) : null}
         keyboardBlocked={!!pendingCheckout || showAbandonConfirm || match.isFinished}
         turnTotalBlockedReason={turnTotalBlockedReason}

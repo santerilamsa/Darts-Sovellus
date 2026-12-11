@@ -39,6 +39,8 @@ interface MultiplayerViewProps {
   onFinishCricket?: (game: CricketState) => void;
   // [AI] Päättynyt verkkoharjoituspeli (Halve-It, Around the Clock) tallennetaan harjoitushistoriaan.
   onFinishTraining?: (state: DuelPlayerState) => void;
+  // Kertoo, onko x01-verkko-ottelu näkyvissä (sovellus piilottaa silloin mobiilin alapalkin).
+  onMatchActiveChange?: (active: boolean) => void;
 }
 
 // [AI] Huonekoodi kryptografisesti satunnaisista merkeistä. Sekoittuvat merkit (0/O, 1/I/L) on jätetty pois.
@@ -59,7 +61,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   preferredDoubles,
   checkoutAlternatives,
   onFinishCricket,
-  onFinishTraining
+  onFinishTraining,
+  onMatchActiveChange
 }) => {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [currentRoom, setCurrentRoom] = useState<OnlineRoomData | null>(null);
@@ -390,6 +393,14 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     setTimeout(() => setCopiedCode(false), 2000);
   };
 
+  // Ottelunäkymässä alapalkki piilotetaan, jotta näppäimistö mahtuu. Poistuttaessa palkki palaa.
+  const isMatchActive =
+    !!currentRoom?.matchState && (currentRoom.status === 'playing' || currentRoom.status === 'finished');
+  useEffect(() => {
+    onMatchActiveChange?.(isMatchActive);
+    return () => onMatchActiveChange?.(false);
+  }, [isMatchActive, onMatchActiveChange]);
+
   // [AI] Verkkoharjoitushuone (Halve-It, Around the Clock) korvaa koko näkymän.
   if (currentUser && currentPracticeRoom) {
     return (
@@ -486,12 +497,18 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           onExit={handleLeaveRoom}
           currentUserId={currentUser?.uid}
           isOnlineGame={true}
-          onOnlineThrow={async (dart) => {
+          canOnlineUndo={!!currentUser && currentRoom.undo?.by === currentUser.uid}
+          onOnlineUndo={async () => {
+            if (!currentUser) return;
+            await FirestoreService.undoRoomThrow(currentRoom.roomCode, currentUser.uid);
+          }}
+          onOnlineThrow={async (dart, continuesVisit) => {
             if (!currentUser) return;
             const res = await FirestoreService.submitDartToRoom(
               currentRoom.roomCode,
               dart,
-              currentUser.uid
+              currentUser.uid,
+              continuesVisit
             );
             if (res.isFinished) {
               saveFinishedMatchOnce(res.matchState); // [AI] ei tuplatallennusta huonekuuntelijan kanssa

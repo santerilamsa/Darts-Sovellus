@@ -27,6 +27,9 @@ import type { LeaderboardEntry } from '../engine/leaderboard';
 import { createDuelState, DuelGame, DuelPlayerState } from '../engine/practiceDuel';
 
 export interface OnlineRoomData {
+  // Tila ennen viimeisintä heittoa. Vain heittäjä (by) voi palauttaa sen, kunnes seuraava heitto tai luovutus
+  // korvaa sen. Summana syötetyssä vuorossa tila on vuoron alusta, joten koko vuoro kumoutuu kerralla.
+  undo?: { by: string; matchState: MatchState };
   roomCode: string;
   hostUserId: string;
   hostName: string;
@@ -503,7 +506,9 @@ export class FirestoreService {
   static async submitDartToRoom(
     roomCode: string,
     dart: DartThrow,
-    userId: string
+    userId: string,
+    // true = summana syötetyn vuoron 2. tai 3. tikka: kumoamistila säilyy vuoron alussa.
+    continuesVisit = false
   ): Promise<{ matchState: MatchState; isFinished: boolean }> {
     const roomPath = `onlineRooms/${roomCode}`;
     try {
@@ -533,8 +538,10 @@ export class FirestoreService {
         const nextMatch = result.nextState;
 
         // Atomically write updated match state
+        const keepUndo = continuesVisit && roomData.undo?.by === userId && currentMatch.currentTurnDarts.length > 0;
         transaction.update(roomRef, {
           matchState: nextMatch,
+          undo: keepUndo ? roomData.undo : { by: userId, matchState: currentMatch },
           status: nextMatch.isFinished ? 'finished' : 'playing',
           version: (roomData.version || 1) + 1,
           lastActionAt: serverTimestamp(),
@@ -545,6 +552,32 @@ export class FirestoreService {
           matchState: nextMatch,
           isFinished: nextMatch.isFinished
         };
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  }
+
+  /**
+   * Kumoaa oman viimeisimmän heiton (tai summana syötetyn vuoron), jos kukaan muu ei ole heittänyt tai
+   * luovuttanut sen jälkeen. Säännöt sallivat vain tallennetun tilan palauttamisen ja vain kerran.
+   */
+  static async undoRoomThrow(roomCode: string, userId: string): Promise<void> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineRooms', roomCode);
+      await runTransaction(db, async (transaction) => {
+        const roomData = (await transaction.get(roomRef)).data() as OnlineRoomData | undefined;
+        if (!roomData || roomData.status !== 'playing' || roomData.undo?.by !== userId) {
+          throw new Error('Heittoa ei voi enää kumota / The throw can no longer be undone');
+        }
+        transaction.update(roomRef, {
+          matchState: roomData.undo.matchState,
+          undo: deleteField(),
+          version: (roomData.version || 1) + 1,
+          lastActionAt: serverTimestamp(),
+          updatedAt: Date.now()
+        });
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);
@@ -587,6 +620,8 @@ export class FirestoreService {
         if (next === data.matchState) return next;
         transaction.update(roomRef, {
           matchState: next,
+          // Luovutuksen jälkeen kumoaminen palauttaisi luovuttaneen pelaajan peliin, joten tila poistetaan.
+          undo: deleteField(),
           status: next.isFinished ? 'finished' : 'playing',
           version: (data.version || 1) + 1,
           lastActionAt: serverTimestamp(),
