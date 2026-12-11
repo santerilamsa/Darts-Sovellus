@@ -12,15 +12,21 @@ import { parseVoiceCommand, VoiceCommand } from '../../engine/voiceCommands';
 export interface McpCall {
   id: number;
   tool: string;
-  args: { player?: string; score?: number; remaining_score?: number };
+  args: { player?: unknown; score?: unknown; remaining_score?: unknown; checkout_darts?: unknown };
+}
+
+/** Vastaus agentille. isError kertoo, ettei mitään kirjattu. */
+export interface McpReply {
+  text: string;
+  isError?: boolean;
 }
 
 interface VoiceControlProps {
   isFi: boolean;
   /** Suorittaa puhutun komennon ja palauttaa ääneen sanottavan vastauksen. */
   onCommand: (command: VoiceCommand) => string;
-  /** Suorittaa MCP-työkalun ja palauttaa tekstivastauksen agentille. */
-  onMcpCall: (call: McpCall) => string;
+  /** Suorittaa MCP-työkalun ja palauttaa vastauksen agentille. */
+  onMcpCall: (call: McpCall) => McpReply;
 }
 
 const BRIDGE_URL = 'http://127.0.0.1:3917';
@@ -41,7 +47,10 @@ export const VoiceControl: React.FC<VoiceControlProps> = ({ isFi, onCommand, onM
   // Tunnistin ja silta elävät renderöintien yli, joten käsittelijät luetaan refistä (tuorein pelitila).
   const handlers = useRef({ onCommand, onMcpCall });
   handlers.current = { onCommand, onMcpCall };
-  const speaking = useRef(false);
+  // Puhuttavana oleva lausuma. Kun se loppuu, kuuntelu odottaa hetken: tunnistin voi antaa
+  // sovelluksen oman puheen (esim. "Yli.") tuloksena vasta puheen päätyttyä.
+  const speaking = useRef<SpeechSynthesisUtterance | null>(null);
+  const quietUntil = useRef(0);
 
   const Recognition =
     typeof window !== 'undefined'
@@ -57,9 +66,12 @@ export const VoiceControl: React.FC<VoiceControlProps> = ({ isFi, onCommand, onM
     if (!('speechSynthesis' in window)) return;
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = isFi ? 'fi-FI' : 'en-GB';
-    speaking.current = true;
+    speaking.current = utterance;
     utterance.onend = utterance.onerror = () => {
-      speaking.current = false;
+      // cancel() voi päättää edellisen lausuman kesken uuden puheen: vain nykyinen lausuma vapauttaa kuuntelun.
+      if (speaking.current !== utterance) return;
+      speaking.current = null;
+      quietUntil.current = Date.now() + 1000;
     };
     window.speechSynthesis.cancel();
     window.speechSynthesis.speak(utterance);
@@ -75,14 +87,16 @@ export const VoiceControl: React.FC<VoiceControlProps> = ({ isFi, onCommand, onM
     recognition.continuous = true;
     recognition.interimResults = false;
     recognition.onresult = (event: any) => {
-      if (speaking.current) return;
-      for (let i = event.resultIndex; i < event.results.length; i++) {
+      if (speaking.current || Date.now() < quietUntil.current) return;
+      // Vain viimeisin lopullinen tulos: useampi kirjaus samasta tapahtumasta käyttäisi samaa vanhaa pelitilaa.
+      for (let i = event.results.length - 1; i >= event.resultIndex; i--) {
         if (!event.results[i].isFinal) continue;
         const transcript: string = event.results[i][0].transcript.trim();
         setHeard(transcript);
         const command = parseVoiceCommand(transcript);
         if (command) sayRef.current(handlers.current.onCommand(command));
         else setReply(isFi ? 'En tunnistanut komentoa.' : 'Command not recognised.');
+        break;
       }
     };
     recognition.onerror = (event: any) => {
@@ -108,14 +122,24 @@ export const VoiceControl: React.FC<VoiceControlProps> = ({ isFi, onCommand, onM
     events.onopen = () => setBridgeStatus(isFi ? 'MCP yhdistetty' : 'MCP connected');
     events.onerror = () => setBridgeStatus(isFi ? 'Agentti ei ole käynnissä' : 'Agent not running');
     events.onmessage = (event) => {
-      const call: McpCall = JSON.parse(event.data);
-      const text = handlers.current.onMcpCall(call);
-      if (call.tool !== 'get_checkout_suggestion') sayRef.current(text);
+      let call: McpCall;
+      try {
+        call = JSON.parse(event.data);
+      } catch {
+        return;
+      }
+      let reply: McpReply;
+      try {
+        reply = handlers.current.onMcpCall({ ...call, args: call.args ?? {} });
+      } catch (error) {
+        reply = { text: error instanceof Error ? error.message : String(error), isError: true };
+      }
+      if (call.tool !== 'get_checkout_suggestion' && reply.text) sayRef.current(reply.text);
       void fetch(`${BRIDGE_URL}/result`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id: call.id, text })
-      });
+        body: JSON.stringify({ id: call.id, ...reply })
+      }).catch(() => setBridgeStatus(isFi ? 'Agentti ei ole käynnissä' : 'Agent not running'));
     };
     return () => {
       events.close();

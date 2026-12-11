@@ -236,9 +236,9 @@ export function getCheckoutRoute(
       const darts = findDartsSumming(score, count, SETUP_DARTS);
       if (darts) return { score, darts };
     }
-    // Ei lopetusta näillä tikoilla: suurin tikka, joka ei mene yli.
-    const best = SETUP_DARTS.find((d) => d.value <= score);
-    return best ? { score, darts: [best.code] } : null;
+    // Ei lopetusta näillä tikoilla: suurin tikka, joka jättää vähintään 1 (petaus, ei lopetus).
+    const best = SETUP_DARTS.find((d) => d.value < score);
+    return best ? { score, darts: [best.code], leave: score - best.value } : null;
   }
 
   // Double Out checkouts
@@ -474,5 +474,6 @@ export function getSetupRoute(
       if (darts) return { score, darts, leave };
     }
   }
-  return score - 60 >= 2 ? { score, darts: ['T20'] } : null;
+  // Ei hyvää jättöä: T20 pienentää pisteitä, mutta se on petaus eikä lopetus.
+  return score - 60 >= 2 ? { score, darts: ['T20'], leave: score - 60 } : null;
 }

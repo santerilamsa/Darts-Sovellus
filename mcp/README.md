@@ -22,6 +22,6 @@ claude mcp add darts -- node mcp/server.mjs
 ```
 
 2. Käynnistä sovellus (`npm run dev`), avaa x01-peli ja paina **Tekoälyagentti (MCP)**.
-3. Pyydä agenttia esimerkiksi: "Kirjaa 85" tai "Miten lopetan 116?"
+3. Pyydä agenttia esimerkiksi: "Kirjaa 85", "Kirjaa lopetus 40 kahdella tikalla" tai "Miten lopetan 116?"
 
 Silta kuuntelee vain osoitteessa `127.0.0.1:3917` ja hyväksyy vain paikallisen sovelluksen. Se ei toimi julkaistulla sivulla.

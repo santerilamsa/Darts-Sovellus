@@ -12,12 +12,15 @@ const PORT = 3917;
 const TOOLS = [
   {
     name: 'record_throw',
-    description: 'Record the total of a three-dart visit for the player whose turn it is. Busts and impossible totals are rejected.',
+    description:
+      'Record the total of a three-dart visit for the player whose turn it is. Busts and impossible totals are rejected. ' +
+      'A checkout (score equal to the remaining score) also needs checkout_darts.',
     inputSchema: {
       type: 'object',
       properties: {
         player: { type: 'string', description: 'Name of the player who threw (checked against the current turn).' },
-        score: { type: 'integer', minimum: 0, maximum: 180 }
+        score: { type: 'integer', minimum: 0, maximum: 180 },
+        checkout_darts: { type: 'integer', minimum: 1, maximum: 3, description: 'Darts used for a checkout.' }
       },
       required: ['score']
     }
@@ -35,6 +38,7 @@ const TOOLS = [
 ];
 
 let browser = null;
+let bridgeError = null;
 let nextId = 1;
 const pending = new Map();
 
@@ -69,8 +73,8 @@ const bridge = createServer((req, res) => {
     });
     req.on('end', () => {
       try {
-        const { id, text } = JSON.parse(body);
-        pending.get(id)?.(String(text));
+        const { id, text, isError } = JSON.parse(body);
+        pending.get(id)?.({ text: String(text), isError: isError === true });
         res.writeHead(204).end();
       } catch {
         res.writeHead(400).end();
@@ -80,7 +84,14 @@ const bridge = createServer((req, res) => {
     res.writeHead(404).end();
   }
 });
-bridge.on('error', (error) => console.error(`Bridge error: ${error.message}`));
+// Varattu portti (esim. toinen agentti-istunto) ei kaada palvelinta, mutta työkalukutsut kertovat syyn.
+bridge.on('error', (error) => {
+  bridgeError =
+    error.code === 'EADDRINUSE'
+      ? `Port ${PORT} is already used by another darts MCP server (another agent session?). Close it and restart this one.`
+      : `Bridge error: ${error.message}`;
+  console.error(bridgeError);
+});
 bridge.listen(PORT, '127.0.0.1');
 
 /**
@@ -89,8 +100,12 @@ bridge.listen(PORT, '127.0.0.1');
  */
 function callApp(tool, args) {
   return new Promise((resolve, reject) => {
+    if (bridgeError) {
+      reject(new Error(bridgeError));
+      return;
+    }
     if (!browser) {
-      reject(new Error('The app is not connected. Open a local x01 game and press the MCP button.'));
+      reject(new Error('The app is not connected. Open a local x01 game and press the AI agent (MCP) button.'));
       return;
     }
     const id = nextId++;
@@ -98,10 +113,10 @@ function callApp(tool, args) {
       pending.delete(id);
       reject(new Error('The app did not answer in time.'));
     }, 5000);
-    pending.set(id, (text) => {
+    pending.set(id, (reply) => {
       clearTimeout(timer);
       pending.delete(id);
-      resolve(text);
+      resolve(reply);
     });
     browser.write(`data: ${JSON.stringify({ id, tool, args })}\n\n`);
   });
@@ -119,6 +134,10 @@ async function handle(line) {
     message = JSON.parse(line);
   } catch {
     send({ id: null, error: { code: -32700, message: 'Parse error' } });
+    return;
+  }
+  if (!message || typeof message !== 'object' || Array.isArray(message)) {
+    send({ id: null, error: { code: -32600, message: 'Invalid Request' } });
     return;
   }
   const { id, method, params } = message;
@@ -142,8 +161,9 @@ async function handle(line) {
       return;
     }
     try {
-      const text = await callApp(params.name, params.arguments ?? {});
-      send({ id, result: { content: [{ type: 'text', text }] } });
+      const args = params.arguments && typeof params.arguments === 'object' ? params.arguments : {};
+      const { text, isError } = await callApp(params.name, args);
+      send({ id, result: { content: [{ type: 'text', text }], isError } });
     } catch (error) {
       send({ id, result: { content: [{ type: 'text', text: error.message }], isError: true } });
     }
@@ -152,4 +172,7 @@ async function handle(line) {
   }
 }
 
-createInterface({ input: process.stdin }).on('line', handle).on('close', () => process.exit(0));
+createInterface({ input: process.stdin })
+  .on('line', (line) =>
+    handle(line).catch((error) => send({ id: null, error: { code: -32603, message: `Internal error: ${error.message}` } }))
+  ).on('close', () => process.exit(0));

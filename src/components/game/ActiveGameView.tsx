@@ -15,7 +15,7 @@ import { getCheckoutAlternatives, getCheckoutRoute } from '../../engine/checkout
 import { resolvePreferredDoubles } from '../../engine/settings';
 import { sounds } from '../../engine/audio';
 import { ScoringKeypad } from './ScoringKeypad';
-import { McpCall, VoiceControl } from './VoiceControl';
+import { McpCall, McpReply, VoiceControl } from './VoiceControl';
 import { describeRemaining, VoiceCommand } from '../../engine/voiceCommands';
 import { Celebration180 } from './Celebration180';
 import { NineDarterCelebration } from './NineDarterCelebration';
@@ -238,8 +238,11 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       ? (isFi ? 'Aloitussääntö: syötä tikat yksitellen, kunnes tikka avaa legin.' : 'Start rule: enter darts one by one until a dart opens the leg.')
       : null;
 
-  /** Syöttää summana kirjatun vuoron arvioidut tikat moottorille; kumoaminen palauttaa koko vuoron. */
-  const applyEstimatedDarts = (darts: DartThrow[], is180: boolean) => {
+  /**
+   * Syöttää vuoron tikat moottorille; kumoaminen palauttaa koko syötön. Jos is180 puuttuu, se päätellään
+   * kirjatusta vuorosta (puhutut tikat voivat jäädä laskematta, esim. Double In -odotuksessa).
+   */
+  const applyEstimatedDarts = (darts: DartThrow[], is180?: boolean) => {
     setHistoryStack((prev) => [...prev, JSON.parse(JSON.stringify(match))]);
     let state = match;
     let result = processThrow(state, darts[0]);
@@ -248,7 +251,9 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       state = result.nextState;
       result = processThrow(state, dart);
     }
-    applyLocalResult(result, is180);
+    const lastTurn = result.nextState.allTurns[result.nextState.allTurns.length - 1];
+    const scored180 = result.turnCompleted && !result.isBust && lastTurn?.turnScore === 180;
+    applyLocalResult(result, is180 ?? scored180);
     return result;
   };
 
@@ -295,6 +300,14 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
    * AI-GENERATED (Claude)
    */
   const runCommand = (command: VoiceCommand): string => {
+    if (showAbandonConfirm) return isFi ? 'Vastaa ensin, lopetetaanko peli.' : 'Answer the end-game question first.';
+    // Avoin lopetuskysymys: "kaksi" tai "2" on tikkamäärä, eikä muuta kirjausta tehdä ennen vastausta.
+    if (pendingCheckout && command.type === 'score' && command.total >= 1 && command.total <= 3) {
+      command = { type: 'dartsUsed', darts: command.total };
+    }
+    if (pendingCheckout && !['dartsUsed', 'undo', 'checkout'].includes(command.type)) {
+      return isFi ? 'Montako tikkaa lopetukseen meni? Sano yksi, kaksi tai kolme.' : 'How many darts for the checkout? Say one, two or three.';
+    }
     if (command.type === 'undo') {
       if (undoIndex < 0 || match.isFinished) return isFi ? 'Ei kumottavaa.' : 'Nothing to undo.';
       handleUndo();
@@ -311,14 +324,17 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
       return isFi ? `Lopetus kirjattu, ${activePlayer.name}!` : `Checkout recorded, ${activePlayer.name}!`;
     }
     if (command.type === 'bust') {
+      if (turnTotalBlockedReason) return turnTotalBlockedReason;
       if (!bustDarts) return isFi ? 'Tästä ei voi mennä yli.' : 'Cannot bust from here.';
       applyEstimatedDarts(bustDarts, false);
       return isFi ? `Yli. ${describe(currentScore)}` : `Bust. ${describe(currentScore)}`;
     }
     if (command.type === 'darts') {
+      if (command.darts.length > dartsRemainingThisTurn) {
+        return isFi ? `Vuorossa on enää ${dartsRemainingThisTurn} tikkaa.` : `Only ${dartsRemainingThisTurn} darts left this visit.`;
+      }
       const darts = command.darts.map((d) => createDartThrow(d.sector, d.multiplier));
-      const total = [...match.currentTurnDarts, ...darts].reduce((sum, d) => sum + d.score, 0);
-      const result = applyEstimatedDarts(darts, total === 180);
+      const result = applyEstimatedDarts(darts);
       if (result.isBust) return isFi ? 'Yli.' : 'Bust.';
       if (result.isMatchWin || result.isLegWin) return isFi ? `${activePlayer.name} voitti legin!` : `${activePlayer.name} won the leg!`;
       const after = result.nextState;
@@ -337,16 +353,34 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
    * Muuntaa MCP-työkalukutsun komennoksi. Pelaajan nimi tarkistetaan, ettei tulos mene väärälle.
    * AI-GENERATED (Claude)
    */
-  const runMcpCall = ({ tool, args }: McpCall): string => {
-    if (tool === 'get_checkout_suggestion') return describe(args.remaining_score ?? currentScore);
-    if (tool === 'undo_last_throw') return runCommand({ type: 'undo' });
-    if (tool === 'record_throw') {
-      if (args.player && args.player.toLowerCase() !== activePlayer.name.toLowerCase()) {
-        return isFi ? `Vuorossa on ${activePlayer.name}, ei ${args.player}.` : `It is ${activePlayer.name}'s turn, not ${args.player}'s.`;
-      }
-      return runCommand({ type: 'score', total: Number(args.score) });
+  const runMcpCall = ({ tool, args }: McpCall): McpReply => {
+    const fail = (text: string): McpReply => ({ text, isError: true });
+    if (tool === 'get_checkout_suggestion') {
+      const remaining = Number(args.remaining_score ?? currentScore);
+      return Number.isInteger(remaining) && remaining > 0 ? { text: describe(remaining) } : fail('remaining_score must be a positive integer');
     }
-    return `Unknown tool: ${tool}`;
+    if (tool === 'undo_last_throw') return { text: runCommand({ type: 'undo' }) };
+    if (tool !== 'record_throw') return fail(`Unknown tool: ${tool}`);
+    if (typeof args.player === 'string' && args.player.toLowerCase() !== activePlayer.name.toLowerCase()) {
+      return fail(isFi ? `Vuorossa on ${activePlayer.name}, ei ${args.player}.` : `It is ${activePlayer.name}'s turn, not ${args.player}'s.`);
+    }
+    const score = Number(args.score);
+    if (!Number.isInteger(score)) return fail('score must be an integer');
+    // Lopetus vaatii tikkamäärän samassa kutsussa: agentti ei voi vastata kysymysikkunaan.
+    const options = pendingCheckout || showAbandonConfirm ? [] : checkoutDartOptions(score, currentScore, match.finishRule);
+    if (options.length > 0 && !turnTotalBlockedReason && !match.isFinished && !activePlayer.bot) {
+      const dartsUsed = Number(args.checkout_darts);
+      if (!options.includes(dartsUsed)) {
+        return fail(isFi
+          ? `Lopetus ${score}: anna checkout_darts (${options.join(' tai ')}).`
+          : `Checkout ${score}: give checkout_darts (${options.join(' or ')}).`);
+      }
+      const darts = splitTurnTotal(score, currentScore, match.finishRule, dartsUsed);
+      if (!darts) return fail(isFi ? 'Lopetusta ei voitu kirjata.' : 'Could not record the checkout.');
+      applyEstimatedDarts(darts, false);
+      return { text: isFi ? `Lopetus kirjattu, ${activePlayer.name}!` : `Checkout recorded, ${activePlayer.name}!` };
+    }
+    return { text: runCommand({ type: 'score', total: score }) };
   };
 
   // [AI] Botti heittää automaattisesti omalla vuorollaan (vain paikallisessa pelissä).
@@ -689,13 +723,17 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                 </span>
               ))}
               {/* [AI] Petausohje kielen mukaan: mihin pistemäärään vuoro kannattaa jättää */}
-              {checkoutSuggestion.leave !== undefined && (
-                <span className="text-[11px] text-amber-400 font-medium">
-                  {isFi
-                    ? `Ei lopetusta tällä vuorolla. Jätä ${checkoutSuggestion.leave} (${checkoutSuggestion.leave === 50 ? 'Bull' : `D${checkoutSuggestion.leave / 2}`}).`
-                    : `No finish this visit. Leave ${checkoutSuggestion.leave} (${checkoutSuggestion.leave === 50 ? 'Bull' : `D${checkoutSuggestion.leave / 2}`}).`}
-                </span>
-              )}
+              {checkoutSuggestion.leave !== undefined && (() => {
+                // Tuplan nimi vain, kun jättö on yhden tikan tuplalopetus.
+                const leave = checkoutSuggestion.leave;
+                const target =
+                  match.finishRule === 'straight_out' ? '' : leave === 50 ? ' (Bull)' : leave <= 40 && leave % 2 === 0 ? ` (D${leave / 2})` : '';
+                return (
+                  <span className="text-[11px] text-amber-400 font-medium">
+                    {isFi ? `Ei lopetusta tällä vuorolla. Jätä ${leave}${target}.` : `No finish this visit. Leave ${leave}${target}.`}
+                  </span>
+                );
+              })()}
               {checkoutSuggestion.note && (
                 <span className="text-[11px] text-amber-400 font-medium">
                   {isFi ? checkoutSuggestion.note : checkoutSuggestion.noteEn ?? checkoutSuggestion.note}

@@ -34,6 +34,11 @@ export function runVoiceCommandTests() {
   check('"tupla kaksikymmentä"', parsed('tupla kaksikymmentä') === '{"type":"darts","darts":[{"sector":20,"multiplier":2}]}');
   check('yhteen kirjoitettu', parsed('triplakymppi') === '{"type":"darts","darts":[{"sector":10,"multiplier":3}]}');
   check('kolme tikkaa kerralla', parseVoiceCommand('tripla 20 sinkku 5 bull')?.type === 'darts');
+  check('bull ja ulkobull', parsed('tupla bull') === '{"type":"darts","darts":[{"sector":25,"multiplier":2}]}' &&
+    parsed('sinkku 25') === '{"type":"darts","darts":[{"sector":25,"multiplier":1}]}' &&
+    parsed('ulkobull') === '{"type":"darts","darts":[{"sector":25,"multiplier":1}]}' &&
+    parsed('sinkku bull') === '{"type":"darts","darts":[{"sector":25,"multiplier":1}]}');
+  check('triplabull hylätään', parseVoiceCommand('tripla bull') === null);
   check('mahdoton tikka hylätään', parseVoiceCommand('tripla 25') === null && parseVoiceCommand('tupla kissa') === null);
   check('tripla puhuttuna', speakDart('T20', true) === 'tripla-20' && speakDart('16', true) === '16');
   check('reitti 116', describeRemaining(116, 'double_out', [], true).startsWith('Jäljellä 116. Suosittelen reittiä: tripla-'));
