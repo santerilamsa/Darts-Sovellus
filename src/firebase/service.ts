@@ -22,6 +22,14 @@ import { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './config';
 import { MatchState, UserProfile, DartThrow, CricketState } from '../types/darts';
 import { processThrow } from '../engine/scoring';
+import {
+  compactMatch,
+  hydrateMatch,
+  restoreSnapshot,
+  storedAfterThrow,
+  undoSnapshot,
+  UndoSnapshot
+} from '../engine/matchCompact';
 import { forfeitCricket, forfeitX01 } from '../engine/forfeit';
 import type { LeaderboardEntry } from '../engine/leaderboard';
 import { createDuelState, DuelGame, DuelPlayerState } from '../engine/practiceDuel';
@@ -29,7 +37,7 @@ import { createDuelState, DuelGame, DuelPlayerState } from '../engine/practiceDu
 export interface OnlineRoomData {
   // Tila ennen viimeisintä heittoa. Vain heittäjä (by) voi palauttaa sen, kunnes seuraava heitto tai luovutus
   // korvaa sen. Summana syötetyssä vuorossa tila on vuoron alusta, joten koko vuoro kumoutuu kerralla.
-  undo?: { by: string; matchState: MatchState };
+  undo?: UndoSnapshot;
   roomCode: string;
   hostUserId: string;
   hostName: string;
@@ -48,6 +56,10 @@ export interface OnlineRoomData {
   createdAt: number;
   updatedAt: number;
 }
+
+/** Huoneen tila sovelluksen käyttöön: legien vuorot palautetaan tiiviistä muodosta. */
+const withTurns = (room: OnlineRoomData): OnlineRoomData =>
+  room.matchState ? { ...room, matchState: hydrateMatch(room.matchState) } : room;
 
 /** [AI] Verkko-Cricket-huone (oma kokoelma onlineCricketRooms, omat säännöt). */
 export interface OnlineCricketRoom {
@@ -216,8 +228,9 @@ export class FirestoreService {
       // [AI] Jokainen pelaaja tallentaa oman kopionsa (<uid>_<ottelu>), joten verkkopelin kaikki
       // pelaajat saavat ottelun pilveen eikä kukaan voi kirjoittaa toisen historiaan.
       const matchRef = doc(db, 'matches', `${userId}_${match.id}`);
+      // Tiivis muoto: legien vuorot ovat jo allTurns-listassa (ks. matchCompact).
       await setDoc(matchRef, {
-        ...match,
+        ...compactMatch(match),
         createdBy: userId,
         updatedAt: Date.now()
       });
@@ -289,7 +302,7 @@ export class FirestoreService {
       const own = await getDocsFromServer(query(collection(db, matchesPath), where('createdBy', '==', userId)));
       const byId = new Map<string, MatchState>();
       own.docs.forEach((docSnap) => {
-        const match = docSnap.data() as MatchState;
+        const match = hydrateMatch(docSnap.data() as MatchState);
         byId.set(match.id, match);
       });
       return [...byId.values()].sort((a, b) => b.createdAt - a.createdAt);
@@ -379,7 +392,7 @@ export class FirestoreService {
 
         const data = snap.data() as OnlineRoomData;
         const alreadyIn = data.connectedPlayers.some((p) => p.userId === user.id);
-        if (alreadyIn) return data;
+        if (alreadyIn) return withTurns(data);
 
         if (data.status !== 'waiting') {
           throw new Error('Peli on jo alkanut, huoneeseen ei voi enää liittyä. / The game has already started.');
@@ -483,7 +496,7 @@ export class FirestoreService {
       roomRef,
       (docSnap) => {
         if (docSnap.exists()) {
-          onUpdate(docSnap.data() as OnlineRoomData);
+          onUpdate(withTurns(docSnap.data() as OnlineRoomData));
         } else {
           onDeleted?.();
         }
@@ -525,7 +538,9 @@ export class FirestoreService {
           throw new Error('Peli ei ole käynnissä');
         }
 
-        const currentMatch = roomData.matchState;
+        // Huoneessa legit ovat tiiviissä muodossa; moottori laskee täydellä tilalla.
+        const storedMatch = roomData.matchState;
+        const currentMatch = hydrateMatch(storedMatch);
         const activePlayer = currentMatch.players[currentMatch.activePlayerIndex];
 
         // [AI] Vain vuorossa oleva pelaaja voi heittää (sama ehto kuin Firestore-säännöissä).
@@ -540,8 +555,9 @@ export class FirestoreService {
         // Atomically write updated match state
         const keepUndo = continuesVisit && roomData.undo?.by === userId && currentMatch.currentTurnDarts.length > 0;
         transaction.update(roomRef, {
-          matchState: nextMatch,
-          undo: keepUndo ? roomData.undo : { by: userId, matchState: currentMatch },
+          matchState: storedAfterThrow(storedMatch, nextMatch),
+          // Kumoamistila ilman historialistoja: muuten koko historia olisi huoneessa kahdesti.
+          undo: keepUndo ? roomData.undo : undoSnapshot(userId, storedMatch),
           status: nextMatch.isFinished ? 'finished' : 'playing',
           version: (roomData.version || 1) + 1,
           lastActionAt: serverTimestamp(),
@@ -572,7 +588,7 @@ export class FirestoreService {
           throw new Error('Heittoa ei voi enää kumota / The throw can no longer be undone');
         }
         transaction.update(roomRef, {
-          matchState: roomData.undo.matchState,
+          matchState: restoreSnapshot(roomData.matchState, roomData.undo),
           undo: deleteField(),
           version: (roomData.version || 1) + 1,
           lastActionAt: serverTimestamp(),
@@ -615,11 +631,12 @@ export class FirestoreService {
         const snap = await transaction.get(roomRef);
         if (!snap.exists()) throw new Error('Huonetta ei löytynyt');
         const data = snap.data() as OnlineRoomData;
-        if (data.status !== 'playing') return data.matchState;
-        const next = forfeitX01(data.matchState, playerId);
-        if (next === data.matchState) return next;
+        const current = hydrateMatch(data.matchState);
+        if (data.status !== 'playing') return current;
+        const next = forfeitX01(current, playerId);
+        if (next === current) return next;
         transaction.update(roomRef, {
-          matchState: next,
+          matchState: storedAfterThrow(data.matchState, next),
           // Luovutuksen jälkeen kumoaminen palauttaisi luovuttaneen pelaajan peliin, joten tila poistetaan.
           undo: deleteField(),
           status: next.isFinished ? 'finished' : 'playing',

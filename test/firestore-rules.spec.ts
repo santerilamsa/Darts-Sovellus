@@ -11,6 +11,7 @@
 
 import { initializeTestEnvironment, assertFails, assertSucceeds, RulesTestEnvironment } from '@firebase/rules-unit-testing';
 import { initializeMatch, processThrow, createDartThrow } from '../src/engine/scoring';
+import { compactMatch, restoreSnapshot, storedAfterThrow, undoSnapshot } from '../src/engine/matchCompact';
 import { createCricket, cricketThrow, cricketEndTurn } from '../src/engine/cricket';
 import { createDuelState, duelThrowAtc, duelThrowHalveIt } from '../src/engine/practiceDuel';
 import { forfeitCricket, forfeitX01 } from '../src/engine/forfeit';
@@ -354,15 +355,19 @@ export async function runEmulatorRulesTests() {
       });
       return data;
     };
-    // Kuten sovellus: heiton mukana tallennetaan tila ennen heittoa (tai summana syötetyn vuoron kumoamistila).
-    const write = async (uid: string, code: string, next: MatchState, undo?: unknown) =>
-      dbs[uid].collection('onlineRooms').doc(code).update({
-        matchState: clean(next),
-        undo: undo === undefined ? { by: uid, matchState: (await readRoom(code)).matchState } : undo,
+    // Kuten sovellus: uusi legi tallennetaan tiiviinä, ja heiton mukana tallennetaan tiivis kumoamistila
+    // (tai säilytetään summana syötetyn vuoron kumoamistila). raw = tila kirjoitetaan sellaisenaan
+    // (hyökkäystesti, joka on jo muokannut tallennusmuotoista tilaa).
+    const write = async (uid: string, code: string, next: MatchState, undo?: unknown, raw = false) => {
+      const stored = (await readRoom(code)).matchState;
+      return dbs[uid].collection('onlineRooms').doc(code).update({
+        matchState: raw ? clean(next) : clean(storedAfterThrow(stored, next)),
+        undo: undo === undefined ? clean(undoSnapshot(uid, stored)) : undo,
         status: next.isFinished ? 'finished' : 'playing',
         version: 2,
         updatedAt: Date.now()
       });
+    };
     const activeUid = (m: MatchState) => m.players[m.activePlayerIndex].id;
     const engineThrow = (m: MatchState, sector: number, mult: Multiplier) =>
       processThrow(m, createDartThrow(sector, mult)).nextState;
@@ -433,13 +438,15 @@ export async function runEmulatorRulesTests() {
       const code = 'ROOM-UNDO';
       const base = freshMatch(101, 1, 1);
       await seedRoom(code, base);
-      const undo = async (uid: string, matchState?: unknown) =>
-        dbs[uid].collection('onlineRooms').doc(code).update({
-          matchState: matchState ?? (await readRoom(code)).undo.matchState,
+      const undo = async (uid: string, matchState?: unknown) => {
+        const room = await readRoom(code);
+        return dbs[uid].collection('onlineRooms').doc(code).update({
+          matchState: matchState ?? clean(restoreSnapshot(room.matchState, room.undo)),
           undo: firestoreDeleteField(),
           version: 3,
           updatedAt: Date.now()
         });
+      };
       const first = engineThrow(base, 20, 1);
       await assertFails(write('alice', code, first, null)); // heitto ilman kumoamistilaa
       await assertFails(write('alice', code, first, { by: 'alice', matchState: clean(first) })); // keksitty tila
@@ -450,6 +457,7 @@ export async function runEmulatorRulesTests() {
       await assertSucceeds(undo('alice'));
       await assertFails(undo('alice', clean(base))); // vain kerran
       // Summana syötetty vuoro: kolme tikkaa, yksi kumoamistila, kumoaminen palauttaa koko vuoron.
+      // Vanha, kokonainen kumoamistila (ennen tiivistä muotoa luoduissa huoneissa) toimii edelleen.
       const visitUndo = { by: 'alice', matchState: (await readRoom(code)).matchState };
       let m = base;
       for (let i = 0; i < 3; i++) {
@@ -522,10 +530,12 @@ export async function runEmulatorRulesTests() {
         m = engineThrow(m, sector, mult);
         await assertSucceeds(write(uid, code, m));
       };
+      // Hyökkäys muokkaa tilaa sellaisena kuin se kirjoitettaisiin huoneeseen (vanhat legit mukana),
+      // muuten apufunktio korvaisi muokatut vanhat legit huoneen omilla.
       const deny = async (label: string, next: MatchState, mutate: (x: any) => void) => {
-        const bad: any = clean(next);
+        const bad: any = clean(storedAfterThrow((await readRoom(code)).matchState, next));
         mutate(bad);
-        await assertFails(write(activeUid(m), code, bad));
+        await assertFails(write(activeUid(m), code, bad, undefined, true));
         console.log(`  DENIED: ${label}`);
       };
       const lastDart = (x: any) => {
@@ -625,6 +635,42 @@ export async function runEmulatorRulesTests() {
       midLeg.legStarterIndex = 0;
       await assertFails(write('bob', code, midLeg));
       console.log('PASS 17c: Set starter rotates between sets and starter fields cannot be forged.');
+    }
+
+    // PASS 17d: tiivis tallennusmuoto. 20 legin ottelu mahtuu huoneeseen (ennen n. 1,2 MiB), heitto ja
+    // kumoaminen toimivat, eikä kumoamisella voi lyhentää tai väärentää historiaa.
+    {
+      const code = 'ROOM-308';
+      let m = freshMatch(101, 1, 11);
+      for (let leg = 0; leg < 20; leg++) {
+        for (let i = 0; i < 60; i++) m = engineThrow(m, 0, 0);
+        m = engineThrow(m, 20, 3); m = engineThrow(m, 1, 1); m = engineThrow(m, 20, 2);
+      }
+      must(m.completedLegs.length === 20 && !m.isFinished, 'Test setup: expected 20 legs');
+      await seedRoom(code, compactMatch(m));
+      const thrower = activeUid(m);
+      const other = thrower === 'alice' ? 'bob' : 'alice';
+      const before = (await readRoom(code)).matchState;
+      const next = engineThrow(m, 20, 1);
+      await assertSucceeds(write(thrower, code, next));
+      const room = await readRoom(code);
+      const bytes = JSON.stringify(room).length;
+      must(bytes < 600_000, `Room document too large: ${bytes}`);
+      const restored: any = clean(restoreSnapshot(room.matchState, room.undo));
+      must(restored.allTurns.length === before.allTurns.length, 'restore keeps the history');
+      const sendUndo = (who: string, matchState: unknown) =>
+        dbs[who].collection('onlineRooms').doc(code).update({ matchState, undo: firestoreDeleteField(), version: 3, updatedAt: Date.now() });
+      await assertFails(sendUndo(other, restored));
+      await assertFails(sendUndo(thrower, { ...restored, allTurns: restored.allTurns.slice(1) }));
+      await assertFails(sendUndo(thrower, { ...restored, completedLegs: [] }));
+      await assertFails(sendUndo(thrower, { ...restored, playerScores: { alice: 2, bob: 101 } }));
+      await assertSucceeds(sendUndo(thrower, restored));
+      // Keksitty tiivis kumoamistila (väärä pituus tai muutetut pisteet) hylätään.
+      const snap: any = clean(undoSnapshot(thrower, (await readRoom(code)).matchState));
+      await assertFails(write(thrower, code, next, { ...snap, turns: 0 }));
+      await assertFails(write(thrower, code, next, { ...snap, matchState: { ...snap.matchState, playerScores: { alice: 2, bob: 2 } } }));
+      await assertSucceeds(write(thrower, code, next, snap));
+      console.log(`PASS 17d: 20-leg match stays small (${Math.round(bytes / 1024)} KiB); compact undo works and cannot be forged.`);
     }
 
     // PASS 17b: [AI] pitkä historia (yli 600 vuoroa) ei ylitä sääntöjen 1000 lausekkeen laskentarajaa.
@@ -1128,15 +1174,17 @@ export async function runEmulatorRulesTests() {
           updatedAt: Date.now()
         });
       // Heitto tallentaa kumoamistilan; luovutus (put) ei saa tallentaa sitä.
-      const putThrow = async (uid: string, code: string, next: MatchState) =>
-        allDbs[uid].collection('onlineRooms').doc(code).update({
-          matchState: clean(next),
-          undo: { by: uid, matchState: (await readRoom(code)).matchState },
+      const putThrow = async (uid: string, code: string, next: MatchState) => {
+        const stored = (await readRoom(code)).matchState;
+        return allDbs[uid].collection('onlineRooms').doc(code).update({
+          matchState: clean(storedAfterThrow(stored, next)),
+          undo: clean(undoSnapshot(uid, stored)),
           status: next.isFinished ? 'finished' : 'playing',
           version: 2,
           lastActionAt: serverNow(),
           updatedAt: Date.now()
         });
+      };
 
       // Kaksinpeli: Bob luovuttaa, Alice voittaa.
       const two = freshMatch(101, 1, 2);

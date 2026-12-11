@@ -1,6 +1,7 @@
 /** @file Persists settings, profiles and matches with an in-memory fallback. Code provenance requires author verification. */
 
 import { AppSettings, CricketState, MatchState, Player, TrainingSession, UserProfile } from '../types/darts';
+import { compactMatch, hydrateMatch } from './matchCompact';
 import type { ShanghaiState } from './shanghai';
 import type { KillerState } from './killer';
 import type { TrainingDuelState } from './trainingDuel';
@@ -42,9 +43,14 @@ const ACTIVE_PARTY_KEY = 'darts_pro_active_party_v1';
 
 // In-memory fallback cache when window.localStorage is unavailable (Node.js test runners / restricted storage)
 const memoryStore: Record<string, string> = {};
+// Avaimet, joiden viimeisin tallennus selaimen muistiin epäonnistui (esim. muisti täynnä). Niiden uusin arvo
+// on vain memoryStoressa, joten se luetaan sieltä eikä vanhentuneena localStoragesta. Muuten juuri
+// päättynyt ottelu katoaisi historiasta heti, kun historia luetaan uudelleen.
+const failedKeys = new Set<string>();
 
 /** Reads browser storage with a fallback when storage is unavailable.  @remarks Code provenance requires author verification. */
 function safeGetItem(key: string): string | null {
+  if (failedKeys.has(key)) return memoryStore[key] ?? null;
   try {
     if (typeof window !== 'undefined' && window.localStorage) {
       return window.localStorage.getItem(key);
@@ -66,8 +72,11 @@ function safeSetItem(key: string, value: string): void {
     } else if (typeof localStorage !== 'undefined') {
       localStorage.setItem(key, value);
     }
-  } catch {
-    // ignore
+    failedKeys.delete(key);
+  } catch (err) {
+    // Muisti täynnä tai estetty: arvo säilyy tämän istunnon ajan memoryStoressa.
+    failedKeys.add(key);
+    console.warn(`Tallennus selaimen muistiin epäonnistui (${key}):`, err);
   }
   memoryStore[key] = value;
 }
@@ -84,6 +93,7 @@ function safeRemoveItem(key: string): void {
     // ignore
   }
   delete memoryStore[key];
+  failedKeys.delete(key);
 }
 
 // Oletusprofiilia ja oletuspelaajia ei enää ole: profiili tulee aina kirjautuneelta käyttäjältä.
@@ -165,7 +175,7 @@ export class StorageService {
     const data = safeGetItem(ACTIVE_MATCH_KEY);
     if (data) {
       try {
-        return JSON.parse(data);
+        return hydrateMatch(JSON.parse(data));
       } catch {
         // ignore
       }
@@ -176,7 +186,7 @@ export class StorageService {
   /** Stores or clears the resumable match.  @remarks Code provenance requires author verification. */
   static saveActiveMatch(match: MatchState | null): void {
     if (match) {
-      safeSetItem(ACTIVE_MATCH_KEY, JSON.stringify(match));
+      safeSetItem(ACTIVE_MATCH_KEY, JSON.stringify(compactMatch(match)));
     } else {
       safeRemoveItem(ACTIVE_MATCH_KEY);
     }
@@ -187,7 +197,7 @@ export class StorageService {
     const data = safeGetItem(MATCH_HISTORY_KEY);
     if (data) {
       try {
-        return JSON.parse(data);
+        return (JSON.parse(data) as MatchState[]).map(hydrateMatch);
       } catch {
         // ignore
       }
@@ -197,14 +207,15 @@ export class StorageService {
 
   /** Korvaa koko otteluhistorian annetulla listalla. */
   static saveMatchHistory(matches: MatchState[]): void {
-    safeSetItem(MATCH_HISTORY_KEY, JSON.stringify(matches));
+    // Tiivis muoto: legien vuorot ovat jo allTurns-listassa, joten niitä ei toisteta (ks. matchCompact).
+    safeSetItem(MATCH_HISTORY_KEY, JSON.stringify(matches.map(compactMatch)));
   }
 
   /** Adds a completed match while replacing an existing entry with the same ID.  @remarks Code provenance requires author verification. */
   static saveCompletedMatch(match: MatchState): void {
     const history = this.getMatchHistory();
     const updated = [match, ...history.filter((m) => m.id !== match.id)];
-    safeSetItem(MATCH_HISTORY_KEY, JSON.stringify(updated));
+    this.saveMatchHistory(updated);
     // [AI] Tyhjennetään keskeneräinen peli vain, jos päättynyt ottelu on se itse (ei esim. verkkopeli, joka päättyy paikallisen pelin ollessa kesken).
     if (this.getActiveMatch()?.id === match.id) {
       this.saveActiveMatch(null);
@@ -240,7 +251,7 @@ export class StorageService {
 
   /** Käyttäjän talteen otetut ottelut, joita ei ole vielä saatu pilveen. */
   static getStashedMatches(userId: string): MatchState[] {
-    return this.readPendingUploads().flatMap((p) => (p.userId === userId && p.match ? [p.match] : []));
+    return this.readPendingUploads().flatMap((p) => (p.userId === userId && p.match ? [hydrateMatch(p.match)] : []));
   }
 
   /** Poistaa kaikki käyttäjän jonossa olevat ottelut (tilin poisto). */
@@ -433,7 +444,10 @@ export class StorageService {
     // hävittäisi ne pysyvästi. Ne palautetaan, kun sama käyttäjä kirjautuu takaisin.
     const history = this.getMatchHistory();
     const stashed = this.readPendingUploads()
-      .map((p) => ({ ...p, match: history.find((m) => m.id === p.matchId) ?? p.match }))
+      .map((p) => {
+        const match = history.find((m) => m.id === p.matchId) ?? p.match;
+        return { ...p, match: match && compactMatch(match) };
+      })
       .filter((p) => p.match);
     safeRemoveItem(PROFILE_KEY);
     safeRemoveItem(PLAYERS_KEY);

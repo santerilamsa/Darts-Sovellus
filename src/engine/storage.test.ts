@@ -1,7 +1,7 @@
 // [AI] Yksikkötestit ottelun tallennukselle: päättynyt ottelu ei saa poistaa toista keskeneräistä peliä (ajetaan npm test -komennolla).
 import { StorageService } from './storage';
-import { initializeMatch } from './scoring';
-import { CricketState, Player, TrainingSession } from '../types/darts';
+import { createDartThrow, initializeMatch, processThrow } from './scoring';
+import { CricketState, Multiplier, Player, TrainingSession } from '../types/darts';
 
 export interface StorageTestResult {
   name: string;
@@ -52,6 +52,50 @@ export function runStorageTests(): { allPassed: boolean; results: StorageTestRes
   check(
     'Tilin poisto poistaa vain käyttäjän lähetysjonon',
     StorageService.getPendingUploads('p1').length === 0 && StorageService.getPendingUploads('p2').length === 1
+  );
+
+  // Täysi selaimen muisti: juuri tallennettu ottelu ei saa kadota historiasta, vaikka tallennus epäonnistuu.
+  const g = globalThis as { window?: unknown };
+  const prevWindow = g.window;
+  const data: Record<string, string> = {};
+  g.window = {
+    localStorage: {
+      getItem: (k: string) => data[k] ?? null,
+      setItem: (k: string, v: string) => {
+        if (v.length > 200) throw new Error('QuotaExceededError');
+        data[k] = v;
+      },
+      removeItem: (k: string) => {
+        delete data[k];
+      }
+    }
+  };
+  const warn = console.warn;
+  console.warn = () => undefined;
+  try {
+    StorageService.clearHistory();
+    StorageService.saveCompletedMatch(online);
+    check('Täysi muisti: tallennettu ottelu näkyy historiassa', StorageService.getMatchHistory().some((m) => m.id === online.id));
+    StorageService.saveActiveMatch(local);
+    check('Täysi muisti: keskeneräinen ottelu luetaan uusimpana', StorageService.getActiveMatch()?.id === local.id);
+    StorageService.clearHistory();
+    check('Täysi muisti: tyhjennys toimii', StorageService.getMatchHistory().length === 0);
+  } finally {
+    console.warn = warn;
+    g.window = prevWindow;
+  }
+
+  // Historia tallentuu tiiviinä, mutta luetaan legien vuorojen kanssa.
+  let played = initializeMatch([player, { ...player, id: 'p2', name: 'Toinen' }], 101, 'double_out', 1, 2, 'local');
+  for (const [sector, mult] of [[20, 3], [1, 1], [20, 2]] as [number, Multiplier][]) {
+    played = processThrow(played, createDartThrow(sector, mult)).nextState;
+  }
+  StorageService.saveMatchHistory([played]);
+  const readBack = StorageService.getMatchHistory()[0];
+  check('Historian legillä on vuorot luettaessa', readBack.completedLegs[0]?.turns.length === 1);
+  check(
+    'Legin vuorot säilyvät tallennuksessa samoina',
+    JSON.stringify(readBack.completedLegs[0].turns) === JSON.stringify(played.completedLegs[0].turns)
   );
 
   StorageService.clearHistory();
