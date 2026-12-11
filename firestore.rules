@@ -546,9 +546,17 @@ service cloud.firestore {
       // heittäjän aiemman tilan (summana syötetty vuoro kumoutuu kokonaan). Tilaa ei voi keksiä itse.
       function undoRecorded(uid) {
         let u = incoming().get('undo', null);
-        return u != null && u.keys().hasOnly(['by', 'matchState']) && u.by == uid &&
-          (u.matchState == existing().matchState ||
+        return u != null && u.keys().hasOnly(['by', 'matchState', 'turns', 'legs']) && u.by == uid &&
+          (('turns' in u ? snapshotMatches(u, existing().matchState) : u.matchState == existing().matchState) ||
             (existing().matchState.currentTurnDarts.size() > 0 && u == existing().get('undo', null)));
+      }
+
+      // Tiivis kumoamistila: tila ennen heittoa ilman historialistoja, joista tallennetaan vain pituudet.
+      // Muuten koko historia olisi huoneessa kahdesti, ja pitkä ottelu ylittäisi 1 MiB:n dokumenttirajan.
+      function snapshotMatches(u, m) {
+        return u.matchState.diff(m).affectedKeys().hasOnly(['allTurns', 'completedLegs']) &&
+          !u.matchState.keys().hasAny(['allTurns', 'completedLegs']) &&
+          u.turns == m.allTurns.size() && u.legs == m.completedLegs.size();
       }
 
       // Kumoaminen: vain viimeisimmän heiton tekijä, vain tallennettuun tilaan ja vain kerran. Seuraava heitto
@@ -559,7 +567,16 @@ service cloud.firestore {
           existing().get('undo', null) != null &&
           existing().undo.by == request.auth.uid &&
           !('undo' in incoming()) &&
-          incoming().matchState == existing().undo.matchState;
+          ('turns' in existing().undo
+            ? snapshotRestored(existing().undo, existing().matchState, incoming().matchState)
+            : incoming().matchState == existing().undo.matchState);
+      }
+
+      // Palautettu tila = kumoamistila + nykyisen historian alku tallennettuihin pituuksiin asti.
+      function snapshotRestored(u, cur, nx) {
+        return nx.diff(u.matchState).affectedKeys().hasOnly(['allTurns', 'completedLegs']) &&
+          nx.allTurns.size() == u.turns && nx.completedLegs.size() == u.legs &&
+          startsWith(cur.allTurns, nx.allTurns) && startsWith(cur.completedLegs, nx.completedLegs);
       }
 
       // [AI] Luovutus. Pelaaja f lisätään luovuttaneiden listaan (forfeitedPlayerIds), joko itse (f == u)

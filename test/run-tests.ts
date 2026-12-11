@@ -17,6 +17,7 @@ import { runGuestMatchTests } from '../src/engine/guestMatches.test';
 import { runHalveItTests } from '../src/engine/halveit.test';
 import { runLeaderboardTests } from '../src/engine/leaderboard.test';
 import { runLegTrendsTests } from '../src/engine/legTrends.test';
+import { runMatchCompactTests } from '../src/engine/matchCompact.test';
 import { runMatchStatsTests } from '../src/engine/matchStats.test';
 import { runPartyGameTests } from '../src/engine/partyGames.test';
 import { runPracticeDuelTests } from '../src/engine/practiceDuel.test';
@@ -52,6 +53,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   ShanghaiJdc: runShanghaiJdcTests,
   TrainingDuel: runTrainingDuelTests,
   MatchStats: runMatchStatsTests,
+  MatchCompact: runMatchCompactTests,
   Bot: runBotTests,
   TurnTotal: runTurnTotalTests,
   Voice: runVoiceCommandTests,
