@@ -161,5 +161,30 @@ export function runCheckoutTests(): { allPassed: boolean; results: CheckoutTestR
   if (badAlternatives.length > 0) console.log('Virheelliset vaihtoehdot:', badAlternatives.slice(0, 20).join('; '));
   check('Kaikki vaihtoehdot ovat kelvollisia, uniikkeja ja mahtuvat tikkoihin', badAlternatives.length === 0);
 
+  // [AI] Suositus ilman leave-kenttää näytetään lopetuksena, joten sen pitää oikeasti lopettaa säännön mukaan.
+  // Petauksen (leave) pitää jättää vähintään lopetettava pistemäärä. Kaikki säännöt, pisteet ja tikkamäärät.
+  const routeDartValue = (code: string) =>
+    code === 'Bull' ? 50 : code === '25' ? 25 : Number(code.slice(1)) * ({ S: 1, D: 2, T: 3 } as Record<string, number>)[code[0]];
+  const finishes = (code: string, rule: string) =>
+    rule === 'straight_out' || code === 'Bull' || code.startsWith('D') || (rule === 'master_out' && code.startsWith('T'));
+  const badRoutes: string[] = [];
+  for (const rule of ['double_out', 'master_out', 'straight_out'] as const) {
+    for (let score = 1; score <= 200; score++) {
+      for (let darts = 1; darts <= 3; darts++) {
+        const route = getCheckoutRoute(score, darts, rule);
+        if (!route) continue;
+        const sum = route.darts.reduce((total, code) => total + routeDartValue(code), 0);
+        const valid =
+          route.darts.length <= darts &&
+          (route.leave === undefined
+            ? sum === score && finishes(route.darts[route.darts.length - 1], rule)
+            : sum === score - route.leave && route.leave >= (rule === 'straight_out' ? 1 : 2));
+        if (!valid) badRoutes.push(`${rule} ${score}/${darts}: ${JSON.stringify(route)}`);
+      }
+    }
+  }
+  if (badRoutes.length > 0) console.log('Virheelliset suositukset:', badRoutes.slice(0, 10).join('; '));
+  check('Jokainen suositus lopettaa oikeasti tai on merkitty petaukseksi', badRoutes.length === 0);
+
   return { allPassed: results.every((r) => r.passed), results }; 
 } 
