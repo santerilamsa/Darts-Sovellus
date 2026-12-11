@@ -1,7 +1,7 @@
 /** @file Ottelukohtaiset tilastot: ottelun tiedot, kehitys otteluittain trendiviivoineen ja suosikkituplien vertailu. */
 
 import { MatchState } from '../types/darts';
-import { computePlayerStats } from './scoring';
+import { computePlayerStats } from './playerStats';
 import { DoubleStat } from './doubleStats';
 
 /** "Best of" -kuvaus: montako legiä (ja erää) pelataan enintään. */

@@ -5,13 +5,12 @@ import {
   evaluateThrow,
   initializeMatch,
   processThrow,
-  computePlayerStats,
-  aggregatePlayerStats,
   isCheckoutOpportunity,
   formatDartThrow,
   countsTowardStats,
   awaitsDoubleIn
 } from './scoring';
+import { computePlayerStats, aggregatePlayerStats } from './playerStats';
 import { getCheckoutRoute, CHECKOUT_MAP } from './checkouts';
 import { isNineDarter } from './nineDarter';
 import { DartThrow, Player } from '../types/darts';

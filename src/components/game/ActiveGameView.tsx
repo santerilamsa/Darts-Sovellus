@@ -5,12 +5,12 @@ import { MatchState, DartThrow } from '../../types/darts';
 import {
   processThrow,
   formatDartThrow,
-  computePlayerStats,
   finishRuleLabel,
   startRuleLabel,
   awaitsDoubleIn,
   createDartThrow
 } from '../../engine/scoring';
+import { computePlayerStats } from '../../engine/playerStats';
 import { getCheckoutAlternatives, getCheckoutRoute } from '../../engine/checkouts';
 import { resolvePreferredDoubles } from '../../engine/settings';
 import { sounds } from '../../engine/audio';

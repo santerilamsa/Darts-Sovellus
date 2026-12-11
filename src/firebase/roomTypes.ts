@@ -1,0 +1,72 @@
+/** @file Verkkohuoneiden dokumenttien tyypit. */
+
+import { Timestamp } from 'firebase/firestore';
+import { MatchState, CricketState } from '../types/darts';
+import { UndoSnapshot } from '../engine/matchCompact';
+import { DuelGame, DuelPlayerState } from '../engine/practiceDuel';
+
+export interface OnlineRoomData {
+  // Tila ennen viimeisintä heittoa. Vain heittäjä (by) voi palauttaa sen, kunnes seuraava heitto tai luovutus
+  // korvaa sen. Summana syötetyssä vuorossa tila on vuoron alusta, joten koko vuoro kumoutuu kerralla.
+  undo?: UndoSnapshot;
+  roomCode: string;
+  hostUserId: string;
+  hostName: string;
+  matchState: MatchState;
+  status: 'waiting' | 'playing' | 'finished';
+  version?: number;
+  // [AI] Palvelimen aika viimeisimmästä pelitoiminnosta (käynnistys, heitto, luovutus). Firestore-säännöt
+  // sallivat vuorossa olevan pelaajan merkitsemisen luovuttaneeksi, kun tästä on kulunut 5 minuuttia.
+  lastActionAt?: Timestamp | null;
+  connectedPlayers: {
+    userId: string;
+    name: string;
+    avatarColor: string;
+    isHost: boolean;
+  }[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** [AI] Verkko-Cricket-huone (oma kokoelma onlineCricketRooms, omat säännöt). */
+export interface OnlineCricketRoom {
+  roomCode: string;
+  hostUserId: string;
+  hostName: string;
+  cricket: CricketState;
+  status: 'waiting' | 'playing' | 'finished';
+  version?: number;
+  // [AI] Palvelimen aika viimeisimmästä pelitoiminnosta (ks. OnlineRoomData.lastActionAt).
+  lastActionAt?: Timestamp | null;
+  connectedPlayers: {
+    userId: string;
+    name: string;
+    avatarColor: string;
+    isHost: boolean;
+  }[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** [AI] Verkkoharjoitushuone (Halve-It tai Around the Clock): jokainen pelaa omaa peliään, tilat ovat states-kentässä. */
+export interface OnlinePracticeRoom {
+  roomCode: string;
+  hostUserId: string;
+  hostName: string;
+  game: DuelGame;
+  status: 'waiting' | 'playing';
+  version?: number;
+  connectedPlayers: {
+    userId: string;
+    name: string;
+    avatarColor: string;
+    isHost: boolean;
+  }[];
+  states: Record<string, DuelPlayerState>;
+  // [AI] Palvelimen aika viimeisimmästä heitosta (tai pelin alusta); aikakatkaisu 5 min.
+  lastActionAt?: Timestamp | null;
+  // [AI] Loppuun pelanneet, jotka ovat sulkeneet näkymän (viimeinen poistuja poistaa huoneen).
+  leftIds?: string[];
+  createdAt: number;
+  updatedAt: number;
+}

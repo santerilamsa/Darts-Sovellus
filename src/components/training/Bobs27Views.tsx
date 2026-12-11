@@ -1,0 +1,382 @@
+/** @file Bob's 27 -harjoituksen näkymät: peli, kierrostaulukko, tulos ja historia. */
+
+import React, { useEffect, useState } from 'react';
+import {
+  ArrowLeft,
+  Check,
+  Flag,
+  Play,
+  RotateCcw,
+  Trophy,
+  X
+} from 'lucide-react';
+import { Bobs27State } from '../../types/darts';
+import {
+  BOBS27_DARTS_PER_ROUND,
+  bobs27CurrentTarget,
+  bobs27MaxScore,
+  bobs27Summary,
+  bobs27TargetLabel,
+  bobs27TargetValue,
+  bobs27Throw,
+  bobs27ThrowRound,
+  bobs27Undo,
+  getBobs27Targets
+} from '../../engine/bobs27';
+
+/** Viimeisimmät Bob's 27 -tulokset. */
+export const Bobs27HistoryList: React.FC<{ history: Bobs27State[]; isFi: boolean; highlightId?: string }> = ({
+  history,
+  isFi,
+  highlightId
+}) => (
+  <div className="bg-panel border border-line rounded-xl p-5">
+    <h3 className="eyebrow mb-3">{isFi ? 'Viimeisimmät pelit' : 'Recent games'}</h3>
+    <ul className="divide-y divide-line">
+      {history.slice(0, 10).map((s) => {
+        const summary = bobs27Summary(s);
+        const last = s.rounds[s.rounds.length - 1];
+        return (
+          <li
+            key={s.id}
+            className={`flex items-center justify-between py-2 text-sm ${s.id === highlightId ? 'text-accent' : 'text-stone-300'}`}
+          >
+            <span className="text-stone-400 text-xs">
+              {new Date(s.finishedAt ?? s.updatedAt).toLocaleDateString(isFi ? 'fi-FI' : 'en-GB')}
+            </span>
+            <span className="text-xs">
+              {s.completedAllDoubles
+                ? isFi ? 'Kaikki tuplat' : 'All doubles'
+                : `${isFi ? 'Putosi' : 'Out at'} ${last ? bobs27TargetLabel(last.target) : ''}`}
+              {s.includeBull ? ' · Bull' : ''}
+            </span>
+            <span className="text-xs text-stone-400">{summary.hitPercentage} %</span>
+            <strong className="font-mono">{s.score}</strong>
+          </li>
+        );
+      })}
+    </ul>
+  </div>
+);
+
+interface Bobs27GameProps {
+  state: Bobs27State;
+  isFi: boolean;
+  inputBlocked: boolean;
+  onUpdate: (next: Bobs27State) => void;
+  onAbandon: () => void;
+}
+
+/** Käynnissä oleva Bob's 27 -peli: osuma/huti per tikka. */
+export const Bobs27Game: React.FC<Bobs27GameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon }) => {
+  const [confirmAbandon, setConfirmAbandon] = useState(false);
+  const target = bobs27CurrentTarget(state);
+  const targets = getBobs27Targets(state.includeBull);
+  const canUndo = state.currentDarts.length > 0 || state.rounds.length > 0;
+
+  // Näppäimistö: O/H tai 1/0 = osuma/huti, Backspace = kumoa.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (confirmAbandon || inputBlocked || e.ctrlKey || e.metaKey || e.altKey) return;
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT')) return;
+      const key = e.key.toLowerCase();
+      if (key === 'o' || key === '1') onUpdate(bobs27Throw(state, true));
+      else if (key === 'h' || key === 'm' || key === '0') onUpdate(bobs27Throw(state, false));
+      else if (key === 'backspace' && canUndo) onUpdate(bobs27Undo(state));
+      else return;
+      e.preventDefault();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state, onUpdate, confirmAbandon, inputBlocked, canUndo]);
+
+  if (target === null) return null;
+  const value = bobs27TargetValue(target);
+  const hitsSoFar = state.currentDarts.filter(Boolean).length;
+  const dartsLeft = BOBS27_DARTS_PER_ROUND - state.currentDarts.length;
+
+  return (
+    <div className="w-full max-w-3xl mx-auto space-y-3">
+      {confirmAbandon && (
+        <div
+          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bobs27-abandon-title"
+        >
+          <div className="bg-panel border border-line rounded-xl max-w-sm w-full p-5 space-y-4">
+            <h2 id="bobs27-abandon-title" className="text-lg font-semibold text-chalk">
+              {isFi ? 'Lopetetaanko harjoitus?' : 'End this practice?'}
+            </h2>
+            <p className="text-sm text-stone-400">
+              {isFi ? 'Keskeneräistä peliä ei tallenneta.' : 'The unfinished game will not be saved.'}
+            </p>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmAbandon(false)}
+                className="px-4 py-2.5 rounded-lg text-sm font-medium bg-raised text-stone-300 hover:text-chalk min-h-[44px]"
+              >
+                {isFi ? 'Jatka peliä' : 'Keep playing'}
+              </button>
+              <button
+                type="button"
+                onClick={onAbandon}
+                className="px-4 py-2.5 rounded-lg text-sm font-semibold bg-red-950/60 text-red-200 border border-red-500/40 hover:bg-red-900/60 min-h-[44px]"
+              >
+                {isFi ? 'Lopeta' : 'End'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      <div className="flex items-center justify-between bg-panel border border-line rounded-lg px-3 py-1">
+        <div className="flex items-center gap-2 min-w-0">
+          <span className="font-semibold text-chalk shrink-0">Bob&apos;s 27</span>
+          <span className="text-xs text-stone-400 truncate">{state.playerName}</span>
+        </div>
+        <button
+          type="button"
+          onClick={() => setConfirmAbandon(true)}
+          className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
+        >
+          <Flag className="w-4 h-4" />
+          {isFi ? 'Lopeta' : 'End'}
+        </button>
+      </div>
+
+      <div className="relative overflow-hidden rounded-2xl bg-panel border border-line p-5 text-center space-y-3">
+        <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent opacity-60" aria-hidden="true" />
+        <div className="flex justify-between text-xs text-stone-400">
+          <span>
+            {isFi ? 'Tupla' : 'Double'} {state.rounds.length + 1} / {targets.length}
+          </span>
+          <span>
+            {isFi ? 'Osuma' : 'Hit'} +{value} · {isFi ? 'kaikki ohi' : 'all miss'} −{value}
+          </span>
+        </div>
+        <div>
+          <div className="eyebrow">{isFi ? 'Kohde' : 'Target'}</div>
+          <div className="text-5xl sm:text-6xl font-bold text-accent font-mono" aria-live="polite">
+            {bobs27TargetLabel(target)}
+          </div>
+        </div>
+        <div>
+          <div className="eyebrow">{isFi ? 'Pisteet' : 'Score'}</div>
+          <div className="text-4xl font-semibold text-chalk font-mono" data-testid="bobs27-score">
+            {state.score}
+          </div>
+          {state.currentDarts.length > 0 && (
+            <div className="text-xs text-stone-400 mt-1">
+              {hitsSoFar > 0
+                ? `${isFi ? 'Tällä kierroksella' : 'This round'} +${hitsSoFar * value}`
+                : `${isFi ? 'Ei vielä osumaa' : 'No hit yet'} (${dartsLeft} ${isFi ? 'tikkaa jäljellä' : 'darts left'})`}
+            </div>
+          )}
+        </div>
+        <div className="flex justify-center gap-3" aria-label={isFi ? 'Kierroksen tikat' : 'Darts this round'}>
+          {Array.from({ length: BOBS27_DARTS_PER_ROUND }, (_, i) => {
+            const dart = state.currentDarts[i];
+            return (
+              <div
+                key={i}
+                className={`w-12 h-12 rounded-full border flex items-center justify-center ${
+                  dart === undefined
+                    ? 'border-line-strong text-stone-600'
+                    : dart
+                      ? 'border-accent bg-accent/15 text-accent'
+                      : 'border-red-500/50 bg-red-500/10 text-red-300'
+                }`}
+              >
+                {dart === undefined ? i + 1 : dart ? <Check className="w-5 h-5" /> : <X className="w-5 h-5" />}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-2">
+        <button
+          type="button"
+          onClick={() => onUpdate(bobs27Throw(state, true))}
+          className="py-5 rounded-xl font-semibold text-lg bg-accent/20 border border-accent/50 text-accent hover:bg-accent/30 transition-colors min-h-[64px] flex items-center justify-center gap-2"
+        >
+          <Check className="w-5 h-5" />
+          {isFi ? 'Osuma' : 'Hit'}
+        </button>
+        <button
+          type="button"
+          onClick={() => onUpdate(bobs27Throw(state, false))}
+          className="py-5 rounded-xl font-semibold text-lg bg-raised border border-line-strong text-stone-200 hover:bg-raised-2 transition-colors min-h-[64px] flex items-center justify-center gap-2"
+        >
+          <X className="w-5 h-5" />
+          {isFi ? 'Huti' : 'Miss'}
+        </button>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {state.currentDarts.length === 0 && (
+          <>
+            <span className="text-xs text-stone-400">{isFi ? 'Koko kierros:' : 'Whole round:'}</span>
+            {[0, 1, 2, 3].map((hits) => (
+              <button
+                key={hits}
+                type="button"
+                onClick={() => onUpdate(bobs27ThrowRound(state, hits))}
+                className="px-3 py-2 rounded-lg bg-raised border border-line text-sm text-stone-200 hover:bg-raised-2 min-h-[44px] min-w-[44px]"
+                aria-label={isFi ? `${hits} ${hits === 1 ? 'osuma' : 'osumaa'}` : `${hits} ${hits === 1 ? 'hit' : 'hits'}`}
+              >
+                {hits}
+              </button>
+            ))}
+          </>
+        )}
+        <button
+          type="button"
+          onClick={() => onUpdate(bobs27Undo(state))}
+          disabled={!canUndo}
+          className="ml-auto px-3 py-2 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk disabled:opacity-40 min-h-[44px] flex items-center gap-1.5"
+        >
+          <RotateCcw className="w-4 h-4" />
+          {isFi ? 'Kumoa' : 'Undo'}
+        </button>
+      </div>
+      <p className="hidden md:block text-[11px] text-stone-500">
+        {isFi ? 'Näppäimet: O = osuma, H = huti, Backspace = kumoa.' : 'Keys: O = hit, H/M = miss, Backspace = undo.'}
+      </p>
+
+      {state.rounds.length > 0 && <Bobs27RoundTable state={state} isFi={isFi} />}
+    </div>
+  );
+};
+
+/** Pelatut kierrokset uusin ensin. */
+const Bobs27RoundTable: React.FC<{ state: Bobs27State; isFi: boolean }> = ({ state, isFi }) => (
+  <div className="bg-panel border border-line rounded-xl p-4">
+    <h3 className="eyebrow mb-2">{isFi ? 'Kierrokset' : 'Rounds'}</h3>
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="text-xs text-stone-500 text-left">
+          <th className="font-medium py-1">{isFi ? 'Tupla' : 'Double'}</th>
+          <th className="font-medium py-1">{isFi ? 'Tikat' : 'Darts'}</th>
+          <th className="font-medium py-1 text-right">+/−</th>
+          <th className="font-medium py-1 text-right">{isFi ? 'Pisteet' : 'Score'}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {[...state.rounds].reverse().map((r) => (
+          <tr key={r.target} className="border-t border-line">
+            <td className="py-1.5 font-mono text-stone-200">{bobs27TargetLabel(r.target)}</td>
+            <td className="py-1.5 tracking-widest">
+              {r.darts.map((d, i) => (
+                <span key={i} className={d ? 'text-accent' : 'text-stone-600'}>
+                  {d ? '●' : '○'}
+                </span>
+              ))}
+            </td>
+            <td className={`py-1.5 text-right font-mono ${r.delta > 0 ? 'text-accent' : 'text-red-300'}`}>
+              {r.delta > 0 ? `+${r.delta}` : r.delta}
+            </td>
+            <td className="py-1.5 text-right font-mono text-chalk">{r.scoreAfter}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  </div>
+);
+
+interface Bobs27ResultProps {
+  state: Bobs27State;
+  history: Bobs27State[];
+  isFi: boolean;
+  onPlayAgain: () => void;
+  onUndo: () => void;
+  onClose: () => void;
+}
+
+/** Päättyneen pelin lopputulos. */
+export const Bobs27Result: React.FC<Bobs27ResultProps> = ({ state, history, isFi, onPlayAgain, onUndo, onClose }) => {
+  const summary = bobs27Summary(state);
+  const previousBest = history
+    .filter((s) => s.id !== state.id && s.includeBull === state.includeBull)
+    .reduce<number | null>((max, s) => (max === null || s.score > max ? s.score : max), null);
+  const isPersonalBest = previousBest === null || state.score > previousBest;
+  const last = state.rounds[state.rounds.length - 1];
+
+  return (
+    <div className="w-full max-w-3xl mx-auto space-y-4">
+      <div className="bg-panel border border-line rounded-2xl p-6 text-center space-y-3">
+        <div className="eyebrow">Bob&apos;s 27 · {isFi ? 'Lopputulos' : 'Final result'}</div>
+        <div className="text-6xl font-bold font-mono text-chalk" data-testid="bobs27-final-score">
+          {state.score}
+        </div>
+        <p className="text-sm text-stone-300">
+          {state.completedAllDoubles
+            ? isFi
+              ? 'Kaikki tuplat heitetty!'
+              : 'All doubles completed!'
+            : isFi
+              ? `Pisteet loppuivat tuplassa ${last ? bobs27TargetLabel(last.target) : ''}.`
+              : `Ran out of points at ${last ? bobs27TargetLabel(last.target) : ''}.`}
+        </p>
+        {isPersonalBest && state.score > 0 && (
+          <p className="text-sm text-accent flex items-center justify-center gap-1.5">
+            <Trophy className="w-4 h-4" />
+            {isFi ? 'Uusi ennätys!' : 'New personal best!'}
+          </p>
+        )}
+        <div className="grid grid-cols-3 gap-2 pt-2 text-sm">
+          <div className="bg-raised rounded-lg p-2">
+            <div className="text-xs text-stone-400">{isFi ? 'Osumat' : 'Hits'}</div>
+            <div className="font-mono text-chalk">
+              {summary.hits} / {summary.darts}
+            </div>
+          </div>
+          <div className="bg-raised rounded-lg p-2">
+            <div className="text-xs text-stone-400">{isFi ? 'Osuma-%' : 'Hit %'}</div>
+            <div className="font-mono text-chalk">{summary.hitPercentage} %</div>
+          </div>
+          <div className="bg-raised rounded-lg p-2">
+            <div className="text-xs text-stone-400">{isFi ? 'Tuplia osuttu' : 'Doubles hit'}</div>
+            <div className="font-mono text-chalk">
+              {summary.roundsWithHit} / {summary.roundsPlayed}
+            </div>
+          </div>
+        </div>
+        <p className="text-[11px] text-stone-500">
+          {isFi ? 'Maksimi' : 'Maximum'} {bobs27MaxScore(state.includeBull)}
+          {previousBest !== null ? ` · ${isFi ? 'Aiempi paras' : 'Previous best'} ${previousBest}` : ''}
+        </p>
+        <div className="flex flex-wrap justify-center gap-2 pt-2">
+          <button
+            type="button"
+            onClick={onUndo}
+            className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px] flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-4 h-4" />
+            {isFi ? 'Kumoa viimeinen tikka' : 'Undo last dart'}
+          </button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px] flex items-center gap-1.5"
+          >
+            <ArrowLeft className="w-4 h-4" />
+            {isFi ? 'Harjoituksiin' : 'Back to training'}
+          </button>
+          <button
+            type="button"
+            onClick={onPlayAgain}
+            className="px-5 py-2.5 rounded-lg font-semibold bg-chalk hover:bg-chalk-hi text-ink min-h-[44px] flex items-center gap-1.5"
+          >
+            <Play className="w-4 h-4 fill-ink" />
+            {isFi ? 'Pelaa uudelleen' : 'Play again'}
+          </button>
+        </div>
+      </div>
+      <Bobs27RoundTable state={state} isFi={isFi} />
+    </div>
+  );
+};

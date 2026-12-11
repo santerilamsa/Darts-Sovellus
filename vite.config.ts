@@ -48,6 +48,21 @@ export default defineConfig(() => {
         '@': fileURLToPath(new URL('./', import.meta.url)),
       },
     },
+    build: {
+      // Firebase-kirjasto on yksinään n. 580 kB; muut tiedostot jäävät selvästi tämän alle.
+      chunkSizeWarningLimit: 600,
+      rolldownOptions: {
+        output: {
+          // Kirjastot omiin tiedostoihinsa: ne pysyvät selaimen välimuistissa, kun vain sovellus päivittyy.
+          codeSplitting: {
+            groups: [
+              { name: 'firebase', test: /node_modules[\\/](@firebase|firebase)[\\/]/ },
+              { name: 'vendor', test: /node_modules[\\/]/ },
+            ],
+          },
+        },
+      },
+    },
     server: {
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
       // Do not modify—file watching is disabled to prevent flickering during agent edits.

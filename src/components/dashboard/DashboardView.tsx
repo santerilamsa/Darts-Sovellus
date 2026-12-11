@@ -2,7 +2,8 @@
 
 import React from 'react';
 import { MatchState, PlayerStats, UserProfile } from '../../types/darts';
-import { finishRuleLabel, getSkillLevel, startRuleLabel } from '../../engine/scoring';
+import { finishRuleLabel, startRuleLabel } from '../../engine/scoring';
+import { getSkillLevel } from '../../engine/playerStats';
 import { DartboardSVG } from '../dartboard/DartboardSVG';
 import { AnimatedNumber } from './AnimatedNumber';
 import { HeroBoard } from './HeroBoard';

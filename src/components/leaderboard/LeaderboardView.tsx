@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { MatchState, Player } from '../../types/darts';
-import { aggregatePlayerStats, getSkillLevel } from '../../engine/scoring';
+import { aggregatePlayerStats, getSkillLevel } from '../../engine/playerStats';
 import { LeaderboardEntry, LeaderboardRow, mergeLeaderboardRows } from '../../engine/leaderboard';
 import { Trophy } from 'lucide-react';
 import { GameMode } from '../../types/darts';

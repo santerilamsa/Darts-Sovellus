@@ -12,7 +12,8 @@ import {
   seededRandom,
   simulateDart
 } from './bot';
-import { computePlayerStats, createDartThrow, initializeMatch, processThrow } from './scoring';
+import { createDartThrow, initializeMatch, processThrow } from './scoring';
+import { computePlayerStats } from './playerStats';
 import { createCricket, cricketThrow } from './cricket';
 import { BotLevel, MatchState, Player } from '../types/darts';
 
