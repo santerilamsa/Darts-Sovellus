@@ -14,6 +14,7 @@ import { bestOfText } from '../../engine/matchStats';
 import { ActiveGameView } from '../game/ActiveGameView';
 import { ForfeitBar, ForfeitConfirm } from './ForfeitControls';
 import { useOnUnmount } from './useOnUnmount';
+import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 import { forfeiterRecord, hasForfeited, remainingPlayers } from '../../engine/forfeit';
 import {
   Globe,
@@ -143,6 +144,9 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     if (currentRoom.status !== 'waiting' || currentRoom.hostUserId === currentUser.uid) return;
     FirestoreService.leaveRoom(currentRoom.roomCode, currentUser.uid).catch((err) => console.warn('Huoneesta poistuminen epäonnistui:', err));
   });
+
+  // Välilehden sulkeminen tai sivun uudelleenlataus aulassa: React ei ehdi purkaa näkymää, joten poistutaan erikseen.
+  useLeaveLobbyOnClose(() => (currentRoom ? { kind: 'x01', room: currentRoom } : null), currentUser?.uid);
 
   // [AI] Poistuminen huoneesta. Isäntä poistaa päättyneen tai odottavan huoneen,
   // jotta vanhat huoneet eivät jää tietokantaan; odottavan huoneen muut pelaajat saavat ilmoituksen.
@@ -553,7 +557,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         ) : (
           <div className="flex items-center gap-2 bg-raised px-4 py-2.5 rounded-lg border border-line-strong">
             <span className="w-2.5 h-2.5 rounded-full bg-chalk" />
-            <span className="text-xs font-medium text-chalk">{currentUser.displayName || currentUser.email}</span>
+            {/* Nimimerkki, jolla muut näkevät pelaajan; Google-tilin nimi tai sähköposti ei kuulu tähän. */}
+            <span className="text-xs font-medium text-chalk">{profile.nickname || profile.firstName}</span>
           </div>
         )}
       </div>

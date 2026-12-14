@@ -9,6 +9,7 @@ import { atcProgress } from '../../engine/atc';
 import { FORFEIT_TIMEOUT_MS } from '../../engine/forfeit';
 import { HalveItGame } from '../training/HalveItViews';
 import { AtcGame } from '../training/AtcCatch40Views';
+import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 
 interface OnlinePracticeRoomProps {
   initialRoom: RoomData;
@@ -171,6 +172,9 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
     return () => unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRoom.roomCode, userId]);
+
+  // Välilehden sulkeminen tai sivun uudelleenlataus aulassa: isäntä poistaa huoneen, muut poistuvat siitä.
+  useLeaveLobbyOnClose(() => ({ kind: 'practice', room: roomRef.current }), userId);
 
   const handleLeave = async () => {
     const current = roomRef.current;
