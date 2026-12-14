@@ -54,6 +54,26 @@ export async function runEmulatorRulesTests() {
     const unauthedDb = testEnv.unauthenticatedContext().firestore();
     const aliceDb = testEnv.authenticatedContext('alice', { email: 'alice@example.com' }).firestore();
     const bobDb = testEnv.authenticatedContext('bob', { email: 'bob@example.com' }).firestore();
+
+    // Kuten sovellus: pelitoiminto (aloitus, heitto, kumoaminen, luovutus) leimataan aina palvelimen ajalla
+    // (lastActionAt), ja säännöt vaativat leiman. Aulan liittyminen, poistuminen ja uusinta jäävät leimaamatta.
+    // NO_STAMP-kenttä ohittaa leimauksen testeissä, jotka todentavat leimaamattoman kirjoituksen hylkäämisen.
+    const NO_STAMP = '__noStamp';
+    const docProto = Object.getPrototypeOf(aliceDb.collection('onlineRooms').doc('proto'));
+    const originalUpdate = docProto.update;
+    docProto.update = function (this: { path: string }, data: Record<string, unknown>, ...rest: unknown[]) {
+      const isRoom = /^online(Cricket|Practice)?Rooms\//.test(this.path);
+      const lobbyChange = data.status === 'waiting' || 'leftIds' in data ||
+        ('connectedPlayers' in data && data.status !== 'playing' && data.status !== 'finished');
+      if (NO_STAMP in data) {
+        const { [NO_STAMP]: _skip, ...rawData } = data;
+        return originalUpdate.call(this, rawData, ...rest);
+      }
+      if (isRoom && !lobbyChange && !('lastActionAt' in data)) {
+        return originalUpdate.call(this, { ...data, lastActionAt: firebase.firestore.FieldValue.serverTimestamp() }, ...rest);
+      }
+      return originalUpdate.call(this, data, ...rest);
+    };
     const adminDb = testEnv.authenticatedContext('admin_testaaja', { 
       email: 'admin@example.com', 
       email_verified: true 
@@ -1095,6 +1115,14 @@ export async function runEmulatorRulesTests() {
     await assertSucceeds(prDoc(bobDb, 'PATC').get());
     await assertFails(prDoc(unauthedDb, 'PATC').get());
     await assertFails(prDoc(bobDb, 'PATC').delete());
+    // Isäntä ei voi poistaa huonetta, kun toisen peli on kesken (muiden tulokset katoaisivat).
+    await assertFails(prDoc(aliceDb, 'PATC').delete());
+    await assertFails(prDoc(aliceDb, 'PHALVE').delete());
+    await testEnv.withSecurityRulesDisabled(async (ctx) => {
+      for (const code of ['PATC', 'PHALVE']) {
+        await ctx.firestore().collection('onlinePracticeRooms').doc(code).update({ 'states.bob.isFinished': true });
+      }
+    });
     await assertSucceeds(prDoc(aliceDb, 'PATC').delete());
     await assertSucceeds(prDoc(aliceDb, 'PHALVE').delete());
     console.log('PASS 38: Around the Clock: hit counter and finish verified; only the host can delete; non-signed-in blocked.');
@@ -1125,7 +1153,9 @@ export async function runEmulatorRulesTests() {
     }
     must(sh.isFinished && sh.completed === true && sh.darts.length === 60, 'Shanghai walk-through did not finish');
     await assertFails(prPut(aliceDb, 'PSH', 'alice', { ...sh, darts: [...sh.darts, 0] })); // valmista peliä ei voi jatkaa
-    await assertSucceeds(prDoc(aliceDb, 'PSH').delete());
+    // Bobin peli on kesken, joten isäntä ei voi poistaa huonetta; ylläpitäjä siivoaa sen.
+    await assertFails(prDoc(aliceDb, 'PSH').delete());
+    await assertSucceeds(prDoc(adminDb, 'PSH').delete());
     console.log('PASS 38b: Shanghai online: score per dart, Shanghai bonus, values, single darts and finish verified.');
 
     // 38c: JDC Challenge: osuudet (Shanghai 10-15, tuplat ja Bull, Shanghai 15-20) ja täydellinen peli 3380.
@@ -1146,7 +1176,9 @@ export async function runEmulatorRulesTests() {
       await assertSucceeds(prPut(aliceDb, 'PJDC', 'alice', jd));
     }
     must(jd.isFinished && jd.score === 3380, 'JDC walk-through did not reach 3380');
-    await assertSucceeds(prDoc(aliceDb, 'PJDC').delete());
+    // Bobin peli on kesken, joten isäntä ei voi poistaa huonetta; ylläpitäjä siivoaa sen.
+    await assertFails(prDoc(aliceDb, 'PJDC').delete());
+    await assertSucceeds(prDoc(adminDb, 'PJDC').delete());
     console.log('PASS 38c: JDC Challenge online: sections, doubles, Bull and perfect 3380 verified dart by dart.');
 
     // 39: poistuminen huoneesta
@@ -1602,6 +1634,126 @@ export async function runEmulatorRulesTests() {
       await assertFails(crRef.delete());
       await assertFails(prRef.delete());
       console.log('PASS 46: Spectators can read running rooms but cannot join, change, time out players or delete them.');
+    }
+
+    // PASS 47: bugikierroksen 14.12. huijausaukot. Pelitoiminto ilman palvelimen aikaleimaa hylätään (muuten
+    // vastustajan voisi merkitä heti toimettomaksi), samaan huoneeseen ei voi liittyä kahdesti, Cricketin
+    // aiempia vuoroja ei voi muuttaa eikä uuden vuoron kirjausta väärentää.
+    {
+      const sixMinAgo = firebase.firestore.Timestamp.fromMillis(Date.now() - 6 * 60 * 1000);
+      const twoPlayers = [
+        { userId: 'alice', name: 'Alice', avatarColor: '#10b981', isHost: true },
+        { userId: 'bob', name: 'Bob', avatarColor: '#3b82f6', isHost: false }
+      ];
+      const seedRaw = (collection: string, code: string, data: Record<string, unknown>) =>
+        testEnv!.withSecurityRulesDisabled(async (ctx) => {
+          await ctx.firestore().collection(collection).doc(code).set(data);
+        });
+
+      // x01: tuplaliittyminen. Bob on jo huoneessa; uusi rivi hänelle hylätään, Carolin liittyminen onnistuu.
+      const lobby = initializeMatch([alicePlayer, bobPlayer], 501, 'double_out', 1, 1, 'online');
+      await seedRaw('onlineRooms', 'ROOM-DUP', {
+        roomCode: 'ROOM-DUP', hostUserId: 'alice', status: 'waiting', version: 2,
+        connectedPlayers: twoPlayers, matchState: clean(lobby), createdAt: Date.now(), updatedAt: Date.now()
+      });
+      const joinX01 = (db: typeof aliceDb, p: Player) =>
+        db.collection('onlineRooms').doc('ROOM-DUP').update({
+          connectedPlayers: [...twoPlayers, { userId: p.id, name: p.name, avatarColor: p.avatarColor, isHost: false }],
+          matchState: clean({
+            ...lobby,
+            players: [...lobby.players, p],
+            playerScores: { ...lobby.playerScores, [p.id]: 501 },
+            turnStartScore: { ...lobby.turnStartScore, [p.id]: 501 },
+            legsWon: { ...lobby.legsWon, [p.id]: 0 },
+            setsWon: { ...lobby.setsWon, [p.id]: 0 }
+          }),
+          version: 3,
+          updatedAt: Date.now()
+        });
+      const carolPlayer: Player = { id: 'carol', name: 'Carol', isGuest: false, avatarColor: '#f59e0b' };
+      await assertFails(joinX01(bobDb, bobPlayer));
+      await assertFails(joinX01(aliceDb, alicePlayer));
+      await assertSucceeds(joinX01(carolDb, carolPlayer));
+
+      // x01: käynnistys ilman aikaleimaa hylätään.
+      const startX01 = (extra: Record<string, unknown>) =>
+        aliceDb.collection('onlineRooms').doc('ROOM-DUP').update({ status: 'playing', version: 4, updatedAt: Date.now(), ...extra });
+      await assertFails(startX01({ [NO_STAMP]: true }));
+      await assertFails(startX01({ lastActionAt: sixMinAgo }));
+      await assertSucceeds(startX01({}));
+
+      // x01: väärennetty aikakatkaisu. Huoneen edellinen toiminto oli 6 minuuttia sitten. Alice heittää ilman
+      // aikaleimaa (hylätään), heittää oikein, ja yrittää sitten merkitä juuri vuoroon tulleen Bobin toimettomaksi.
+      let m = freshMatch(501, 1, 1);
+      await seedRaw('onlineRooms', 'ROOM-IDLE', {
+        roomCode: 'ROOM-IDLE', hostUserId: 'alice', status: 'playing', version: 1, connectedPlayers: twoPlayers,
+        matchState: clean(m), lastActionAt: sixMinAgo, createdAt: Date.now(), updatedAt: Date.now()
+      });
+      const unstampedThrow = async (next: MatchState) => {
+        const stored = (await readRoom('ROOM-IDLE')).matchState;
+        return aliceDb.collection('onlineRooms').doc('ROOM-IDLE').update({
+          matchState: clean(storedAfterThrow(stored, next)),
+          undo: clean(undoSnapshot('alice', stored)),
+          status: 'playing',
+          version: 2,
+          updatedAt: Date.now(),
+          [NO_STAMP]: true
+        });
+      };
+      await assertFails(unstampedThrow(engineThrow(m, 20, 1)));
+      for (let i = 0; i < 3; i++) {
+        m = engineThrow(m, 20, 1);
+        await assertSucceeds(write('alice', 'ROOM-IDLE', m));
+      }
+      must(activeUid(m) === 'bob', 'Test setup: Bob should be next');
+      await assertFails(
+        aliceDb.collection('onlineRooms').doc('ROOM-IDLE').update({
+          matchState: clean(forfeitX01(m, 'bob')), undo: firestoreDeleteField(), status: 'finished', version: 3, updatedAt: Date.now()
+        })
+      );
+
+      // Cricket: heitto ilman aikaleimaa hylätään.
+      let c = await startedRoom('CRSTAMP');
+      c = cricketThrow(c, crDart(20, 1), 4000);
+      await assertFails(
+        roomDoc(aliceDb, 'CRSTAMP').update({ cricket: strip(c), status: 'playing', version: 4, updatedAt: Date.now(), [NO_STAMP]: true })
+      );
+      await assertSucceeds(writeCricket(aliceDb, 'CRSTAMP', c));
+
+      // Cricket: aiempia vuoroja, kesken olevan vuoron tikkoja ja uuden vuoron kirjausta ei voi väärentää.
+      c = cricketThrow(c, crDart(19, 1), 4001);
+      await assertSucceeds(writeCricket(aliceDb, 'CRSTAMP', c));
+      c = cricketThrow(c, crDart(18, 1), 4002); // Alicen vuoro kirjataan
+      await assertSucceeds(writeCricket(aliceDb, 'CRSTAMP', c));
+      c = cricketThrow(c, crDart(20, 1), 4003);
+      const forgedCurrent = { ...strip(c), currentTurnDarts: [crDart(25, 2)] };
+      await assertFails(writeCricket(bobDb, 'CRSTAMP', forgedCurrent));
+      await assertSucceeds(writeCricket(bobDb, 'CRSTAMP', c));
+      c = cricketThrow(c, crDart(20, 1), 4004);
+      await assertSucceeds(writeCricket(bobDb, 'CRSTAMP', c));
+      const bobTurn = cricketThrow(c, crDart(20, 1), 4005); // Bobin vuoro kirjataan
+      const own = bobTurn.turns.length - 1;
+      const withTurn = (i: number, patch: object) => ({
+        ...strip(bobTurn),
+        turns: bobTurn.turns.map((t, k) => (k === i ? { ...t, ...patch } : t))
+      });
+      await assertFails(writeCricket(bobDb, 'CRSTAMP', withTurn(0, { marks: 0, points: 0, darts: [] }))); // toisen vanha vuoro
+      await assertFails(writeCricket(bobDb, 'CRSTAMP', withTurn(own, { marks: 9 }))); // liikaa merkintöjä
+      await assertFails(writeCricket(bobDb, 'CRSTAMP', withTurn(own, { points: 500 }))); // liikaa pisteitä
+      await assertFails(writeCricket(bobDb, 'CRSTAMP', withTurn(own, { darts: [crDart(20, 3), crDart(20, 3), crDart(20, 3)] }))); // väärät tikat
+      await assertSucceeds(writeCricket(bobDb, 'CRSTAMP', bobTurn));
+
+      // Harjoitushuone: käynnistys ja tikka ilman aikaleimaa hylätään.
+      await assertSucceeds(prDoc(aliceDb, 'PSTAMP').set(prRoom('atc', 'PSTAMP')));
+      await assertSucceeds(prJoin(bobDb, 'PSTAMP', 'bob', 'atc'));
+      await assertFails(prDoc(aliceDb, 'PSTAMP').update({ status: 'playing', version: 3, updatedAt: Date.now(), [NO_STAMP]: true }));
+      await assertSucceeds(prStart(aliceDb, 'PSTAMP'));
+      const atcDart = duelThrowAtc(createDuelState('atc', 'alice', 'alice', 1000) as AtcState, true);
+      await assertFails(
+        prDoc(aliceDb, 'PSTAMP').update({ 'states.alice': strip(atcDart), version: 4, updatedAt: Date.now(), [NO_STAMP]: true })
+      );
+      await assertSucceeds(prPut(aliceDb, 'PSTAMP', 'alice', atcDart));
+      console.log('PASS 47: Game actions need the server timestamp; double joins and Cricket history rewrites are blocked.');
     }
 
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');

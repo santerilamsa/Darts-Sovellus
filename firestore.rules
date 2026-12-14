@@ -70,6 +70,12 @@ service cloud.firestore {
         incoming().lastActionAt == request.time;
     }
 
+    // Pelitoiminto (aloitus, heitto, kumoaminen, luovutus) päivittää aikaleiman aina. Jos kirjoitus saisi jättää
+    // sen ennalleen, huijari voisi heittää vanhalla aikaleimalla ja merkitä vastustajan heti toimettomaksi.
+    function actionStamped() {
+      return incoming().get('lastActionAt', null) == request.time;
+    }
+
     // [AI] Vuorossa oleva pelaaja ei ole tehnyt mitään 5 minuuttiin (sama raja kuin sovelluksessa).
     function idleFiveMinutes() {
       return existing().get('lastActionAt', null) != null &&
@@ -290,6 +296,8 @@ service cloud.firestore {
           incoming().hostUserId == existing().hostUserId &&
           incoming().roomCode == existing().roomCode &&
           existing().connectedPlayers.size() < 6 &&
+          // Jo huoneessa oleva ei voi liittyä toista kertaa (saisi kaksi vuoroa kierroksessa).
+          !existing().matchState.playerScores.keys().hasAny([request.auth.uid]) &&
           incoming().connectedPlayers.size() == existing().connectedPlayers.size() + 1 &&
           // Varmistaa, että KAIKKI olemassa olevat pelaajat säilyvät muuttumattomina listassa
           incoming().connectedPlayers.hasAll(existing().connectedPlayers) &&
@@ -349,6 +357,7 @@ service cloud.firestore {
       // Helper: Isäntä käynnistää pelin
       function isHostStartingMatch() {
         return existing().hostUserId == request.auth.uid &&
+          actionStamped() &&
           !('undo' in incoming()) &&
           existing().status == 'waiting' &&
           incoming().status == 'playing' &&
@@ -563,6 +572,7 @@ service cloud.firestore {
       // Helper: Heiton suoritus vuorossa olevalta heittäjältä
       function isThrowingDart() {
         return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'undo', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
+          actionStamped() &&
           existing().status == 'playing' &&
           incoming().status == (incoming().matchState.get('isFinished', false) == true ? 'finished' : 'playing') &&
           undoRecorded(request.auth.uid) &&
@@ -590,6 +600,7 @@ service cloud.firestore {
       // tai luovutus korvaa kumoamistilan, ja päättynyttä ottelua ei voi kumota.
       function isUndoingThrow() {
         return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'undo', 'version', 'updatedAt', 'lastActionAt']) &&
+          actionStamped() &&
           existing().status == 'playing' &&
           existing().get('undo', null) != null &&
           existing().undo.by == request.auth.uid &&
@@ -646,6 +657,7 @@ service cloud.firestore {
 
       function isForfeiting() {
         return incoming().diff(existing()).affectedKeys().hasOnly(['matchState', 'undo', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
+          actionStamped() &&
           existing().status == 'playing' &&
           // Luovutus poistaa kumoamistilan, ettei kumoaminen palauta luovuttanutta peliin.
           !('undo' in incoming()) &&
@@ -680,12 +692,14 @@ service cloud.firestore {
         return request.auth.uid;
       }
 
+      // Suoraan eikä existing()/incoming()-kautta: näitä kutsutaan heitossa kymmeniä kertoja, ja jokainen
+      // ylimääräinen kutsutaso kuluttaa sääntöjen 1000 lausekkeen rajaa.
       function crEx() {
-        return existing().cricket;
+        return resource.data.cricket;
       }
 
       function crIn() {
-        return incoming().cricket;
+        return request.resource.data.cricket;
       }
 
       // Kaikki numerot suljettavissa: 15-20 ja Bull (25); aloitustila on nollamerkinnät.
@@ -778,6 +792,7 @@ service cloud.firestore {
       // Toimenpide B: isäntä käynnistää pelin (vähintään kaksi pelaajaa), peli ei muutu muuten.
       function crIsHostStarting() {
         return existing().hostUserId == request.auth.uid &&
+          actionStamped() &&
           existing().status == 'waiting' &&
           incoming().status == 'playing' &&
           existing().connectedPlayers.size() >= 2 &&
@@ -786,94 +801,104 @@ service cloud.firestore {
           crEx().isFinished == false;
       }
 
-      // Heitetyn numeron (sektori == nv) tarkistus: vain tämän numeron merkinnät muuttuvat, uusi arvo on
-      // enintään kolme, ja pisteitä tulee vain ylimääräisistä osumista (osumat yli kolmen kertaa numeron arvo).
-      // Muiden numeroiden kutsut palaavat heti (s != nv), jotta sääntöjen 1000 lausekkeen raja ei ylity.
-      function crSectorOk(k, nv, s, m) {
-        return s != nv || (
-          crIn().marks[crMe()].diff(crEx().marks[crMe()]).affectedKeys().hasOnly([k]) &&
-          crIn().marks[crMe()][k] ==
-            (crEx().marks[crMe()][k] + m > 3 ? 3 : crEx().marks[crMe()][k] + m) &&
-          (crIn().points[crMe()] == crEx().points[crMe()] ||
-            (crEx().marks[crMe()][k] + m > 3 &&
-              crIn().points[crMe()] == crEx().points[crMe()] + (crEx().marks[crMe()][k] + m - 3) * s))
-        );
+      // Heitetyn numeron tarkistus: vain tämän numeron merkinnät muuttuvat, uusi arvo on enintään kolme, ja
+      // pisteitä tulee vain ylimääräisistä osumista (osumat yli kolmen kertaa numeron arvo).
+      function crHitOk(em, nm, ep, np, s, m) {
+        let k = string(s);
+        let total = em[k] + m;
+        return nm.diff(em).affectedKeys().hasOnly([k]) &&
+          nm[k] == (total > 3 ? 3 : total) &&
+          (np == ep || (total > 3 && np == ep + (total - 3) * s));
       }
 
-      // Pelaajan i pisteet eivät ylitä voittajan pisteitä (pelaajaa i ei ole tai se on heittäjä itse).
-      function crLeads(i) {
-        return i >= crEx().players.size() ||
-          crEx().players[i].id == request.auth.uid ||
-          crIn().points[request.auth.uid] >= crIn().points[crEx().players[i].id];
-      }
-
-      function crAllClosed() {
-        let m = crIn().marks[request.auth.uid];
-        return m['15'] == 3 && m['16'] == 3 && m['17'] == 3 && m['18'] == 3 && m['19'] == 3 && m['20'] == 3 && m['25'] == 3;
-      }
-
-      // Tikan vaikutus: sallitut sektorit sekä oikea merkintöjen ja pisteiden muutos.
-      function crDartValid(e) {
-        let s = e.dart.sector;
-        let m = e.dart.multiplier;
-        return e.type == 'dart' &&
+      // Tikan vaikutus: sallitut sektorit sekä oikea merkintöjen ja pisteiden muutos (e/n: tila ennen ja jälkeen).
+      function crDartValid(e, n, ev) {
+        let s = ev.dart.sector;
+        let m = ev.dart.multiplier;
+        let uid = request.auth.uid;
+        return ev.type == 'dart' &&
           m in [1, 2, 3] &&
           s in [0, 15, 16, 17, 18, 19, 20, 25] &&
           (s != 25 || m < 3) &&
           (s == 0 ?
-            (crIn().marks[crMe()] == crEx().marks[crMe()] && crIn().points[crMe()] == crEx().points[crMe()]) :
-            (crSectorOk('15', 15, s, m) && crSectorOk('16', 16, s, m) && crSectorOk('17', 17, s, m) &&
-              crSectorOk('18', 18, s, m) && crSectorOk('19', 19, s, m) && crSectorOk('20', 20, s, m) &&
-              crSectorOk('25', 25, s, m)));
+            (n.marks[uid] == e.marks[uid] && n.points[uid] == e.points[uid]) :
+            crHitOk(e.marks[uid], n.marks[uid], e.points[uid], n.points[uid], s, m));
+      }
+
+      // Pelaajan i pisteet eivät ylitä voittajan pisteitä (pelaajaa i ei ole tai se on heittäjä itse).
+      function crLeads(ps, pts, i) {
+        return i >= ps.size() || ps[i].id == request.auth.uid || pts[request.auth.uid] >= pts[ps[i].id];
+      }
+
+      function crAllClosed(n) {
+        let m = n.marks[request.auth.uid];
+        return m['15'] == 3 && m['16'] == 3 && m['17'] == 3 && m['18'] == 3 && m['19'] == 3 && m['20'] == 3 && m['25'] == 3;
       }
 
       // Vuoron rakenne tikan jälkeen: seuraava tikka, kolmannen tikan jälkeen vuoronvaihto tai voitto.
-      function crDartTurnOk() {
+      // Tilat sidotaan muuttujiin kerran: heitto on sääntöjen raskain tarkistus ja lähellä 1000 lausekkeen rajaa.
+      function crDartTurnOk(e, n, ev) {
+        let ds = e.currentTurnDarts.concat([ev.dart]);
         return (
-          crIn().isFinished != true && (
+          n.isFinished != true && (
             (
-              crIn().currentTurnDarts.size() == crEx().currentTurnDarts.size() + 1 &&
-              crEx().currentTurnDarts.size() <= 1 &&
-              crIn().currentTurnDarts.hasAll(crEx().currentTurnDarts) &&
-              crIn().turns == crEx().turns &&
-              crIn().activePlayerIndex == crEx().activePlayerIndex
+              n.currentTurnDarts.size() == e.currentTurnDarts.size() + 1 &&
+              e.currentTurnDarts.size() <= 1 &&
+              n.currentTurnDarts == ds &&
+              n.turns == e.turns &&
+              n.activePlayerIndex == e.activePlayerIndex
             ) || (
-              crEx().currentTurnDarts.size() == 2 &&
-              crIn().currentTurnDarts.size() == 0 &&
-              crIn().turns.size() == crEx().turns.size() + 1 &&
-              crIn().turns[crEx().turns.size()].playerId == crMe() &&
-              crNextOk()
+              e.currentTurnDarts.size() == 2 &&
+              n.currentTurnDarts.size() == 0 &&
+              n.turns.size() == e.turns.size() + 1 &&
+              crTurnRecordOk(e, n, ds) &&
+              nextIdxOk(e.players, e.get('forfeitedPlayerIds', []), e.activePlayerIndex, n.activePlayerIndex)
             )
           )
         ) || (
-          crIn().isFinished == true &&
-          crIn().winnerPlayerId == crMe() &&
-          incoming().status == 'finished' &&
-          crIn().currentTurnDarts.size() == 0 &&
-          crIn().turns.size() == crEx().turns.size() + 1 &&
-          crIn().turns[crEx().turns.size()].playerId == crMe() &&
-          crIn().activePlayerIndex == crEx().activePlayerIndex &&
-          crAllClosed() &&
-          crLeads(0) && crLeads(1) && crLeads(2) && crLeads(3) && crLeads(4) && crLeads(5)
+          n.isFinished == true &&
+          n.winnerPlayerId == request.auth.uid &&
+          request.resource.data.status == 'finished' &&
+          n.currentTurnDarts.size() == 0 &&
+          n.turns.size() == e.turns.size() + 1 &&
+          crTurnRecordOk(e, n, ds) &&
+          n.activePlayerIndex == e.activePlayerIndex &&
+          crAllClosed(n) &&
+          crLeads(e.players, n.points, 0) && crLeads(e.players, n.points, 1) && crLeads(e.players, n.points, 2) &&
+          crLeads(e.players, n.points, 3) && crLeads(e.players, n.points, 4) && crLeads(e.players, n.points, 5)
         );
       }
 
       // Vuoron päättäminen ennen kolmatta tikkaa: merkinnät ja pisteet eivät muutu, vuoro siirtyy.
-      function crEndTurnValid(e) {
-        return e.type == 'end_turn' &&
-          crIn().marks == crEx().marks &&
-          crIn().points == crEx().points &&
-          crIn().isFinished != true &&
-          crIn().currentTurnDarts.size() == 0 &&
-          crIn().turns.size() == crEx().turns.size() + 1 &&
-          crIn().turns[crEx().turns.size()].playerId == crMe() &&
-          crIn().turns[crEx().turns.size()].darts == crEx().currentTurnDarts &&
-          crNextOk();
+      function crEndTurnValid(e, n, ev) {
+        return ev.type == 'end_turn' &&
+          n.marks == e.marks &&
+          n.points == e.points &&
+          n.isFinished != true &&
+          n.currentTurnDarts.size() == 0 &&
+          n.turns.size() == e.turns.size() + 1 &&
+          crTurnRecordOk(e, n, e.currentTurnDarts) &&
+          nextIdxOk(e.players, e.get('forfeitedPlayerIds', []), e.activePlayerIndex, n.activePlayerIndex);
       }
 
-      // [AI] Vuoro siirtyy seuraavalle luovuttamattomalle pelaajalle.
-      function crNextOk() {
-        return nextIdxOk(crEx().players, crEx().get('forfeitedPlayerIds', []), crEx().activePlayerIndex, crIn().activePlayerIndex);
+      // Merkinnät, jotka tikka tuo numeroille 15–20 ja Bullille (huti ei tuo merkintöjä).
+      function crDartMarks(d) {
+        return d.sector == 0 ? 0 : d.multiplier;
+      }
+
+      // Uusi vuorokirjaus: oma vuoro, tikat ovat vuoron tikat (ds) ja merkinnät lasketaan niistä. Lista täytetään
+      // hudeilla kolmeen, jottei olematonta tikkaa tarvitse lukea. Vuoron pisteet ovat vähintään tämän kirjoituksen
+      // tuoma lisäys ja enintään 60 jokaista aiemmin vuorolla heitettyä tikkaa kohden (T20: kolme ylimääräistä osumaa).
+      function crTurnRecordOk(e, n, ds) {
+        let t = n.turns[e.turns.size()];
+        let p = ds.concat([{'sector': 0, 'multiplier': 1}, {'sector': 0, 'multiplier': 1}, {'sector': 0, 'multiplier': 1}]);
+        let gain = n.points[request.auth.uid] - e.points[request.auth.uid];
+        return t.keys().hasOnly(['playerId', 'darts', 'marks', 'points']) &&
+          t.playerId == request.auth.uid &&
+          t.darts == ds &&
+          t.marks == crDartMarks(p[0]) + crDartMarks(p[1]) + crDartMarks(p[2]) &&
+          t.points >= gain &&
+          t.points <= gain + 60 * e.currentTurnDarts.size();
       }
 
       // [AI] Luovutus (ks. x01-huoneiden forfeitValid). Jos luovuttaja oli vuorossa ja ehti heittää tikkoja,
@@ -917,32 +942,40 @@ service cloud.firestore {
 
       function crIsForfeiting() {
         return incoming().diff(existing()).affectedKeys().hasOnly(['cricket', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
+          actionStamped() &&
           existing().status == 'playing' &&
           crForfeitValid(crEx(), crIn(), request.auth.uid);
       }
 
       // Toimenpide C: vuorossa oleva pelaaja lähettää tikan tai päättää vuoronsa.
       function crIsThrowing() {
+        let e = resource.data.cricket;
+        let n = request.resource.data.cricket;
+        let uid = request.auth.uid;
         return incoming().diff(existing()).affectedKeys().hasOnly(['cricket', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
+          actionStamped() &&
           existing().status == 'playing' &&
-          crEx().isFinished != true &&
+          e.isFinished != true &&
           incoming().hostUserId == existing().hostUserId &&
           incoming().roomCode == existing().roomCode &&
           incoming().connectedPlayers == existing().connectedPlayers &&
-          crEx().players[crEx().activePlayerIndex].id == crMe() &&
-          crIn().players == crEx().players &&
-          crIn().diff(crEx()).affectedKeys().hasOnly([
+          e.players[e.activePlayerIndex].id == uid &&
+          n.players == e.players &&
+          n.diff(e).affectedKeys().hasOnly([
             'marks', 'points', 'currentTurnDarts', 'turns', 'events', 'activePlayerIndex',
             'isFinished', 'winnerPlayerId', 'finishedAt', 'updatedAt'
           ]) &&
-          incoming().status == (crIn().isFinished == true ? 'finished' : 'playing') &&
-          crIn().marks.diff(crEx().marks).affectedKeys().hasOnly([crMe()]) &&
-          crIn().points.diff(crEx().points).affectedKeys().hasOnly([crMe()]) &&
-          crIn().events.size() == crEx().events.size() + 1 &&
-          (crIn().isFinished == true || !('winnerPlayerId' in crIn())) &&
+          incoming().status == (n.isFinished == true ? 'finished' : 'playing') &&
+          n.marks.diff(e.marks).affectedKeys().hasOnly([uid]) &&
+          n.points.diff(e.points).affectedKeys().hasOnly([uid]) &&
+          n.events.size() == e.events.size() + 1 &&
+          // Aiempia vuoroja ei voi muuttaa: niistä lasketaan kaikkien pelaajien tilastot. (Tapahtumalistaa käytetään
+          // vain paikallisen pelin kumoamiseen, joten siitä riittää koon tarkistus.)
+          startsWith(n.turns, e.turns) &&
+          (n.isFinished == true || !('winnerPlayerId' in n)) &&
           (
-            (crDartValid(crIn().events[crEx().events.size()]) && crDartTurnOk()) ||
-            crEndTurnValid(crIn().events[crEx().events.size()])
+            (crDartValid(e, n, n.events[e.events.size()]) && crDartTurnOk(e, n, n.events[e.events.size()])) ||
+            crEndTurnValid(e, n, n.events[e.events.size()])
           );
       }
     }
@@ -962,7 +995,11 @@ service cloud.firestore {
           prIsHostRematching());
       // Huoneen poistaa isäntä, ylläpitäjä tai viimeisenä jäänyt pelaaja (jottei huone jää tietokantaan):
       // kaikki muut ovat joko poistuneet huoneesta tai pelanneet loppuun ja sulkeneet näkymän (leftIds).
-      allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin() ||
+      // Isäntä poistaa huoneen vain odotustilassa tai kun kaikki ovat pelanneet loppuun, ettei muiden peli katoa kesken.
+      allow delete: if isSignedIn() && (isAdmin() ||
+        (existing().hostUserId == request.auth.uid &&
+          (existing().status == 'waiting' ||
+            (prDoneAt(0) && prDoneAt(1) && prDoneAt(2) && prDoneAt(3) && prDoneAt(4) && prDoneAt(5)))) ||
         (existing().states.keys().hasAny([request.auth.uid]) &&
           existing().states.keys().hasOnly(existing().get('leftIds', []).concat([request.auth.uid]))));
 
@@ -1046,7 +1083,7 @@ service cloud.firestore {
       // Toimenpide B: isäntä käynnistää pelin vähintään kahdella pelaajalla.
       function prIsHostStarting() {
         return incoming().diff(existing()).affectedKeys().hasOnly(['status', 'version', 'updatedAt', 'lastActionAt']) &&
-          actionTimeOk() &&
+          actionStamped() &&
           existing().hostUserId == request.auth.uid &&
           existing().status == 'waiting' &&
           incoming().status == 'playing' &&
@@ -1057,7 +1094,7 @@ service cloud.firestore {
       function prIsPlaying() {
         let uid = request.auth.uid;
         return incoming().diff(existing()).affectedKeys().hasOnly(['states', 'version', 'updatedAt', 'lastActionAt']) &&
-          actionTimeOk() &&
+          actionStamped() &&
           existing().status == 'playing' &&
           existing().states.keys().hasAny([uid]) &&
           incoming().states.diff(existing().states).affectedKeys().hasOnly([uid]) &&
