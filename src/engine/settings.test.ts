@@ -31,6 +31,7 @@ export function runSettingsTests(): { allPassed: boolean; results: SettingsTestR
   check('Desimaali pyöristetään', sanitizeSettings({ leaderboardSize: 12.6 }).leaderboardSize === 13);
   check('Numeroteksti muutetaan luvuksi', sanitizeSettings({ leaderboardSize: '15' }).leaderboardSize === 15);
   check('Graafin pituus rajataan', sanitizeSettings({ chartLengths: { legAverage: 1000 } }).chartLengths.legAverage === 50);
+  check('Harjoitusgraafin oletuspituus', sanitizeSettings({}).chartLengths.training === 20);
   check('Puuttuva graafin pituus saa oletuksen', sanitizeSettings({ chartLengths: { legAverage: 20 } }).chartLengths.firstDart === 10);
   check('Ääni ei muutu tekstistä', sanitizeSettings({ soundEnabled: 'false' }).soundEnabled === true);
   check('Ylimääräiset kentät pudotetaan', !('isAdmin' in sanitizeSettings({ isAdmin: true })));

@@ -23,12 +23,16 @@ interface TrendChartProps {
   // Pienempi arvo on parempi (esim. tikkoja katkaisuun): näytetään vihjeenä otsikossa.
   lowerIsBetter?: boolean;
   isFi: boolean;
+  // Lisärivi kaavion alle (harjoituspelien ennätys).
+  footer?: React.ReactNode;
 }
 
 // [A] Yksinkertainen pylväsgraafi samalla tyylillä kuin tilastonäkymän olemassa oleva graafi.
-const TrendChart: React.FC<TrendChartProps> = ({ title, subtitle, points, limit, unit = '', lowerIsBetter, isFi }) => {
+export const TrendChart: React.FC<TrendChartProps> = ({ title, subtitle, points, limit, unit = '', lowerIsBetter, isFi, footer }) => {
   const shown = points.slice(-limit);
   const max = Math.max(...shown.map((p) => p.value), 1);
+  // Pylväät alkavat pienimmästä arvosta, jos tuloksissa on negatiivisia (Bob's 27 voi päättyä miinukselle).
+  const floor = Math.min(0, ...shown.map((p) => p.value));
   const avg = shown.length ? shown.reduce((s, p) => s + p.value, 0) / shown.length : 0;
 
   return (
@@ -56,7 +60,7 @@ const TrendChart: React.FC<TrendChartProps> = ({ title, subtitle, points, limit,
                 </span>
                 <div
                   className="w-full bg-accent/80 hover:bg-chalk rounded-t-md transition-all"
-                  style={{ height: `${Math.max(4, Math.round((p.value / max) * 100))}%` }}
+                  style={{ height: `${Math.max(4, Math.round(((p.value - floor) / (max - floor)) * 100))}%` }}
                   title={`${p.label}: ${p.value}${unit}`}
                 />
               </div>
@@ -72,6 +76,7 @@ const TrendChart: React.FC<TrendChartProps> = ({ title, subtitle, points, limit,
               {unit}
             </span>
           </div>
+          {footer}
         </>
       )}
     </div>

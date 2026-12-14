@@ -28,7 +28,8 @@ export const DEFAULT_CHART_LENGTHS: ChartLengths = {
   firstThreeDarts: 10,
   legAverage: 10,
   checkoutDarts: 10,
-  checkoutRate: 10
+  checkoutRate: 10,
+  training: 20
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -103,7 +104,8 @@ export function sanitizeSettings(raw: unknown): AppSettings {
       firstThreeDarts: chart('firstThreeDarts'),
       legAverage: chart('legAverage'),
       checkoutDarts: chart('checkoutDarts'),
-      checkoutRate: chart('checkoutRate')
+      checkoutRate: chart('checkoutRate'),
+      training: chart('training')
     },
     // Vanha tallenne sisältää vain yksittäisen preferredDouble-kentän.
     preferredDoubles: sanitizePreferredDoubles(r.preferredDoubles ?? [r.preferredDouble])
