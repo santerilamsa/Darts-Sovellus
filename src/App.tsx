@@ -619,6 +619,7 @@ export default function App() {
             language={settings.language}
             chartLengths={settings.chartLengths} // [A]
             preferredDoubles={settings.preferredDoubles}
+            trainingHistory={trainingHistory}
           />
         )}
 

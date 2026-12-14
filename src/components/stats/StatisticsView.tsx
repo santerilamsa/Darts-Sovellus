@@ -1,7 +1,7 @@
 /** @file Displays player statistics and practice suggestions from recorded matches. Code provenance requires author verification. */
 
 import React, { useState } from 'react';
-import { CricketState, MatchState, Player, PlayerStats } from '../../types/darts';
+import { CricketState, MatchState, Player, PlayerStats, TrainingSession } from '../../types/darts';
 import { ModeFilter } from './ModeFilter';
 import { CricketStatsPanel } from './CricketStatsPanel';
 import { computeCricketStats } from '../../engine/cricketStats';
@@ -10,6 +10,7 @@ import { aggregatePlayerStats, getSkillLevel } from '../../engine/playerStats';
 import { ChartLengths } from '../../types/darts'; // [A]
 import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [A]
 import { LegTrendCharts } from './LegTrendCharts'; // [A]
+import { TrainingTrendCharts } from './TrainingTrendCharts';
 import { computeDoubleStats } from '../../engine/doubleStats'; // [AI]
 import { compareFavouriteDoubles, linearTrend, matchTrend } from '../../engine/matchStats';
 import {
@@ -27,6 +28,8 @@ interface StatisticsViewProps {
   cricketGames?: CricketState[];
   // Asetusten suosikkituplat (1–20, 25 = Bull): niiden osumaprosenttia verrataan muihin tupliin.
   preferredDoubles?: number[];
+  // Päättyneet harjoituspelit: kehityskaaviot ja ennätykset sivun lopussa.
+  trainingHistory?: TrainingSession[];
 }
 
 /** Kehityskaavion mittari. */
@@ -42,7 +45,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
   language = 'fi',
   chartLengths = DEFAULT_CHART_LENGTHS, // [A]
   cricketGames = [],
-  preferredDoubles = []
+  preferredDoubles = [],
+  trainingHistory = []
 }) => {
   const [trendMetric, setTrendMetric] = useState<TrendMetric>('avg');
   // [AI] Oletuksena virallinen 501.
@@ -559,6 +563,17 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
         />
       )}
       </>
+      )}
+
+      {/* Harjoituspelien kehitys näkyy pelimuodon valinnasta riippumatta: harjoituspelit eivät ole otteluita. */}
+      {selectedPlayer && (
+        <TrainingTrendCharts
+          history={trainingHistory}
+          playerId={selectedPlayerId}
+          limit={chartLengths.training}
+          since={since}
+          language={language}
+        />
       )}
     </div>
   );

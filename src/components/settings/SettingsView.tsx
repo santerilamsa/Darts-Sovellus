@@ -77,7 +77,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     { key: 'firstThreeDarts', fi: 'Kolmen ensimmäisen tikan graafi', en: 'First three darts chart' },
     { key: 'legAverage', fi: 'Legin keskiarvon graafi', en: 'Leg average chart' },
     { key: 'checkoutDarts', fi: 'Tikkoja katkaisuun -graafi', en: 'Darts to checkout chart' },
-    { key: 'checkoutRate', fi: 'Katkaisuprosentin graafi', en: 'Checkout rate chart' }
+    { key: 'checkoutRate', fi: 'Katkaisuprosentin graafi', en: 'Checkout rate chart' },
+    { key: 'training', fi: 'Harjoituspelien graafit', en: 'Training game charts' }
   ];
 
   /** Plays the maximum-score audio preview.  @remarks Code provenance requires author verification. */

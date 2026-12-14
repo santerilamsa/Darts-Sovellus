@@ -194,6 +194,7 @@ export interface ChartLengths {
   legAverage: number; // legin kaikkien tikkojen keskiarvo
   checkoutDarts: number; // legin katkaisuun tarvitut tikat
   checkoutRate: number; // ottelun katkaisuprosentti
+  training: number; // harjoituspelien tulokset (sama pituus kaikille harjoituspeleille)
 }
 
 // [AI] Harjoituspelit tallennetaan erillään otteluhistoriasta, jotta ottelutilastot eivät sotkeudu.
