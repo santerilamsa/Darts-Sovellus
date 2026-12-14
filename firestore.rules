@@ -903,7 +903,7 @@ service cloud.firestore {
     }
 
     // -------------------------------------------------------------------------
-    // 7. Verkkoharjoitushuoneet (onlinePracticeRooms/{roomCode}): Halve-It ja Around the Clock
+    // 7. Verkkoharjoitushuoneet (onlinePracticeRooms/{roomCode}): Halve-It, Around the Clock, Shanghai ja JDC Challenge
     // -------------------------------------------------------------------------
     // [AI] Kaikki pelaajat heittävät samaa peliä omassa tahdissaan; jokainen kirjoittaa vain oman tilansa (states.<uid>).
     // Jokainen päivitys on täsmälleen yksi tikka. Säännöt tarkistavat tikan arvon, kierroksen laskennan
@@ -941,7 +941,9 @@ service cloud.firestore {
             'hits', 'includeBull', 'isFinished', 'completed', 'createdAt', 'updatedAt', 'finishedAt']) &&
           (game == 'halveit'
             ? (s.score == 40 && s.rounds.size() == 0 && s.currentDarts.size() == 0)
-            : (s.darts.size() == 0 && s.hits == 0 && s.includeBull == false));
+            : game == 'atc'
+              ? (s.darts.size() == 0 && s.hits == 0 && s.includeBull == false)
+              : (s.darts.size() == 0 && s.score == 0));
       }
 
       function prIsValidNewRoom() {
@@ -949,7 +951,7 @@ service cloud.firestore {
         return incoming().hostUserId == uid &&
           incoming().roomCode == roomCode &&
           incoming().status == 'waiting' &&
-          incoming().game in ['halveit', 'atc'] &&
+          incoming().game in ['halveit', 'atc', 'shanghai_practice', 'jdc'] &&
           incoming().connectedPlayers.size() == 1 &&
           incoming().connectedPlayers[0].userId == uid &&
           incoming().states.keys().hasOnly([uid]) &&
@@ -990,7 +992,9 @@ service cloud.firestore {
           incoming().states.diff(existing().states).affectedKeys().hasOnly([uid]) &&
           (existing().game == 'halveit'
             ? prHalveOk(existing().states[uid], incoming().states[uid], uid)
-            : prAtcOk(existing().states[uid], incoming().states[uid], uid));
+            : existing().game == 'atc'
+              ? prAtcOk(existing().states[uid], incoming().states[uid], uid)
+              : prScoringOk(existing().states[uid], incoming().states[uid], uid, existing().game));
       }
 
       // Toimenpide D: pelaaja poistuu huoneesta. Odotustilassa vain muut kuin isäntä (isäntä poistaa huoneen),
@@ -1106,6 +1110,52 @@ service cloud.firestore {
           n.darts[o.darts.size()] is bool &&
           n.hits == o.hits + (n.darts[o.darts.size()] ? 1 : 0) &&
           n.isFinished == (n.hits == 20) &&
+          (n.isFinished == false || n.get('completed', false) == true);
+      }
+
+      // Shanghai-harjoitus: numerot 1-20, kolme tikkaa kuhunkin (60 tikkaa).
+      // JDC Challenge: Shanghai 10-15 (18 tikkaa), tuplat D1-D20 ja Bull (21 tikkaa), Shanghai 15-20 (18 tikkaa) = 57.
+      function prTotalDarts(game) {
+        return game == 'jdc' ? 57 : 60;
+      }
+
+      // Tikan i (0 = ensimmäinen) kohde: [laji, numero, tikka kierroksella 0-2]. Laji 'S' = Shanghai-kierros,
+      // 'D' = tupla; numero 25 = Bull.
+      function prStep(game, i) {
+        return game == 'jdc'
+          ? (i < 18 ? ['S', 10 + math.floor(i / 3), i % 3]
+            : i < 39 ? ['D', i == 38 ? 25 : i - 17, 0]
+            : ['S', 15 + math.floor((i - 39) / 3), (i - 39) % 3])
+          : ['S', 1 + math.floor(i / 3), i % 3];
+      }
+
+      // Tikan tuomat pisteet: Shanghai-kierroksella kerroin kertaa numero, ja kierroksen kolmas tikka tuo 100 pisteen
+      // bonuksen, jos kierroksella on single, double ja triple. Tuplaosuma 50, Bull 100.
+      function prScoringGain(n, i, st) {
+        return st[0] == 'D'
+          ? (n.darts[i] == 1 ? (st[1] == 25 ? 100 : 50) : 0)
+          : n.darts[i] * st[1] +
+            ((st[2] == 2 && [n.darts[i - 2], n.darts[i - 1], n.darts[i]].hasAll([1, 2, 3])) ? 100 : 0);
+      }
+
+      // Shanghai ja JDC: yksi tikka kerrallaan, aiemmat tikat ennallaan, arvo sopii kohteeseen (Shanghai 0-3,
+      // tupla 0-1), pisteet kasvavat täsmälleen tikan verran ja peli päättyy viimeiseen tikkaan.
+      function prScoringOk(o, n, uid, game) {
+        let i = o.darts.size();
+        let st = prStep(game, i);
+        return o.isFinished == false &&
+          n.playerId == uid && n.game == game &&
+          n.keys().hasOnly(['id', 'game', 'playerId', 'playerName', 'darts', 'score',
+            'isFinished', 'completed', 'createdAt', 'updatedAt', 'finishedAt']) &&
+          i < prTotalDarts(game) &&
+          n.darts.size() == i + 1 &&
+          // Tyhjä viipale [0:0] kaataisi säännön, joten ensimmäinen tikka erikseen.
+          (i == 0 || n.darts[0:i] == o.darts) &&
+          n.darts[i] is int &&
+          n.darts[i] >= 0 &&
+          n.darts[i] <= (st[0] == 'D' ? 1 : 3) &&
+          n.score == o.score + prScoringGain(n, i, st) &&
+          n.isFinished == (i + 1 == prTotalDarts(game)) &&
           (n.isFinished == false || n.get('completed', false) == true);
       }
     }

@@ -311,6 +311,7 @@ export interface ShanghaiPracticeState {
   playerId: string;
   playerName: string;
   darts: number[];
+  score?: number; // vain verkkopelissä: pisteet (Firestore-säännöt tarkistavat ne jokaisen tikan yhteydessä)
   isFinished: boolean;
   completed?: boolean; // true = kaikki kohteet heitetty, false = peli lopetettu kesken
   createdAt: number;
@@ -325,6 +326,7 @@ export interface JdcState {
   playerId: string;
   playerName: string;
   darts: number[];
+  score?: number; // vain verkkopelissä, kuten Shanghai-harjoituksessa
   isFinished: boolean;
   completed?: boolean;
   createdAt: number;

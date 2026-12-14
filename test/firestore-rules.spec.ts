@@ -13,12 +13,12 @@ import { initializeTestEnvironment, assertFails, assertSucceeds, RulesTestEnviro
 import { initializeMatch, processThrow, createDartThrow } from '../src/engine/scoring';
 import { compactMatch, restoreSnapshot, storedAfterThrow, undoSnapshot } from '../src/engine/matchCompact';
 import { createCricket, cricketThrow, cricketEndTurn } from '../src/engine/cricket';
-import { createDuelState, duelThrowAtc, duelThrowHalveIt } from '../src/engine/practiceDuel';
+import { createDuelState, duelThrowAtc, duelThrowHalveIt, duelThrowScoring, type DuelGame } from '../src/engine/practiceDuel';
 import { forfeitCricket, forfeitX01 } from '../src/engine/forfeit';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
 const firestoreDeleteField = () => firebase.firestore.FieldValue.delete();
-import type { AtcState, CricketDart, CricketState, HalveItState, MatchState, Multiplier, Player } from '../src/types/darts';
+import type { AtcState, CricketDart, CricketState, HalveItState, JdcState, MatchState, Multiplier, Player, ShanghaiPracticeState } from '../src/types/darts';
 const must = (ok: boolean, message: string) => {
   if (!ok) throw new Error(message);
 };
@@ -968,11 +968,11 @@ export async function runEmulatorRulesTests() {
       status: 'waiting',
       version: 1,
       connectedPlayers: prPlayers(['alice']),
-      states: { alice: { ...strip(createDuelState(game as 'halveit' | 'atc', 'alice', 'alice', 1000)), ...stateOverride } },
+      states: { alice: { ...strip(createDuelState(game as DuelGame, 'alice', 'alice', 1000)), ...stateOverride } },
       createdAt: Date.now(),
       updatedAt: Date.now()
     });
-    const prJoin = (db: typeof aliceDb, code: string, uid: string, game: 'halveit' | 'atc', stateOverride: Record<string, unknown> = {}) =>
+    const prJoin = (db: typeof aliceDb, code: string, uid: string, game: DuelGame, stateOverride: Record<string, unknown> = {}) =>
       prDoc(db, code).update({
         connectedPlayers: prPlayers(['alice', uid]),
         [`states.${uid}`]: { ...strip(createDuelState(game, uid, uid, 1000)), ...stateOverride },
@@ -1098,6 +1098,56 @@ export async function runEmulatorRulesTests() {
     await assertSucceeds(prDoc(aliceDb, 'PATC').delete());
     await assertSucceeds(prDoc(aliceDb, 'PHALVE').delete());
     console.log('PASS 38: Around the Clock: hit counter and finish verified; only the host can delete; non-signed-in blocked.');
+
+    // 38b: Shanghai-harjoitus verkossa: pisteet tarkistetaan tikka kerrallaan, bonus kierroksen kolmannella tikalla.
+    await assertFails(prDoc(aliceDb, 'PSHBAD').set(prRoom('shanghai_practice', 'PSHBAD', { score: 5 }))); // väärennetyt alkupisteet
+    await assertSucceeds(prDoc(aliceDb, 'PSH').set(prRoom('shanghai_practice', 'PSH')));
+    await assertFails(prJoin(bobDb, 'PSH', 'bob', 'shanghai_practice', { darts: [3] })); // väärennetty alkutila
+    await assertSucceeds(prJoin(bobDb, 'PSH', 'bob', 'shanghai_practice'));
+    await assertSucceeds(prStart(aliceDb, 'PSH'));
+    let sh = createDuelState('shanghai_practice', 'alice', 'alice', 1000) as ShanghaiPracticeState;
+    sh = duelThrowScoring(sh, 1, 1);
+    await assertSucceeds(prPut(aliceDb, 'PSH', 'alice', sh));
+    sh = duelThrowScoring(sh, 2, 2);
+    await assertSucceeds(prPut(aliceDb, 'PSH', 'alice', sh));
+    await assertFails(prPut(aliceDb, 'PSH', 'alice', { ...sh, darts: [...sh.darts, 3], score: 6 })); // bonus puuttuu
+    await assertFails(prPut(aliceDb, 'PSH', 'alice', { ...sh, darts: [...sh.darts, 3], score: 206 })); // liikaa pisteitä
+    await assertFails(prPut(aliceDb, 'PSH', 'alice', { ...sh, darts: [...sh.darts, 4], score: 7 })); // kerroin yli 3
+    await assertFails(prPut(aliceDb, 'PSH', 'alice', { ...sh, darts: [...sh.darts, 1, 1], score: 5 })); // kaksi tikkaa kerralla
+    await assertFails(prPut(aliceDb, 'PSH', 'alice', { ...sh, darts: [3, 3, 3], score: 9 })); // aiempien tikkojen muutos
+    await assertFails(prPut(aliceDb, 'PSH', 'alice', { ...sh, darts: [...sh.darts, 3], score: 106, isFinished: true, completed: true })); // ennenaikainen loppu
+    sh = duelThrowScoring(sh, 3, 3);
+    must(sh.score === 106, 'Shanghai bonus missing in engine');
+    await assertSucceeds(prPut(aliceDb, 'PSH', 'alice', sh));
+    for (let i = 3; i < 60; i++) {
+      sh = duelThrowScoring(sh, i % 4, 10 + i);
+      await assertSucceeds(prPut(aliceDb, 'PSH', 'alice', sh));
+    }
+    must(sh.isFinished && sh.completed === true && sh.darts.length === 60, 'Shanghai walk-through did not finish');
+    await assertFails(prPut(aliceDb, 'PSH', 'alice', { ...sh, darts: [...sh.darts, 0] })); // valmista peliä ei voi jatkaa
+    await assertSucceeds(prDoc(aliceDb, 'PSH').delete());
+    console.log('PASS 38b: Shanghai online: score per dart, Shanghai bonus, values, single darts and finish verified.');
+
+    // 38c: JDC Challenge: osuudet (Shanghai 10-15, tuplat ja Bull, Shanghai 15-20) ja täydellinen peli 3380.
+    await assertSucceeds(prDoc(aliceDb, 'PJDC').set(prRoom('jdc', 'PJDC')));
+    await assertSucceeds(prJoin(bobDb, 'PJDC', 'bob', 'jdc'));
+    await assertSucceeds(prStart(aliceDb, 'PJDC'));
+    let jd = createDuelState('jdc', 'alice', 'alice', 1000) as JdcState;
+    for (let i = 0; i < 57; i++) {
+      const inDoubles = i >= 18 && i < 39;
+      if (i === 18) {
+        await assertFails(prPut(aliceDb, 'PJDC', 'alice', { ...jd, darts: [...jd.darts, 2], score: jd.score! + 100 })); // tuplassa vain 0 tai 1
+        await assertFails(prPut(aliceDb, 'PJDC', 'alice', { ...jd, darts: [...jd.darts, 1], score: jd.score! + 10 })); // tupla 50, ei kohteen arvoa
+      }
+      if (i === 38) {
+        await assertFails(prPut(aliceDb, 'PJDC', 'alice', { ...jd, darts: [...jd.darts, 1], score: jd.score! + 50 })); // Bull on 100
+      }
+      jd = duelThrowScoring(jd, inDoubles ? 1 : (i % 3) + 1, 10 + i);
+      await assertSucceeds(prPut(aliceDb, 'PJDC', 'alice', jd));
+    }
+    must(jd.isFinished && jd.score === 3380, 'JDC walk-through did not reach 3380');
+    await assertSucceeds(prDoc(aliceDb, 'PJDC').delete());
+    console.log('PASS 38c: JDC Challenge online: sections, doubles, Bull and perfect 3380 verified dart by dart.');
 
     // 39: poistuminen huoneesta
     const carolPlayers = (ids: string[]) => ids.map((id, i) => ({ userId: id, name: id, avatarColor: '#fff', isHost: i === 0 }));

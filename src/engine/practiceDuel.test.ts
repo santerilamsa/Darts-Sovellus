@@ -1,7 +1,16 @@
 // [AI] Yksikkötestit verkkoharjoituskaksintaistelulle (ajetaan npm test -komennolla).
 
-import { createDuelState, duelProgress, duelResult, duelStandings, duelThrowAtc, duelThrowHalveIt } from './practiceDuel';
-import { AtcState, HalveItState } from '../types/darts';
+import {
+  createDuelState,
+  duelProgress,
+  duelResult,
+  duelStandings,
+  duelThrowAtc,
+  duelThrowHalveIt,
+  duelThrowScoring
+} from './practiceDuel';
+import { AtcState, HalveItState, JdcState, ShanghaiPracticeState } from '../types/darts';
+import { practiceMaxScore, practiceProgress } from './shanghaiJdc';
 
 export interface PracticeDuelTestResult {
   name: string;
@@ -62,6 +71,34 @@ export function runPracticeDuelTests(): { allPassed: boolean; results: PracticeD
 
   const prog = duelProgress(play(createDuelState('halveit', 'e', 'Eve', 1) as HalveItState, [15, 0, 0, 0]));
   check('Etenemä kertoo kierrokset ja pisteet', prog.done === 1 && prog.total === 9 && prog.score === 55 && prog.darts === 4);
+
+  // Shanghai ja JDC: pisteet kulkevat tilassa mukana ja vastaavat tikoista laskettua tulosta.
+  const s0 = createDuelState('shanghai_practice', 'a', 'Alice', 1) as ShanghaiPracticeState;
+  check('Shanghai-tila alkaa nollasta', s0.game === 'shanghai_practice' && s0.score === 0 && s0.darts.length === 0);
+  let s = s0;
+  s = duelThrowScoring(s, 1, 2);
+  s = duelThrowScoring(s, 2, 3);
+  check('Shanghai: pisteet kertyvät tikka kerrallaan', s.score === 3);
+  s = duelThrowScoring(s, 3, 4);
+  check('Shanghai: kierroksen kolmas tikka lisää bonuksen', s.score === 106 && practiceProgress(s).score === 106);
+  check('Shanghai: virheellinen arvo ei muuta tilaa', duelThrowScoring(s, 4, 5) === s);
+
+  let perfect = createDuelState('jdc', 'b', 'Bob', 1) as JdcState;
+  for (let i = 0; i < 57; i++) {
+    const inDoubles = i >= 18 && i < 39;
+    perfect = duelThrowScoring(perfect, inDoubles ? 1 : (i % 3) + 1, 10 + i);
+  }
+  check(
+    'JDC: täydellinen peli päättyy enimmäispisteisiin',
+    perfect.isFinished && perfect.completed === true && perfect.score === practiceMaxScore('jdc') && perfect.score === 3380
+  );
+
+  let partial = createDuelState('jdc', 'c', 'Carol', 1) as JdcState;
+  for (let i = 0; i < 57; i++) partial = duelThrowScoring(partial, 0, 10 + i);
+  const jr = duelResult('jdc', [partial, perfect]);
+  check('JDC: suurin pistemäärä voittaa', jr.done && jr.winnerIds.length === 1 && jr.winnerIds[0] === 'b');
+  const jp = duelProgress(s);
+  check('Shanghai: etenemä kertoo kohteet ja pisteet', jp.done === 1 && jp.total === 20 && jp.score === 106 && jp.darts === 3);
 
   return { allPassed: results.every((r) => r.passed), results };
 }

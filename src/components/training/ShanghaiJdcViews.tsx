@@ -77,6 +77,10 @@ interface ScoringPracticeGameProps<T extends ScoringPracticeState> {
   inputBlocked: boolean;
   onUpdate: (next: T) => void;
   onAbandon: () => void;
+  // Verkkopeli: ei kumoamista eikä kesken lopettamista (säännöt sallivat vain etenevät tikat).
+  online?: boolean;
+  // Lisäsisältö otsikon alla (esim. vastustajien tilanne).
+  extra?: React.ReactNode;
 }
 
 /** Käynnissä oleva Shanghai-harjoitus tai JDC Challenge. */
@@ -85,13 +89,15 @@ export const ScoringPracticeGame = <T extends ScoringPracticeState>({
   isFi,
   inputBlocked,
   onUpdate,
-  onAbandon
+  onAbandon,
+  online = false,
+  extra
 }: ScoringPracticeGameProps<T>) => {
   const [confirmEnd, setConfirmEnd] = useState(false);
   const progress = practiceProgress(state);
   const step = progress.current;
   const steps = practiceSteps(state.game);
-  const canUndo = state.darts.length > 0;
+  const canUndo = !online && state.darts.length > 0;
   const testId = state.game === 'jdc' ? 'jdc' : 'shanghai-practice';
 
   const add = (value: number) => {
@@ -143,15 +149,19 @@ export const ScoringPracticeGame = <T extends ScoringPracticeState>({
           <span className="font-semibold text-chalk shrink-0">{practiceGameName(state.game)}</span>
           <span className="text-xs text-stone-400 truncate">{state.playerName}</span>
         </div>
-        <button
-          type="button"
-          onClick={() => setConfirmEnd(true)}
-          className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
-        >
-          <Flag className="w-4 h-4" />
-          {isFi ? 'Lopeta' : 'End'}
-        </button>
+        {!online && (
+          <button
+            type="button"
+            onClick={() => setConfirmEnd(true)}
+            className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
+          >
+            <Flag className="w-4 h-4" />
+            {isFi ? 'Lopeta' : 'End'}
+          </button>
+        )}
       </div>
+
+      {extra}
 
       <div className="relative overflow-hidden rounded-2xl bg-panel border border-line p-5 text-center space-y-3">
         <div className="absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-accent to-transparent opacity-60" aria-hidden="true" />
@@ -247,17 +257,19 @@ export const ScoringPracticeGame = <T extends ScoringPracticeState>({
         </div>
       )}
 
-      <div className="flex items-center gap-2">
-        <button
-          type="button"
-          onClick={() => onUpdate(practiceUndo(state))}
-          disabled={!canUndo}
-          className="ml-auto px-3 py-2 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk disabled:opacity-40 min-h-[44px] flex items-center gap-1.5"
-        >
-          <RotateCcw className="w-4 h-4" />
-          {isFi ? 'Kumoa' : 'Undo'}
-        </button>
-      </div>
+      {!online && (
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => onUpdate(practiceUndo(state))}
+            disabled={!canUndo}
+            className="ml-auto px-3 py-2 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk disabled:opacity-40 min-h-[44px] flex items-center gap-1.5"
+          >
+            <RotateCcw className="w-4 h-4" />
+            {isFi ? 'Kumoa' : 'Undo'}
+          </button>
+        </div>
+      )}
       <p className="text-[11px] text-stone-500">
         {step?.kind === 'double'
           ? isFi
@@ -266,6 +278,7 @@ export const ScoringPracticeGame = <T extends ScoringPracticeState>({
           : isFi
             ? 'Kolme tikkaa numeroon. Single, Double ja Triple samalla kierroksella on Shanghai (+100). Näppäimet: 1–3 = kerroin, 0 = ohi.'
             : 'Three darts at the number. Single, Double and Triple in one round is a Shanghai (+100). Keys: 1–3 = multiplier, 0 = miss.'}
+        {online && (isFi ? ' Verkkopelissä tikkaa ei voi kumota.' : ' Darts cannot be undone in online games.')}
       </p>
     </div>
   );

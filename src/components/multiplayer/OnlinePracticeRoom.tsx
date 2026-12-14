@@ -1,14 +1,17 @@
-/** @file Verkkoharjoitushuone (Halve-It, Around the Clock): odotushuone ja kaksintaistelu, jossa kaikki pelaavat samaa peliä omassa tahdissaan. */
+/** @file Verkkoharjoitushuone (Halve-It, Around the Clock, Shanghai, JDC Challenge): odotushuone ja kaksintaistelu, jossa kaikki pelaavat samaa peliä omassa tahdissaan. */
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Check, Clock, Copy, Play, ShieldAlert, Trophy } from 'lucide-react';
 import { AtcState, HalveItState } from '../../types/darts';
+import type { ScoringPracticeState } from '../../engine/shanghaiJdc';
+import { practiceProgress } from '../../engine/shanghaiJdc';
 import { FirestoreService, OnlinePracticeRoom as RoomData } from '../../firebase/service';
-import { DuelPlayerState, duelResult, duelStandings } from '../../engine/practiceDuel';
+import { DuelPlayerState, duelGameName, duelResult, duelStandings } from '../../engine/practiceDuel';
 import { atcProgress } from '../../engine/atc';
 import { FORFEIT_TIMEOUT_MS } from '../../engine/forfeit';
 import { HalveItGame } from '../training/HalveItViews';
 import { AtcGame } from '../training/AtcCatch40Views';
+import { ScoringPracticeGame } from '../training/ShanghaiJdcViews';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 
 interface OnlinePracticeRoomProps {
@@ -21,7 +24,6 @@ interface OnlinePracticeRoomProps {
   onFinished: (state: DuelPlayerState) => void;
 }
 
-const gameName = (game: RoomData['game']) => (game === 'halveit' ? 'Halve-It' : 'Around the Clock');
 
 /** Pelaajien tilanne reaaliajassa: järjestys pelin säännön mukaan, oma rivi korostettuna. */
 const Standings: React.FC<{ room: RoomData; userId: string; isFi: boolean }> = ({ room, userId, isFi }) => {
@@ -44,10 +46,11 @@ const Standings: React.FC<{ room: RoomData; userId: string; isFi: boolean }> = (
               </span>
             </span>
             <span className="flex items-center gap-3 text-xs font-mono shrink-0 pl-2">
-              {room.game === 'halveit' ? (
+              {room.game !== 'atc' ? (
                 <>
                   <span className="text-stone-400">
-                    {isFi ? 'Kierros' : 'Round'} {Math.min(r.done + (r.finished ? 0 : 1), r.total)}/{r.total}
+                    {room.game === 'halveit' ? (isFi ? 'Kierros' : 'Round') : isFi ? 'Kohde' : 'Target'}{' '}
+                    {Math.min(r.done + (r.finished ? 0 : 1), r.total)}/{r.total}
                   </span>
                   <strong className="text-chalk">{r.score} {isFi ? 'p' : 'pts'}</strong>
                 </>
@@ -262,7 +265,7 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
           <IdleBar room={room} userId={userId} isFi={isFi} onRemove={handleRemoveIdle} />
           <div className="bg-panel border border-line rounded-2xl p-6 text-center space-y-3">
             <div className="eyebrow">
-              {gameName(room.game)} · {isFi ? 'Kaksintaistelu' : 'Duel'}
+              {duelGameName(room.game)} · {isFi ? 'Kaksintaistelu' : 'Duel'}
             </div>
             {result.done ? (
               <>
@@ -313,7 +316,7 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
             onUpdate={handleUpdate}
             onAbandon={handleLeave}
           />
-        ) : (
+        ) : room.game === 'atc' ? (
           <AtcGame
             key={myState.id}
             state={myState as AtcState}
@@ -322,6 +325,17 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
             online
             extra={standings}
             onUpdate={(next) => handleUpdate({ ...next, hits: atcProgress(next) })}
+            onAbandon={handleLeave}
+          />
+        ) : (
+          <ScoringPracticeGame
+            key={myState.id}
+            state={myState as ScoringPracticeState}
+            isFi={isFi}
+            inputBlocked={false}
+            online
+            extra={standings}
+            onUpdate={(next) => handleUpdate({ ...next, score: practiceProgress(next).score })}
             onAbandon={handleLeave}
           />
         )}
@@ -344,7 +358,7 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
         <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 pb-4 border-b border-line">
           <div>
             <span className="text-xs font-medium text-stone-400 uppercase tracking-wider block">
-              {gameName(room.game)} · {isFi ? 'Pelihuone' : 'Match Lobby'}
+              {duelGameName(room.game)} · {isFi ? 'Pelihuone' : 'Match Lobby'}
             </span>
             <div className="flex items-center gap-3 mt-1">
               <span className="text-3xl font-display font-bold tracking-wider text-chalk" data-testid="practice-room-code">

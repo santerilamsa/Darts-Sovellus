@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { User } from 'firebase/auth';
 import { UserProfile, MatchState, GameMode, FinishRule, StartRule, CricketState } from '../../types/darts';
-import { DuelGame, DuelPlayerState } from '../../engine/practiceDuel';
+import { DuelGame, DuelPlayerState, isDuelGame } from '../../engine/practiceDuel';
 import { FirestoreService, OnlineRoomData, OnlineCricketRoom as CricketRoomData, OnlinePracticeRoom as PracticeRoomData } from '../../firebase/service';
 import { createCricket } from '../../engine/cricket';
 import { OnlineCricketRoom } from './OnlineCricketRoom';
@@ -38,7 +38,7 @@ interface MultiplayerViewProps {
   checkoutAlternatives?: number;
   // [AI] Päättynyt verkko-Cricket tallennetaan tilastoihin (paikalliseen Cricket-historiaan).
   onFinishCricket?: (game: CricketState) => void;
-  // [AI] Päättynyt verkkoharjoituspeli (Halve-It, Around the Clock) tallennetaan harjoitushistoriaan.
+  // Päättynyt verkkoharjoituspeli (Halve-It, Around the Clock, Shanghai, JDC) tallennetaan harjoitushistoriaan.
   onFinishTraining?: (state: DuelPlayerState) => void;
   // Kertoo, onko x01-verkko-ottelu näkyvissä (sovellus piilottaa silloin mobiilin alapalkin).
   onMatchActiveChange?: (active: boolean) => void;
@@ -231,7 +231,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         ...profile,
         id: currentUser.uid
       };
-      if (practiceGame === 'halveit' || practiceGame === 'atc') {
+      if (practiceGame !== '' && isDuelGame(practiceGame)) {
         const room = await FirestoreService.createPracticeRoom(code, hostUser, practiceGame);
         setCurrentPracticeRoom(room);
         return;
@@ -338,7 +338,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         if (cricketRoom) {
           setCurrentCricketRoom(cricketRoom);
         } else {
-          // [AI] Koodi voi olla harjoitushuoneen (Halve-It, Around the Clock) koodi.
+          // Koodi voi olla harjoitushuoneen (Halve-It, Around the Clock, Shanghai, JDC) koodi.
           const practiceRoom = await FirestoreService.joinPracticeRoom(cleanCode, userToJoin);
           if (practiceRoom) {
             setCurrentPracticeRoom(practiceRoom);
@@ -405,7 +405,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     return () => onMatchActiveChange?.(false);
   }, [isMatchActive, onMatchActiveChange]);
 
-  // [AI] Verkkoharjoitushuone (Halve-It, Around the Clock) korvaa koko näkymän.
+  // Verkkoharjoitushuone (Halve-It, Around the Clock, Shanghai, JDC) korvaa koko näkymän.
   if (currentUser && currentPracticeRoom) {
     return (
       <OnlinePracticeRoom
@@ -738,7 +738,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                     if (value === '101') {
                       setIsCricketMode(false);
                       setMode(101);
-                    } else if (value === 'halveit' || value === 'atc') {
+                    } else if (value !== '' && isDuelGame(value)) {
                       setIsCricketMode(false);
                     } else if (mode === 101) {
                       setMode(501);
@@ -750,6 +750,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   <option value="101">{isFi ? '101 harjoitusottelu' : '101 practice match'}</option>
                   <option value="halveit">Halve-It</option>
                   <option value="atc">Around the Clock</option>
+                  <option value="shanghai_practice">Shanghai</option>
+                  <option value="jdc">JDC Challenge</option>
                 </select>
                 {practiceGame !== '' && (
                   <p className="text-[11px] text-stone-500 mt-1">
@@ -760,7 +762,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                 )}
               </div>
 
-              {!(isCricketMode && practiceGame === '') && practiceGame !== 'halveit' && practiceGame !== 'atc' && (
+              {!(isCricketMode && practiceGame === '') && !(practiceGame !== '' && isDuelGame(practiceGame)) && (
               <div>
                 <label className="text-xs font-medium text-stone-400 block mb-1">
                   {isFi ? 'Lopetussääntö' : 'Finish Rule'}
@@ -777,8 +779,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               </div>
               )}
 
-              {/* [AI] Aloitussääntö ja ottelun pituus x01-otteluun (ei Cricket- tai Halve-It/ATC-huoneisiin) */}
-              {!isCricketMode && practiceGame !== 'halveit' && practiceGame !== 'atc' && (
+              {/* Aloitussääntö ja ottelun pituus x01-otteluun (ei Cricket- tai harjoitushuoneisiin) */}
+              {!isCricketMode && !(practiceGame !== '' && isDuelGame(practiceGame)) && (
               <>
                 <div>
                   <label htmlFor="mp-start-rule" className="text-xs font-medium text-stone-400 block mb-1">

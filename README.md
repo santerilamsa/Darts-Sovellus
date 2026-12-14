@@ -41,7 +41,7 @@ Sovellus on PWA, eli sen voi asentaa suoraan selaimesta ilman sovelluskauppaa. O
 - Harjoittelu kaverin kanssa samalla laitteella (2–4 pelaajaa) kaikissa harjoituspeleissä, kumoaminen mukana
 - Tilastot: 3 tikan keskiarvo, ensimmäiset 9 tikkaa ja checkout-% otteluittain, kehityskaavio trendiviivalla, ottelun tietoruutu, tuplatilastot ja suosikkituplien vertailu, lämpökartta
 - Checkout-ehdotukset: enintään kolme suosikkituplaa ja 0–3 vaihtoehtoista reittiä
-- Verkkomoninpeli huonekoodilla: x01 (kaikki aloitus- ja lopetussäännöt sekä best of), Cricket sekä Halve-It ja Around the Clock kaksintaisteluna
+- Verkkomoninpeli huonekoodilla: x01 (kaikki aloitus- ja lopetussäännöt sekä best of), Cricket sekä Halve-It, Around the Clock, Shanghai ja JDC Challenge kaksintaisteluna
 - Julkinen tulostaulu: kirjautuneet pelaajat näkevät toistensa 301/501-yhteenvedot
 - Vierastila ilman kirjautumista; vieraana pelatut pelit siirtyvät tilille kirjautuessa
 - Asennettava PWA, joka toimii vieraspeleissä myös ilman verkkoa
