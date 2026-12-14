@@ -7,6 +7,7 @@ import { FirestoreService, OnlineCricketRoom as RoomData } from '../../firebase/
 import { CricketGameView } from '../game/CricketGameView';
 import { ForfeitBar } from './ForfeitControls';
 import { useOnUnmount } from './useOnUnmount';
+import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 import { forfeiterRecord, hasForfeited } from '../../engine/forfeit';
 
 interface OnlineCricketRoomProps {
@@ -74,6 +75,9 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
     if (current.status !== 'waiting' || current.hostUserId === userId) return;
     FirestoreService.leaveCricketRoom(current.roomCode, userId).catch((err) => console.warn('Huoneesta poistuminen epäonnistui:', err));
   });
+
+  // Välilehden sulkeminen tai sivun uudelleenlataus aulassa.
+  useLeaveLobbyOnClose(() => ({ kind: 'cricket', room: roomRef.current }), userId);
 
   const handleLeave = async () => {
     const current = roomRef.current;

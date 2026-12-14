@@ -18,6 +18,7 @@ import { runHalveItTests } from '../src/engine/halveit.test';
 import { runLeaderboardTests } from '../src/engine/leaderboard.test';
 import { runLegTrendsTests } from '../src/engine/legTrends.test';
 import { runMatchCompactTests } from '../src/engine/matchCompact.test';
+import { runLeaveOnCloseTests } from '../src/firebase/leaveOnClose.test';
 import { runMatchStatsTests } from '../src/engine/matchStats.test';
 import { runPartyGameTests } from '../src/engine/partyGames.test';
 import { runPracticeDuelTests } from '../src/engine/practiceDuel.test';
@@ -54,6 +55,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   TrainingDuel: runTrainingDuelTests,
   MatchStats: runMatchStatsTests,
   MatchCompact: runMatchCompactTests,
+  LeaveOnClose: runLeaveOnCloseTests,
   Bot: runBotTests,
   TurnTotal: runTurnTotalTests,
   Voice: runVoiceCommandTests,
