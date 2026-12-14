@@ -1,7 +1,7 @@
 /** @file Initializes Firebase and exposes authentication and database helpers. Code provenance requires author verification. */
 
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signOut } from 'firebase/auth';
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from 'firebase/auth';
 import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import rawConfig from '../../firebase-applet-config.json';
 
@@ -22,6 +22,8 @@ const app = getApps().length === 0 ? initializeApp(activeFirebaseConfig) : getAp
 export const db = getFirestore(app, activeFirebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 export const googleProvider = new GoogleAuthProvider();
+// Google kysyy aina tilin: uloskirjautumisen jälkeen voi vaihtaa toiseen Google-tiliin.
+googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export enum OperationType {
   CREATE = 'create',
@@ -88,13 +90,20 @@ export async function validateFirestoreConnection(): Promise<boolean> {
   }
 }
 
-/** Starts Google sign-in using the configured popup provider.  @remarks Code provenance requires author verification. */
-export async function loginWithGoogle() {
+/**
+ * Google-kirjautuminen ponnahdusikkunassa. Jos selain estää ikkunan (esim. osa mobiiliselaimista tai asennettu
+ * sovellus), kirjaudutaan uudelleenohjauksella: sivu siirtyy Googleen ja palaa takaisin kirjautuneena.
+ * Kummassakin tapauksessa App huomaa kirjautumisen onAuthStateChanged-kuuntelijassa (useAuthSync).
+ */
+export async function loginWithGoogle(): Promise<void> {
   try {
-    const result = await signInWithPopup(auth, googleProvider);
-    return result.user;
+    await signInWithPopup(auth, googleProvider);
   } catch (error) {
-    console.error('Google Sign-In failed:', error);
+    const code = (error as { code?: string })?.code;
+    if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
+      await signInWithRedirect(auth, googleProvider);
+      return;
+    }
     throw error;
   }
 }
