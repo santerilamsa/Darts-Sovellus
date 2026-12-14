@@ -1,4 +1,4 @@
-# 🎯 Darts Pro
+# 🎯 Darts Sovellus
 
 Kaksikielinen (suomi/englanti) darts-pistelaskuri ja tilastosovellus selaimeen.
 
@@ -46,10 +46,3 @@ Sovellus on PWA, eli sen voi asentaa suoraan selaimesta ilman sovelluskauppaa. O
 - Vierastila ilman kirjautumista; vieraana pelatut pelit siirtyvät tilille kirjautuessa
 - Asennettava PWA, joka toimii vieraspeleissä myös ilman verkkoa
 - Harjoitusottelut eivät vaikuta tilastoihin eikä tulostauluun
-
-## Jatkokehitysehdotukset
-
-- Harjoituspelien pilvitallennus ja kehityskäyrät
-- Pistelaskennan tarkistus palvelimella (Cloud Functions) ja Firebase App Check
-- Verkkopelin luovutus ja keskeytyneiden huoneiden siivous
-- Sähköpostivahvistus rekisteröitymisessä
