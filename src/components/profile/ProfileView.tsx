@@ -6,6 +6,7 @@ import { getSkillLevel } from '../../engine/playerStats';
 import { MIN_PASSWORD_LENGTH } from '../../engine/validation';
 import { changeUserPassword, deleteUserAccount } from '../../firebase/auth';
 import { StorageService } from '../../engine/storage';
+import { EmailVerificationCard } from './EmailVerificationCard';
 import { Calendar, Edit3, Shield, KeyRound, Trash2, AlertTriangle, CheckCircle2, Lock } from 'lucide-react';
 
 interface ProfileViewProps {
@@ -246,6 +247,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
           {isFi ? 'Profiili päivitetty onnistuneesti!' : 'Profile updated successfully!'}
         </div>
       )}
+
+      {/* Sähköpostin vahvistus näkyy aina, ei vain muokkaustilassa. Google-tilin osoite on valmiiksi vahvistettu,
+          joten kortti on vain salasanatileille. */}
+      {currentUser && !isGoogleOnly && currentUser.email && <EmailVerificationCard user={currentUser} isFi={isFi} />}
 
       {/* Edit Form & Account Management */}
       {isEditing && (

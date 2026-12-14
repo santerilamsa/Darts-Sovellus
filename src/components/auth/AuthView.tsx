@@ -162,7 +162,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
     setBusy(true);
     try {
       if (mode === 'register') {
-        await registerWithEmail({ firstName, lastName, nickname, email, password });
+        await registerWithEmail({ firstName, lastName, nickname, email, password, language });
       } else {
         await loginWithEmail(email, password);
       }
