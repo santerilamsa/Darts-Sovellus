@@ -14,6 +14,7 @@ import { AtcGame } from '../training/AtcCatch40Views';
 import { ScoringPracticeGame } from '../training/ShanghaiJdcViews';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 import { RematchControls } from './RematchControls';
+import { InviteLinkButton } from './InviteLinkButton';
 
 interface OnlinePracticeRoomProps {
   initialRoom: RoomData;
@@ -403,6 +404,7 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
               >
                 {copied ? <Check className="w-4 h-4 text-stone-500" /> : <Copy className="w-4 h-4" />}
               </button>
+              <InviteLinkButton roomCode={room.roomCode} language={language} />
             </div>
           </div>
           <button
