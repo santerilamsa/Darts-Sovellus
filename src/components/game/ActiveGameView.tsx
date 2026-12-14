@@ -57,6 +57,8 @@ interface ActiveGameViewProps {
   onAbandon?: () => void;
   // Verkkopelin voittoikkunan lisäsisältö (uusintaottelu).
   resultExtra?: React.ReactNode;
+  // Katsojatila: ottelu näkyy reaaliajassa ilman näppäimistöä, kumoamista ja juhlaääniä.
+  spectator?: boolean;
 }
 
 /** Displays the current score, turn darts, checkout suggestions and scoring controls.  @remarks Code provenance requires author verification. */
@@ -75,7 +77,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   checkoutAlternatives = 1, // [A]
   preferredDoubles = [],
   onAbandon,
-  resultExtra
+  resultExtra,
+  spectator = false
 }) => {
   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
   // [AI] Lopeta peli -vahvistusikkunan näkyvyys.
@@ -159,7 +162,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
     }
   };
 
-  const isMyTurn = !isOnlineGame || !currentUserId || activePlayer.id === currentUserId;
+  const isMyTurn = !spectator && (!isOnlineGame || !currentUserId || activePlayer.id === currentUserId);
 
   // Verkkopelin lähetys on kesken: estää päällekkäiset syötöt, ettei sama tikka lähde kahdesti.
   const [isSending, setIsSending] = useState(false);
@@ -783,7 +786,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           )}
         </div>
 
-        {(!isOnlineGame || onOnlineUndo) && (
+        {!spectator && (!isOnlineGame || onOnlineUndo) && (
           <button
             type="button"
             // Ei kumoamista voiton jälkeen. Verkossa vain oma viimeisin heitto, kunnes joku muu heittää.
@@ -863,7 +866,15 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         {!isOnlineGame && <VoiceControl isFi={isFi} onCommand={runCommand} onMcpCall={runMcpCall} />}
 
         {/* Turn Status Notice for Online Matches */}
-        {isOnlineGame && (
+        {spectator && (
+          <div
+            data-testid="spectator-notice"
+            className="p-3.5 rounded-lg text-xs font-semibold text-center border bg-panel text-stone-400 border-line"
+          >
+            {isFi ? `Katsojatila · vuorossa ${activePlayer.name}` : `Spectating · ${activePlayer.name} to throw`}
+          </div>
+        )}
+        {isOnlineGame && !spectator && (
           <div
             className={`p-3.5 rounded-lg text-xs font-semibold text-center border ${
               isMyTurn
@@ -881,6 +892,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
 
       </div>
       {/* Interactive Scoring Input Area */}
+      {!spectator && (
       <ScoringKeypad
         onThrow={handleThrow}
         disabled={match.isFinished || (isOnlineGame && (!isMyTurn || isSending)) || !!botLevel}
@@ -890,6 +902,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
         keyboardBlocked={!!pendingCheckout || showAbandonConfirm || match.isFinished}
         turnTotalBlockedReason={turnTotalBlockedReason}
       />
+      )}
 
       {/* [AI] Summana kirjattu lopetus: montako tikkaa käytettiin */}
       {pendingCheckout && (

@@ -1545,6 +1545,65 @@ export async function runEmulatorRulesTests() {
       console.log('PASS 45: Rematch: only the host resets a finished room to the lobby with the same settings (x01, Cricket, practice).');
     }
 
+    // PASS 46: katsojatila. Ulkopuolinen kirjautunut käyttäjä (Carol) voi lukea käynnissä olevan huoneen,
+    // mutta ei voi liittyä siihen, muuttaa sitä, merkitä aikakatkaisua eikä poistaa sitä.
+    {
+      const sixMinAgo = firebase.firestore.Timestamp.fromMillis(Date.now() - 6 * 60 * 1000);
+      const connected = [
+        { userId: 'alice', name: 'alice', avatarColor: '#fff', isHost: true },
+        { userId: 'bob', name: 'bob', avatarColor: '#fff', isHost: false }
+      ];
+      const withCarol = [...connected, { userId: 'carol', name: 'carol', avatarColor: '#fff', isHost: false }];
+      const base = (code: string) => ({
+        roomCode: code, hostUserId: 'alice', hostName: 'alice', status: 'playing', version: 2,
+        connectedPlayers: connected, lastActionAt: sixMinAgo, createdAt: Date.now(), updatedAt: Date.now()
+      });
+      const x01 = freshMatch(501, 1, 2);
+      const cricket = createCricket([crPlayer('alice'), crPlayer('bob')]);
+      const states = {
+        alice: clean(createDuelState('atc', 'alice', 'alice', 1000)),
+        bob: clean(createDuelState('atc', 'bob', 'bob', 1000))
+      };
+      await testEnv.withSecurityRulesDisabled(async (ctx) => {
+        await ctx.firestore().collection('onlineRooms').doc('WATCH1').set({ ...base('WATCH1'), matchState: clean(x01) });
+        await ctx.firestore().collection('onlineCricketRooms').doc('WATCH2').set({ ...base('WATCH2'), cricket: strip(cricket) });
+        await ctx.firestore().collection('onlinePracticeRooms').doc('WATCH3').set({ ...base('WATCH3'), game: 'atc', states });
+      });
+      const x01Ref = carolDb.collection('onlineRooms').doc('WATCH1');
+      const crRef = carolDb.collection('onlineCricketRooms').doc('WATCH2');
+      const prRef = carolDb.collection('onlinePracticeRooms').doc('WATCH3');
+      const now = () => firebase.firestore.FieldValue.serverTimestamp();
+
+      await assertSucceeds(x01Ref.get());
+      await assertSucceeds(crRef.get());
+      await assertSucceeds(prRef.get());
+      await assertFails(testEnv.unauthenticatedContext().firestore().collection('onlineRooms').doc('WATCH1').get());
+
+      // Liittyminen käynnissä olevaan peliin ja kenttien muokkaus hylätään.
+      await assertFails(x01Ref.update({ connectedPlayers: withCarol, version: 3, updatedAt: Date.now() }));
+      await assertFails(crRef.update({ connectedPlayers: withCarol, version: 3, updatedAt: Date.now() }));
+      await assertFails(prRef.update({ connectedPlayers: withCarol, version: 3, updatedAt: Date.now() }));
+      await assertFails(x01Ref.update({ status: 'finished', version: 3, updatedAt: Date.now() }));
+
+      // Vuorossa oleva Alice on ollut hiljaa 6 minuuttia, mutta katsoja ei voi merkitä häntä luovuttaneeksi.
+      const timedOut = forfeitX01(x01, 'alice');
+      await assertFails(x01Ref.update({
+        matchState: clean(timedOut), undo: firestoreDeleteField(), status: timedOut.isFinished ? 'finished' : 'playing',
+        version: 3, lastActionAt: now(), updatedAt: Date.now()
+      }));
+      const crTimedOut = forfeitCricket(cricket, 'alice');
+      await assertFails(crRef.update({
+        cricket: strip(crTimedOut), status: crTimedOut.isFinished ? 'finished' : 'playing',
+        version: 3, lastActionAt: now(), updatedAt: Date.now()
+      }));
+      await assertFails(prRef.update({ connectedPlayers: [connected[1]], 'states.alice': firestoreDeleteField(), version: 3, updatedAt: Date.now() }));
+
+      await assertFails(x01Ref.delete());
+      await assertFails(crRef.delete());
+      await assertFails(prRef.delete());
+      console.log('PASS 46: Spectators can read running rooms but cannot join, change, time out players or delete them.');
+    }
+
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');
   } catch (error) {
     console.error('Firebase Emulator Test Execution Error:', error);

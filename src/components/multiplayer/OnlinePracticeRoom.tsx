@@ -28,7 +28,7 @@ interface OnlinePracticeRoomProps {
 
 
 /** Pelaajien tilanne reaaliajassa: järjestys pelin säännön mukaan, oma rivi korostettuna. */
-const Standings: React.FC<{ room: RoomData; userId: string; isFi: boolean }> = ({ room, userId, isFi }) => {
+export const Standings: React.FC<{ room: RoomData; userId: string; isFi: boolean }> = ({ room, userId, isFi }) => {
   const states = room.connectedPlayers.map((p) => room.states[p.userId]).filter(Boolean);
   const rows = duelStandings(room.game, states);
   return (

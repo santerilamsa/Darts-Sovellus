@@ -31,6 +31,8 @@ interface CricketGameViewProps {
   myPlayerId?: string;
   // Verkkopelin tulosnäkymän lisäsisältö (uusintaottelu).
   resultExtra?: React.ReactNode;
+  // Katsojatila: peli näkyy reaaliajassa, mutta tikkoja ei syötetä ja poistuminen ei ole luovutus.
+  spectator?: boolean;
 }
 
 /** Merkintöjen symboli: / = 1, X = 2, suljettu = ympyröity X. */
@@ -54,7 +56,8 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
   onRematch,
   onAbandon,
   myPlayerId,
-  resultExtra
+  resultExtra,
+  spectator = false
 }) => {
   const isFi = language === 'fi';
   const [confirmAbandon, setConfirmAbandon] = useState(false);
@@ -62,11 +65,11 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
   const solo = state.players.length === 1;
   const online = myPlayerId !== undefined;
   // [AI] Verkkopelissä kesken pelin poistuminen on luovutus (paitsi jos pelaaja on jo luovuttanut).
-  const forfeits = online && !state.isFinished && !state.forfeitedPlayerIds?.includes(myPlayerId ?? '');
+  const forfeits = online && !spectator && !state.isFinished && !state.forfeitedPlayerIds?.includes(myPlayerId ?? '');
   // Verkossa vain vuorossa oleva pelaaja syöttää tikat; paikallisesti aina.
   // [AI] Botti heittää automaattisesti omalla vuorollaan (vain paikallisessa pelissä).
   const botLevel = !online && !state.isFinished ? activePlayer?.bot : undefined;
-  const canInput = (!online || activePlayer?.id === myPlayerId) && !botLevel;
+  const canInput = !spectator && (!online || activePlayer?.id === myPlayerId) && !botLevel;
 
   const onUpdateRef = useRef(onUpdate);
   onUpdateRef.current = onUpdate;
@@ -150,11 +153,11 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
         {!state.isFinished && (
           <button
             type="button"
-            onClick={() => setConfirmAbandon(true)}
+            onClick={() => (spectator ? onAbandon() : setConfirmAbandon(true))}
             className="px-3 py-2.5 rounded-lg border border-line bg-raised text-stone-300 hover:text-red-300 hover:border-red-500/40 transition-colors min-h-[44px] flex items-center gap-1.5 text-xs font-medium"
           >
             <Flag className="w-4 h-4" />
-            {online ? (isFi ? 'Poistu' : 'Leave') : isFi ? 'Lopeta' : 'End'}
+            {spectator ? (isFi ? 'Lopeta katselu' : 'Stop watching') : online ? (isFi ? 'Poistu' : 'Leave') : isFi ? 'Lopeta' : 'End'}
           </button>
         )}
       </div>
@@ -246,7 +249,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
               onClick={() => onFinish(state)}
               className="px-4 py-2.5 rounded-lg bg-raised border border-line text-sm text-stone-300 hover:text-chalk min-h-[44px]"
             >
-              {online ? (isFi ? 'Tallenna ja poistu' : 'Save and leave') : isFi ? 'Tallenna ja sulje' : 'Save and close'}
+              {spectator ? (isFi ? 'Poistu' : 'Leave') : online ? (isFi ? 'Tallenna ja poistu' : 'Save and leave') : isFi ? 'Tallenna ja sulje' : 'Save and close'}
             </button>
             {!online && (
               <button
@@ -298,6 +301,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
               </p>
             )
           )}
+          {!spectator && (
           <div
             className={`bg-panel border border-line rounded-xl p-3 space-y-2 ${canInput ? '' : 'opacity-40 pointer-events-none'}`}
             aria-disabled={!canInput}
@@ -355,6 +359,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
               )}
             </div>
           </div>
+          )}
 
           <p className="text-[11px] text-stone-500">
             {isCutThroat(state)

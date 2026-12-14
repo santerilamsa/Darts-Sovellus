@@ -4,7 +4,13 @@ import React, { useState, useEffect, useRef } from 'react';
 import { User } from 'firebase/auth';
 import { UserProfile, MatchState, GameMode, FinishRule, StartRule, CricketState } from '../../types/darts';
 import { DuelGame, DuelPlayerState, isDuelGame } from '../../engine/practiceDuel';
-import { FirestoreService, OnlineRoomData, OnlineCricketRoom as CricketRoomData, OnlinePracticeRoom as PracticeRoomData } from '../../firebase/service';
+import {
+  FirestoreService,
+  OnlineRoomData,
+  OnlineCricketRoom as CricketRoomData,
+  OnlinePracticeRoom as PracticeRoomData,
+  SpectatedRoom
+} from '../../firebase/service';
 import { createCricket } from '../../engine/cricket';
 import { OnlineCricketRoom } from './OnlineCricketRoom';
 import { OnlinePracticeRoom } from './OnlinePracticeRoom';
@@ -17,6 +23,7 @@ import { useOnUnmount } from './useOnUnmount';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 import { RematchControls } from './RematchControls';
 import { InviteLinkButton } from './InviteLinkButton';
+import { SpectatorView } from './SpectatorView';
 import { forfeiterRecord, hasForfeited, remainingPlayers } from '../../engine/forfeit';
 import {
   Globe,
@@ -27,7 +34,8 @@ import {
   Plus,
   ArrowRight,
   ShieldAlert,
-  Loader2
+  Loader2,
+  Eye
 } from 'lucide-react';
 
 interface MultiplayerViewProps {
@@ -82,6 +90,9 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   // [AI] Kesken olevasta ottelusta poistuminen on luovutus, joten se vahvistetaan ensin.
   const [confirmForfeit, setConfirmForfeit] = useState(false);
   const [isForfeiting, setIsForfeiting] = useState(false);
+  // Katsojatila: huonetta seurataan liittymättä peliin.
+  const [spectating, setSpectating] = useState<SpectatedRoom | null>(null);
+  const [isLookingUp, setIsLookingUp] = useState(false);
 
   // Match configuration for new room
   const [mode, setMode] = useState<GameMode>(501);
@@ -389,9 +400,31 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     }
   };
 
+  /** Avaa huoneen katsojana: huonetta ei muuteta, joten katsoa voi myös käynnissä olevaa peliä. */
+  const handleSpectate = async () => {
+    if (!currentUser) return;
+    const cleanCode = roomCodeInput.trim().toUpperCase();
+    if (!cleanCode) return;
+    setErrorMsg(null);
+    setIsLookingUp(true);
+    try {
+      const found = await FirestoreService.findRoomToSpectate(cleanCode);
+      if (found) {
+        setSpectating(found);
+      } else {
+        setErrorMsg(isFi ? 'Huonetta ei löytynyt.' : 'Room not found.');
+      }
+    } catch (err) {
+      console.error(err);
+      setErrorMsg(isFi ? 'Huoneen haku epäonnistui. Tarkista verkkoyhteys.' : 'Could not look up the room. Please check connection.');
+    } finally {
+      setIsLookingUp(false);
+    }
+  };
+
   // Kutsulinkki: liitytään kerran, kun käyttäjä on kirjautunut eikä ole jo jossain huoneessa.
   const inviteUsedRef = useRef(false);
-  const inRoom = !!(currentRoom || currentCricketRoom || currentPracticeRoom);
+  const inRoom = !!(currentRoom || currentCricketRoom || currentPracticeRoom || spectating);
   useEffect(() => {
     if (!inviteCode || !currentUser || inviteUsedRef.current) return;
     inviteUsedRef.current = true;
@@ -445,6 +478,21 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     onMatchActiveChange?.(isMatchActive);
     return () => onMatchActiveChange?.(false);
   }, [isMatchActive, onMatchActiveChange]);
+
+  // Katsojatila korvaa koko näkymän.
+  if (currentUser && spectating) {
+    return (
+      <SpectatorView
+        key={`${spectating.kind}-${spectating.room.roomCode}`}
+        initial={spectating}
+        language={language}
+        onExit={(message) => {
+          setSpectating(null);
+          if (message) setErrorMsg(message);
+        }}
+      />
+    );
+  }
 
   // Verkkoharjoitushuone (Halve-It, Around the Clock, Shanghai, JDC) korvaa koko näkymän.
   if (currentUser && currentPracticeRoom) {
@@ -920,8 +968,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               </div>
               <p className="text-xs text-stone-400 mb-4">
                 {isFi
-                  ? 'Syötä ystävältäsi saatu koodi liittyäksesi otteluun.'
-                  : 'Enter the invite code from your friend to join the match lobby.'}
+                  ? 'Syötä ystävältäsi saatu koodi liittyäksesi otteluun. Katsojana voit seurata myös jo alkanutta peliä pelaamatta.'
+                  : 'Enter the invite code from your friend to join the match lobby. As a spectator you can also follow a game that has already started.'}
               </p>
 
               <div>
@@ -938,6 +986,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               </div>
             </div>
 
+            <div>
             <button
               type="button"
               disabled={!roomCodeInput.trim() || isJoining}
@@ -947,6 +996,17 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               {isJoining ? <Loader2 className="w-4 h-4 animate-spin" /> : <ArrowRight className="w-4 h-4" />}
               {isFi ? 'Liity otteluun' : 'Join Match'}
             </button>
+            <button
+              type="button"
+              disabled={!roomCodeInput.trim() || isLookingUp || isJoining}
+              onClick={handleSpectate}
+              data-testid="spectate-button"
+              className="w-full py-3 rounded-lg font-medium border border-line-strong text-stone-300 hover:text-chalk hover:bg-raised disabled:opacity-50 transition-all flex items-center justify-center gap-2 text-xs mt-2 min-h-[44px]"
+            >
+              {isLookingUp ? <Loader2 className="w-4 h-4 animate-spin" /> : <Eye className="w-4 h-4" />}
+              {isFi ? 'Katsele peliä' : 'Watch game'}
+            </button>
+            </div>
           </div>
         </div>
       )}
