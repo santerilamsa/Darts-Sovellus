@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './config';
 import { MatchState, UserProfile, DartThrow } from '../types/darts';
-import { processThrow } from '../engine/scoring';
+import { initializeMatch, processThrow } from '../engine/scoring';
 import {
   hydrateMatch,
   restoreSnapshot,
@@ -21,7 +21,7 @@ import {
   undoSnapshot
 } from '../engine/matchCompact';
 import { forfeitX01 } from '../engine/forfeit';
-import type { OnlineRoomData } from './roomTypes';
+import type { OnlineRoomData, RoomJoiner } from './roomTypes';
 
 /** Huoneen tila sovelluksen käyttöön: legien vuorot palautetaan tiiviistä muodosta. */
 const withTurns = (room: OnlineRoomData): OnlineRoomData =>
@@ -96,7 +96,7 @@ export const x01Rooms = {
   /**
    * Joins an existing room
     @remarks Code provenance requires author verification. */
-  async joinRoom(roomCode: string, user: UserProfile): Promise<OnlineRoomData | null> {
+  async joinRoom(roomCode: string, user: RoomJoiner): Promise<OnlineRoomData | null> {
     const roomPath = `onlineRooms/${roomCode}`;
     try {
       const roomRef = doc(db, 'onlineRooms', roomCode);
@@ -328,6 +328,47 @@ export const x01Rooms = {
         status: matchState.isFinished ? 'finished' : 'playing',
         lastActionAt: serverTimestamp(),
         updatedAt: Date.now()
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  },
+
+  /**
+   * Isäntä aloittaa päättyneen ottelun jälkeen uusinnan: huone palaa odotustilaan samoilla asetuksilla
+   * isäntä ainoana pelaajana. Huoneessa vielä olevat pelaajat liittyvät takaisin automaattisesti (MultiplayerView).
+   */
+  async rematchRoom(roomCode: string, hostUserId: string): Promise<void> {
+    const roomPath = `onlineRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineRooms', roomCode);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) throw new Error('Huonetta ei löytynyt');
+        const data = snap.data() as OnlineRoomData;
+        // Toinen napautus tai jo aloitettu uusinta: ei tehdä mitään.
+        if (data.status !== 'finished' || data.hostUserId !== hostUserId) return;
+        const m = data.matchState;
+        const host = m.players.find((p) => p.id === hostUserId);
+        const hostRow = data.connectedPlayers.find((p) => p.userId === hostUserId);
+        if (!host || !hostRow) throw new Error('Isäntä ei ole ottelussa');
+        const fresh = initializeMatch(
+          [{ id: host.id, name: host.name, isGuest: false, avatarColor: host.avatarColor }],
+          m.mode,
+          m.finishRule,
+          m.setsToWin,
+          m.legsToWin,
+          'online',
+          m.startRule
+        );
+        transaction.update(roomRef, {
+          status: 'waiting',
+          connectedPlayers: [hostRow],
+          matchState: fresh,
+          undo: deleteField(),
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);

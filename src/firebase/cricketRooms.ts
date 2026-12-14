@@ -12,8 +12,9 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, OperationType } from './config';
 import { UserProfile, CricketState } from '../types/darts';
+import { createCricket } from '../engine/cricket';
 import { forfeitCricket } from '../engine/forfeit';
-import type { OnlineCricketRoom } from './roomTypes';
+import type { OnlineCricketRoom, RoomJoiner } from './roomTypes';
 
 export const cricketRooms = {
   // ---------------------------------------------------------------------------
@@ -44,7 +45,7 @@ export const cricketRooms = {
   },
 
   /** Liittyy Cricket-huoneeseen. Palauttaa null, jos huonetta ei ole. */
-  async joinCricketRoom(roomCode: string, user: UserProfile): Promise<OnlineCricketRoom | null> {
+  async joinCricketRoom(roomCode: string, user: RoomJoiner): Promise<OnlineCricketRoom | null> {
     const roomPath = `onlineCricketRooms/${roomCode}`;
     try {
       const roomRef = doc(db, 'onlineCricketRooms', roomCode);
@@ -104,6 +105,39 @@ export const cricketRooms = {
           updatedAt: Date.now()
         });
         return true;
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  },
+
+  /** Uusinta päättyneen pelin jälkeen (ks. rematchRoom): huone palaa odotustilaan samalla Cricket-muunnelmalla. */
+  async rematchCricketRoom(roomCode: string, hostUserId: string): Promise<void> {
+    const roomPath = `onlineCricketRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlineCricketRooms', roomCode);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) throw new Error('Huonetta ei löytynyt');
+        const data = snap.data() as OnlineCricketRoom;
+        if (data.status !== 'finished' || data.hostUserId !== hostUserId) return;
+        const host = data.cricket.players.find((p) => p.id === hostUserId);
+        const hostRow = data.connectedPlayers.find((p) => p.userId === hostUserId);
+        if (!host || !hostRow) throw new Error('Isäntä ei ole pelissä');
+        const fresh = createCricket(
+          [{ id: host.id, name: host.name, isGuest: false, avatarColor: host.avatarColor }],
+          Date.now(),
+          undefined,
+          data.cricket.variant
+        );
+        transaction.update(roomRef, {
+          status: 'waiting',
+          connectedPlayers: [hostRow],
+          // Firestore ei hyväksy undefined-arvoja.
+          cricket: JSON.parse(JSON.stringify(fresh)),
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
       });
     } catch (error) {
       handleFirestoreError(error, OperationType.UPDATE, roomPath);

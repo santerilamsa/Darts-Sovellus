@@ -13,6 +13,7 @@ import { HalveItGame } from '../training/HalveItViews';
 import { AtcGame } from '../training/AtcCatch40Views';
 import { ScoringPracticeGame } from '../training/ShanghaiJdcViews';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
+import { RematchControls } from './RematchControls';
 
 interface OnlinePracticeRoomProps {
   initialRoom: RoomData;
@@ -148,7 +149,28 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
     const unsubscribe = FirestoreService.subscribeToPracticeRoom(
       initialRoom.roomCode,
       (updated) => {
+        const previous = roomRef.current;
+        roomRef.current = updated;
         setRoom(updated);
+        // Isäntä aloitti uusinnan: tulosnäkymässä vielä oleva pelaaja liittyy takaisin omilla tiedoillaan.
+        const myRow = previous.connectedPlayers.find((p) => p.userId === userId);
+        if (
+          previous.status === 'playing' &&
+          updated.status === 'waiting' &&
+          myRow &&
+          !updated.connectedPlayers.some((p) => p.userId === userId)
+        ) {
+          FirestoreService.joinPracticeRoom(updated.roomCode, {
+            id: userId,
+            nickname: myRow.name,
+            firstName: myRow.name,
+            avatarColor: myRow.avatarColor
+          }).catch((err) => {
+            console.warn('Uusintaan liittyminen epäonnistui:', err);
+            onExitRef.current(isFi ? 'Uusintaan liittyminen epäonnistui.' : 'Could not join the rematch.');
+          });
+          return;
+        }
         if (updated.status === 'playing' && !updated.connectedPlayers.some((p) => p.userId === userId)) {
           // Toinen pelaaja poisti minut aikakatkaisun vuoksi.
           onExitRef.current(isFi ? 'Sinut poistettiin huoneesta, koska et heittänyt 5 minuuttiin.' : 'You were removed from the room for being idle for 5 minutes.');
@@ -280,6 +302,15 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
                       : `${winnerNames} wins`}
                 </div>
                 {iWon && <p className="text-sm text-accent">{isFi ? 'Hyvin pelattu!' : 'Well played!'}</p>}
+                {room.connectedPlayers.some((p) => p.userId === room.hostUserId) && (
+                  <div className="max-w-sm mx-auto pt-2">
+                    <RematchControls
+                      isHost={isHost}
+                      onRematch={() => FirestoreService.rematchPracticeRoom(room.roomCode, userId)}
+                      language={language}
+                    />
+                  </div>
+                )}
               </>
             ) : (
               <p className="text-sm text-stone-300">

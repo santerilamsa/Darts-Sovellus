@@ -6,6 +6,6 @@ import { x01Rooms } from './x01Rooms';
 import { cricketRooms } from './cricketRooms';
 import { practiceRooms } from './practiceRooms';
 
-export type { OnlineRoomData, OnlineCricketRoom, OnlinePracticeRoom } from './roomTypes';
+export type { OnlineRoomData, OnlineCricketRoom, OnlinePracticeRoom, RoomJoiner } from './roomTypes';
 
 export const FirestoreService = { ...userData, ...x01Rooms, ...cricketRooms, ...practiceRooms };

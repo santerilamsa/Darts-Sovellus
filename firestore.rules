@@ -203,14 +203,19 @@ service cloud.firestore {
       // [AI] Uusi huone alkaa puhtaalta pöydältä: isäntä on ainoa pelaaja, pisteet ovat pelimuodon
       // alkupisteet, legejä ja heittoja ei ole. Muuten isäntä voisi luoda huoneen valmiiksi muokatuilla pisteillä.
       function isValidNewRoom() {
-        let m = incoming().matchState;
+        return isFreshRoom(incoming());
+      }
+
+      // Isäntä on ainoa pelaaja eikä legejä tai heittoja ole. Sama tarkistus koskee uutta huonetta ja uusintaottelua.
+      function isFreshRoom(d) {
+        let m = d.matchState;
         let uid = request.auth.uid;
-        return incoming().hostUserId == uid &&
-          !('undo' in incoming()) &&
-          incoming().roomCode == roomCode &&
-          incoming().status == 'waiting' &&
-          incoming().connectedPlayers.size() == 1 &&
-          incoming().connectedPlayers[0].userId == uid &&
+        return d.hostUserId == uid &&
+          !('undo' in d) &&
+          d.roomCode == roomCode &&
+          d.status == 'waiting' &&
+          d.connectedPlayers.size() == 1 &&
+          d.connectedPlayers[0].userId == uid &&
           m.mode in [101, 301, 501, 701, 1001] &&
           m.finishRule in ['double_out', 'master_out', 'straight_out'] &&
           m.get('startRule', 'straight_in') in ['straight_in', 'double_in', 'master_in'] &&
@@ -228,7 +233,7 @@ service cloud.firestore {
           !('legStarterIndex' in m) && !('setStarterIndex' in m);
       }
 
-      // Päivitykset jaettu tarkasti kuuteen todennettuun toimenpiteeseen:
+      // Päivitykset jaettu tarkasti seitsemään todennettuun toimenpiteeseen:
       allow update: if isSignedIn() && actionTimeOk() && (
         isAdmin() ||
         // Toimenpide A: Uusi pelaaja liittyy odottavaan huoneeseen
@@ -242,7 +247,9 @@ service cloud.firestore {
         // Toimenpide E: liittynyt pelaaja poistuu odottavasta huoneesta
         isLeavingLobby() ||
         // Toimenpide F: heittäjä kumoaa oman viimeisimmän heittonsa
-        isUndoingThrow()
+        isUndoingThrow() ||
+        // Toimenpide G: isäntä aloittaa päättyneen ottelun jälkeen uusinnan samoilla asetuksilla
+        isHostRematching()
       );
 
       // [AI] Huoneen poistaa isäntä tai ylläpitäjä. Käynnissä olevaa ottelua isäntä ei voi poistaa (muuten hän
@@ -253,6 +260,26 @@ service cloud.firestore {
         (existing().status == 'finished' &&
           existing().hostUserId in existing().matchState.get('forfeitedPlayerIds', []) &&
           existing().matchState.playerScores.keys().hasAny([request.auth.uid])));
+
+      // Uusinta palauttaa päättyneen huoneen odotustilaan: isäntä jää ainoaksi pelaajaksi ja muut liittyvät
+      // uudelleen tavallisella liittymisellä. Pelimuoto ja ottelun pituus pysyvät samoina, jotta vastustajat
+      // eivät päädy huomaamattaan eri peliin. Ottelun luovuttanut isäntä ei voi aloittaa uusintaa.
+      function isHostRematching() {
+        let e = existing().matchState;
+        let m = incoming().matchState;
+        return existing().hostUserId == request.auth.uid &&
+          existing().status == 'finished' &&
+          !(request.auth.uid in e.get('forfeitedPlayerIds', [])) &&
+          incoming().diff(existing()).affectedKeys()
+            .hasOnly(['status', 'connectedPlayers', 'matchState', 'undo', 'version', 'updatedAt']) &&
+          incoming().connectedPlayers[0] == existing().connectedPlayers[0] &&
+          m.mode == e.mode &&
+          m.finishRule == e.finishRule &&
+          m.get('startRule', 'straight_in') == e.get('startRule', 'straight_in') &&
+          m.setsToWin == e.setsToWin &&
+          m.legsToWin == e.legsToWin &&
+          isFreshRoom(incoming());
+      }
 
       // Helper: Liittymisen validointi
       // Varmistaa, että kaikkien olemassa olevien pelaajien tiedot säilyvät koskemattomina ja liittyjä lisää vain itsensä
@@ -639,7 +666,8 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isSignedIn() && isValidId(roomCode) && crIsValidNewRoom();
       allow update: if isSignedIn() && actionTimeOk() &&
-        (isAdmin() || crIsJoining() || crIsHostStarting() || crIsThrowing() || crIsForfeiting() || crIsLeavingLobby());
+        (isAdmin() || crIsJoining() || crIsHostStarting() || crIsThrowing() || crIsForfeiting() || crIsLeavingLobby() ||
+          crIsHostRematching());
       // [AI] Kuten x01-huoneissa: käynnissä olevaa peliä isäntä ei voi poistaa, ja luovuttaneen isännän
       // päättyneen huoneen voi poistaa kuka tahansa pelin pelaaja.
       allow delete: if isSignedIn() && (
@@ -667,13 +695,18 @@ service cloud.firestore {
 
       // Uusi huone alkaa puhtaalta pöydältä: isäntä on ainoa pelaaja eikä heittoja ole.
       function crIsValidNewRoom() {
-        let c = incoming().cricket;
+        return crIsFresh(incoming());
+      }
+
+      // Sama tarkistus koskee uutta huonetta ja uusintaottelua.
+      function crIsFresh(d) {
+        let c = d.cricket;
         let uid = request.auth.uid;
-        return incoming().hostUserId == uid &&
-          incoming().roomCode == roomCode &&
-          incoming().status == 'waiting' &&
-          incoming().connectedPlayers.size() == 1 &&
-          incoming().connectedPlayers[0].userId == uid &&
+        return d.hostUserId == uid &&
+          d.roomCode == roomCode &&
+          d.status == 'waiting' &&
+          d.connectedPlayers.size() == 1 &&
+          d.connectedPlayers[0].userId == uid &&
           c.game == 'cricket' &&
           c.isFinished == false &&
           c.activePlayerIndex == 0 &&
@@ -682,6 +715,18 @@ service cloud.firestore {
           c.points.keys().hasOnly([uid]) && c.points[uid] == 0 &&
           c.events.size() == 0 && c.turns.size() == 0 && c.currentTurnDarts.size() == 0 &&
           !('forfeitedPlayerIds' in c);
+      }
+
+      // Uusinta: päättynyt huone palaa odotustilaan isäntä ainoana pelaajana, ja muut liittyvät uudelleen.
+      // Cricketin muunnelma (tavallinen tai Cut-Throat) pysyy samana. Luovuttanut isäntä ei voi aloittaa uusintaa.
+      function crIsHostRematching() {
+        return existing().hostUserId == crMe() &&
+          existing().status == 'finished' &&
+          !(crMe() in crEx().get('forfeitedPlayerIds', [])) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'connectedPlayers', 'cricket', 'version', 'updatedAt']) &&
+          incoming().connectedPlayers[0] == existing().connectedPlayers[0] &&
+          crIn().get('variant', 'standard') == crEx().get('variant', 'standard') &&
+          crIsFresh(incoming());
       }
 
       // Toimenpide A: uusi pelaaja liittyy odottavaan huoneeseen ja lisää vain itsensä.
@@ -913,7 +958,8 @@ service cloud.firestore {
       allow list: if isAdmin();
       allow create: if isSignedIn() && isValidId(roomCode) && prIsValidNewRoom();
       allow update: if isSignedIn() &&
-        (isAdmin() || prIsJoining() || prIsHostStarting() || prIsPlaying() || prIsLeaving() || prIsMarkingGone() || prIsRemovingIdle());
+        (isAdmin() || prIsJoining() || prIsHostStarting() || prIsPlaying() || prIsLeaving() || prIsMarkingGone() || prIsRemovingIdle() ||
+          prIsHostRematching());
       // Huoneen poistaa isäntä, ylläpitäjä tai viimeisenä jäänyt pelaaja (jottei huone jää tietokantaan):
       // kaikki muut ovat joko poistuneet huoneesta tai pelanneet loppuun ja sulkeneet näkymän (leftIds).
       allow delete: if isSignedIn() && (existing().hostUserId == request.auth.uid || isAdmin() ||
@@ -970,6 +1016,31 @@ service cloud.firestore {
           !existing().states.keys().hasAny([uid]) &&
           incoming().states.diff(existing().states).affectedKeys().hasOnly([uid]) &&
           prCleanState(incoming().states[uid], uid, existing().game);
+      }
+
+      // Toimenpide G: kun kaikki huoneessa olevat ovat pelanneet loppuun, isäntä palauttaa huoneen odotustilaan
+      // samalla pelillä. Isäntä jää ainoaksi pelaajaksi puhtaalla tilalla, ja muut liittyvät uudelleen.
+      function prIsHostRematching() {
+        let uid = request.auth.uid;
+        return incoming().diff(existing()).affectedKeys()
+            .hasOnly(['status', 'connectedPlayers', 'states', 'leftIds', 'version', 'updatedAt']) &&
+          existing().hostUserId == uid &&
+          existing().status == 'playing' &&
+          (prDoneAt(0) && prDoneAt(1) && prDoneAt(2) && prDoneAt(3) && prDoneAt(4) && prDoneAt(5)) &&
+          incoming().status == 'waiting' &&
+          incoming().game == existing().game &&
+          incoming().connectedPlayers.size() == 1 &&
+          incoming().connectedPlayers[0].userId == uid &&
+          incoming().connectedPlayers[0] in existing().connectedPlayers &&
+          !('leftIds' in incoming()) &&
+          incoming().states.keys().hasOnly([uid]) &&
+          prCleanState(incoming().states[uid], uid, existing().game);
+      }
+
+      // Huoneen k:s pelaaja (jos on) on pelannut oman pelinsä loppuun.
+      function prDoneAt(k) {
+        return existing().connectedPlayers.size() <= k ||
+          existing().states[existing().connectedPlayers[k].userId].isFinished == true;
       }
 
       // Toimenpide B: isäntä käynnistää pelin vähintään kahdella pelaajalla.

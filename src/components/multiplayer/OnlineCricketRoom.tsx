@@ -8,6 +8,7 @@ import { CricketGameView } from '../game/CricketGameView';
 import { ForfeitBar } from './ForfeitControls';
 import { useOnUnmount } from './useOnUnmount';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
+import { RematchControls } from './RematchControls';
 import { forfeiterRecord, hasForfeited } from '../../engine/forfeit';
 
 interface OnlineCricketRoomProps {
@@ -48,7 +49,27 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
     const unsubscribe = FirestoreService.subscribeToCricketRoom(
       initialRoom.roomCode,
       (updated) => {
+        const previous = roomRef.current;
+        roomRef.current = updated;
         setRoom(updated);
+        // Isäntä aloitti uusinnan: tulosnäkymässä vielä oleva pelaaja liittyy takaisin omilla tiedoillaan.
+        const myRow = previous.connectedPlayers.find((p) => p.userId === userId);
+        if (
+          previous.status === 'finished' &&
+          updated.status === 'waiting' &&
+          myRow &&
+          !updated.connectedPlayers.some((p) => p.userId === userId)
+        ) {
+          FirestoreService.joinCricketRoom(updated.roomCode, {
+            id: userId,
+            nickname: myRow.name,
+            firstName: myRow.name,
+            avatarColor: myRow.avatarColor
+          }).catch((err) => {
+            console.warn('Uusintaan liittyminen epäonnistui:', err);
+            onExitRef.current(isFi ? 'Uusintaan liittyminen epäonnistui.' : 'Could not join the rematch.');
+          });
+        }
         if (updated.cricket.isFinished && !savedRef.current.has(updated.cricket.id)) {
           savedRef.current.add(updated.cricket.id);
           onFinishedRef.current(updated.cricket);
@@ -181,6 +202,15 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
           onFinish={handleLeave}
           onRematch={handleLeave}
           onAbandon={handleLeave}
+          resultExtra={
+            room.cricket.players.some((p) => p.id === userId) && !hasForfeited(room.cricket, room.hostUserId) ? (
+              <RematchControls
+                isHost={isHost}
+                onRematch={() => FirestoreService.rematchCricketRoom(room.roomCode, userId)}
+                language={language}
+              />
+            ) : undefined
+          }
         />
       </div>
     );

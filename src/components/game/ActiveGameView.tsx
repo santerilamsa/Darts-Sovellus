@@ -55,6 +55,8 @@ interface ActiveGameViewProps {
   preferredDoubles?: number[];
   // [AI] Lopettaa keskeneräisen paikallisen pelin tallentamatta sitä. Puuttuu verkkopelissä.
   onAbandon?: () => void;
+  // Verkkopelin voittoikkunan lisäsisältö (uusintaottelu).
+  resultExtra?: React.ReactNode;
 }
 
 /** Displays the current score, turn darts, checkout suggestions and scoring controls.  @remarks Code provenance requires author verification. */
@@ -72,7 +74,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   celebrationsEnabled = true,
   checkoutAlternatives = 1, // [A]
   preferredDoubles = [],
-  onAbandon // [AI]
+  onAbandon,
+  resultExtra
 }) => {
   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
   // [AI] Lopeta peli -vahvistusikkunan näkyvyys.
@@ -970,6 +973,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
             </div>
 
             <div className="flex flex-col gap-2.5">
+              {resultExtra}
               <button
                 type="button"
                 onClick={onExit}

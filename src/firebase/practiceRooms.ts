@@ -13,7 +13,7 @@ import {
 import { db, handleFirestoreError, OperationType } from './config';
 import { UserProfile } from '../types/darts';
 import { createDuelState, DuelGame, DuelPlayerState } from '../engine/practiceDuel';
-import type { OnlinePracticeRoom } from './roomTypes';
+import type { OnlinePracticeRoom, RoomJoiner } from './roomTypes';
 
 /** [AI] Onko jokainen muu pelaaja jo sulkenut näkymän (tai huoneessa ei ole muita)? */
 const othersGone = (room: OnlinePracticeRoom, userId: string) =>
@@ -50,7 +50,7 @@ export const practiceRooms = {
   },
 
   /** Liittyy harjoitushuoneeseen. Palauttaa null, jos huonetta ei ole. */
-  async joinPracticeRoom(roomCode: string, user: UserProfile): Promise<OnlinePracticeRoom | null> {
+  async joinPracticeRoom(roomCode: string, user: RoomJoiner): Promise<OnlinePracticeRoom | null> {
     const roomPath = `onlinePracticeRooms/${roomCode}`;
     try {
       const roomRef = doc(db, 'onlinePracticeRooms', roomCode);
@@ -217,6 +217,39 @@ export const practiceRooms = {
         if (data.leftIds?.includes(userId)) return;
         transaction.update(roomRef, {
           leftIds: [...(data.leftIds ?? []), userId],
+          version: (data.version || 1) + 1,
+          updatedAt: Date.now()
+        });
+      });
+    } catch (error) {
+      handleFirestoreError(error, OperationType.UPDATE, roomPath);
+    }
+  },
+
+  /**
+   * Uusinta, kun kaikki huoneessa olevat ovat pelanneet loppuun: huone palaa odotustilaan samalla pelillä
+   * isäntä ainoana pelaajana. Näkymän jo sulkeneet (leftIds) eivät palaa; muut liittyvät automaattisesti.
+   */
+  async rematchPracticeRoom(roomCode: string, hostUserId: string): Promise<void> {
+    const roomPath = `onlinePracticeRooms/${roomCode}`;
+    try {
+      const roomRef = doc(db, 'onlinePracticeRooms', roomCode);
+      await runTransaction(db, async (transaction) => {
+        const snap = await transaction.get(roomRef);
+        if (!snap.exists()) throw new Error('Huonetta ei löytynyt');
+        const data = snap.data() as OnlinePracticeRoom;
+        if (data.status !== 'playing' || data.hostUserId !== hostUserId) return;
+        const hostRow = data.connectedPlayers.find((p) => p.userId === hostUserId);
+        if (!hostRow) throw new Error('Isäntä ei ole huoneessa');
+        if (!data.connectedPlayers.every((p) => data.states[p.userId]?.isFinished)) {
+          throw new Error('Kaikki eivät ole vielä pelanneet loppuun');
+        }
+        const states = { [hostUserId]: createDuelState(data.game, hostUserId, hostRow.name) };
+        transaction.update(roomRef, {
+          status: 'waiting',
+          connectedPlayers: [hostRow],
+          states: JSON.parse(JSON.stringify(states)),
+          leftIds: deleteField(),
           version: (data.version || 1) + 1,
           updatedAt: Date.now()
         });
