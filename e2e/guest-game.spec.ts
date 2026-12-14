@@ -430,3 +430,11 @@ test('Uusi ottelu: heittojärjestystä voi vaihtaa nuolilla', async ({ page }) =
   // Toinen heittää ensin: hänen nimensä on vuorossa olevan pelaajan kohdalla.
   await expect(page.getByText('Toinen').first()).toBeVisible();
 });
+
+test('Kirjautumisnäkymässä on Google-kirjautuminen sekä kirjautumisessa että rekisteröitymisessä', async ({ page }) => {
+  await page.goto('/');
+  const google = page.getByRole('button', { name: /Jatka Google-tilillä|Continue with Google/ });
+  await expect(google).toBeVisible();
+  await page.getByRole('button', { name: /^(Rekisteröidy|Register)$/ }).click();
+  await expect(google).toBeVisible();
+});

@@ -93,9 +93,10 @@ export function useAuthSync(actions: AuthSyncActions): void {
       // [AI] Väliaikainen profiili Firebase-tilin tiedoista. Käytetään, jos pilviprofiilia ei saada (esim. ei verkkoa).
       const fallbackProfile: UserProfile = {
         id: user.uid,
-        firstName: registrationHint?.firstName || user.displayName || '',
-        lastName: registrationHint?.lastName || '',
-        nickname: registrationHint?.nickname || user.displayName || user.email?.split('@')[0] || '',
+        firstName: registrationHint?.firstName || user.displayName?.split(' ')[0] || '',
+        lastName: registrationHint?.lastName || user.displayName?.split(' ').slice(1).join(' ') || '',
+        // Ei Googlen koko nimeä: lempinimi näkyy julkisesti (tulostaulu, verkkopeli), kuten syncUserProfilessa.
+        nickname: registrationHint?.nickname || user.email?.split('@')[0] || '',
         email: user.email || '',
         avatarColor: '#10b981',
         joinedAt: Date.now()
