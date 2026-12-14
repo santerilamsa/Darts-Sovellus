@@ -29,6 +29,8 @@ interface CricketGameViewProps {
   onAbandon: () => void;
   // [AI] Verkkopeli: oma pelaajatunnus. Tikat voi syöttää vain omalla vuorolla, eikä kumoaminen ole käytössä.
   myPlayerId?: string;
+  // Verkkopelin tulosnäkymän lisäsisältö (uusintaottelu).
+  resultExtra?: React.ReactNode;
 }
 
 /** Merkintöjen symboli: / = 1, X = 2, suljettu = ympyröity X. */
@@ -51,7 +53,8 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
   onFinish,
   onRematch,
   onAbandon,
-  myPlayerId
+  myPlayerId,
+  resultExtra
 }) => {
   const isFi = language === 'fi';
   const [confirmAbandon, setConfirmAbandon] = useState(false);
@@ -225,6 +228,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
               );
             })}
           </div>
+          {resultExtra && <div className="max-w-sm mx-auto pt-2">{resultExtra}</div>}
           <div className="flex flex-wrap justify-center gap-2 pt-2">
             {!online && (
               <button

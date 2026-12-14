@@ -15,6 +15,7 @@ import { ActiveGameView } from '../game/ActiveGameView';
 import { ForfeitBar, ForfeitConfirm } from './ForfeitControls';
 import { useOnUnmount } from './useOnUnmount';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
+import { RematchControls } from './RematchControls';
 import { forfeiterRecord, hasForfeited, remainingPlayers } from '../../engine/forfeit';
 import {
   Globe,
@@ -106,6 +107,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   currentRoomStatusRef.current = currentRoom?.status;
   const currentRoomHostRef = useRef<string | undefined>(undefined);
   currentRoomHostRef.current = currentRoom?.hostUserId;
+  const profileRef = useRef(profile);
+  profileRef.current = profile;
 
   // Listen to room updates
   useEffect(() => {
@@ -114,9 +117,25 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     const unsubscribe = FirestoreService.subscribeToRoom(
       currentRoom.roomCode,
       (updatedRoom) => {
+        const previousStatus = currentRoomStatusRef.current;
+        currentRoomStatusRef.current = updatedRoom.status;
         setCurrentRoom(updatedRoom);
         // [AI] Kaikki pelaajat saavat päättyneen ottelun historiaansa, ei vain voittavan heiton tekijä.
         if (updatedRoom.matchState) saveFinishedMatchOnce(updatedRoom.matchState);
+        // Isäntä aloitti uusinnan: tulosnäkymässä vielä oleva pelaaja liittyy takaisin samaan huoneeseen.
+        const uid = currentUser?.uid;
+        if (
+          previousStatus === 'finished' &&
+          updatedRoom.status === 'waiting' &&
+          uid &&
+          !updatedRoom.connectedPlayers.some((p) => p.userId === uid)
+        ) {
+          FirestoreService.joinRoom(updatedRoom.roomCode, { ...profileRef.current, id: uid }).catch((err) => {
+            console.warn('Uusintaan liittyminen epäonnistui:', err);
+            setCurrentRoom(null);
+            setErrorMsg(isFi ? 'Uusintaan liittyminen epäonnistui.' : 'Could not join the rematch.');
+          });
+        }
       },
       () => {
         // [AI] Huone poistui (isäntä lähti): palataan aulaan ja kerrotaan syy, ellei peli ollut jo päättynyt.
@@ -501,6 +520,17 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           onExit={handleLeaveRoom}
           currentUserId={currentUser?.uid}
           isOnlineGame={true}
+          resultExtra={
+            currentUser &&
+            currentRoom.matchState.players.some((p) => p.id === currentUser.uid) &&
+            !hasForfeited(currentRoom.matchState, currentRoom.hostUserId) ? (
+              <RematchControls
+                isHost={currentRoom.hostUserId === currentUser.uid}
+                onRematch={() => FirestoreService.rematchRoom(currentRoom.roomCode, currentUser.uid)}
+                language={language}
+              />
+            ) : undefined
+          }
           canOnlineUndo={!!currentUser && currentRoom.undo?.by === currentUser.uid}
           onOnlineUndo={async () => {
             if (!currentUser) return;

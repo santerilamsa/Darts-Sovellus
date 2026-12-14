@@ -1,9 +1,12 @@
 /** @file Verkkohuoneiden dokumenttien tyypit. */
 
 import { Timestamp } from 'firebase/firestore';
-import { MatchState, CricketState } from '../types/darts';
+import { MatchState, CricketState, UserProfile } from '../types/darts';
 import { UndoSnapshot } from '../engine/matchCompact';
 import { DuelGame, DuelPlayerState } from '../engine/practiceDuel';
+
+/** Liittyjän tiedot huoneeseen: uusinnassa ne otetaan pelaajan omalta riviltä, joten koko profiilia ei tarvita. */
+export type RoomJoiner = Pick<UserProfile, 'id' | 'nickname' | 'firstName' | 'avatarColor'>;
 
 export interface OnlineRoomData {
   // Tila ennen viimeisintä heittoa. Vain heittäjä (by) voi palauttaa sen, kunnes seuraava heitto tai luovutus
