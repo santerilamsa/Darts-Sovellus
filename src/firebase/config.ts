@@ -1,8 +1,8 @@
 /** @file Initializes Firebase and exposes authentication and database helpers. Code provenance requires author verification. */
 
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from 'firebase/auth';
-import { getFirestore, doc, getDocFromServer } from 'firebase/firestore';
+import { connectAuthEmulator, getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, signOut } from 'firebase/auth';
+import { connectFirestoreEmulator, getFirestore, doc, getDocFromServer } from 'firebase/firestore';
 import rawConfig from '../../firebase-applet-config.json';
 
 // Resolves configuration from firebase-applet-config.json with optional VITE_* env overrides
@@ -21,6 +21,23 @@ const app = getApps().length === 0 ? initializeApp(activeFirebaseConfig) : getAp
 // CRITICAL: Must pass firestoreDatabaseId
 export const db = getFirestore(app, activeFirebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
+
+// Kahden tilin e2e-testit (npm run test:e2e:emulator) ajetaan paikallisia emulaattoreita vasten, jotta oikeaan
+// tietokantaan ei synny testitilejä eikä -huoneita. Tuotantokäännöksessä muuttuja puuttuu, eikä tämä tee mitään.
+const env = typeof import.meta !== 'undefined' ? import.meta.env : undefined;
+const firestoreEmulatorPort =
+  env?.VITE_USE_FIREBASE_EMULATORS === 'true' ? Number(env.VITE_FIRESTORE_EMULATOR_PORT || 8080) : null;
+if (firestoreEmulatorPort !== null) {
+  connectAuthEmulator(auth, `http://127.0.0.1:${env?.VITE_AUTH_EMULATOR_PORT || 9099}`, { disableWarnings: true });
+  connectFirestoreEmulator(db, '127.0.0.1', firestoreEmulatorPort);
+}
+
+/** Firestoren REST-osoite dokumenteille (välilehden sulkemisen keepalive-pyyntö), emulaattoritilassa emulaattoriin. */
+export const firestoreRestBase = () =>
+  (firestoreEmulatorPort !== null ? `http://127.0.0.1:${firestoreEmulatorPort}` : 'https://firestore.googleapis.com') +
+  `/v1/projects/${activeFirebaseConfig.projectId}` +
+  `/databases/${activeFirebaseConfig.firestoreDatabaseId || '(default)'}/documents`;
+
 export const googleProvider = new GoogleAuthProvider();
 // Google kysyy aina tilin: uloskirjautumisen jälkeen voi vaihtaa toiseen Google-tiliin.
 googleProvider.setCustomParameters({ prompt: 'select_account' });

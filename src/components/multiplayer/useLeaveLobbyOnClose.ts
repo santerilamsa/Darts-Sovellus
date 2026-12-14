@@ -1,16 +1,12 @@
 /** @file Poistaa pelaajan odottavasta huoneesta, kun välilehti suljetaan tai sivu ladataan uudelleen. */
 
 import { useEffect, useRef } from 'react';
-import { activeFirebaseConfig, auth } from '../../firebase/config';
+import { auth, firestoreRestBase } from '../../firebase/config';
 import { lobbyExit, sendLobbyExit, type LobbyRoom } from '../../firebase/leaveOnClose';
 
 // Kirjautumistunniste haetaan valmiiksi, koska sivun sulkeutuessa ei ehditä odottaa sen hakua.
 // Tunniste on voimassa tunnin; kirjasto uusii sen tarvittaessa.
 const TOKEN_REFRESH_MS = 10 * 60 * 1000;
-
-const restBase = () =>
-  `https://firestore.googleapis.com/v1/projects/${activeFirebaseConfig.projectId}` +
-  `/databases/${activeFirebaseConfig.firestoreDatabaseId || '(default)'}/documents`;
 
 /**
  * `getTarget` palauttaa huoneen viimeisimmän tilan. Käynnissä olevaan peliin ei kosketa: siitä poistuminen on
@@ -49,7 +45,7 @@ export function useLeaveLobbyOnClose(getTarget: () => LobbyRoom | null, userId: 
       if (event.persisted || !tokenRef.current || auth.currentUser?.uid !== userId) return;
       const target = getTargetRef.current();
       const exit = target && lobbyExit(target, userId);
-      if (exit) sendLobbyExit(exit, restBase(), tokenRef.current);
+      if (exit) sendLobbyExit(exit, firestoreRestBase(), tokenRef.current);
     };
     window.addEventListener('pagehide', onPageHide);
     return () => {
