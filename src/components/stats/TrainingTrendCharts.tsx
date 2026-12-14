@@ -1,9 +1,15 @@
 /** @file Harjoituspelien kehityskaaviot ja ennätykset tilastosivulla, legikaavioiden alla samalla tyylillä. */
 
-import React from 'react';
+import React, { useState } from 'react';
 import { Target, Trophy } from 'lucide-react';
 import { TrainingSession } from '../../types/darts';
-import { computeTrainingTrends, TrainingSeries, TrainingSeriesId } from '../../engine/trainingTrends';
+import {
+  computeTrainingTrends,
+  filterTrainingSource,
+  TrainingSeries,
+  TrainingSeriesId,
+  TrainingSource
+} from '../../engine/trainingTrends';
 import { CATCH40_COUNT } from '../../engine/catch40';
 import { TrendChart } from './LegTrendCharts';
 
@@ -12,7 +18,7 @@ interface TrainingTrendChartsProps {
   playerId: string;
   // Montako viimeisintä peliä kukin kaavio näyttää (asetuksista).
   limit: number;
-  // Tilastosivun ajanjakso: 0 = kaikki. Ajanjaksoa rajattaessa ennätys on jakson paras tulos.
+  // Tilastosivun ajanjakso: 0 = kaikki. Rajattaessa ennätyksen tilalla näytetään valinnan paras tulos.
   since: number;
   language?: 'fi' | 'en';
 }
@@ -32,12 +38,13 @@ const TEXTS: Record<TrainingSeriesId, { title: string; fi: string; en: string; u
 const formatDate = (ms: number, isFi: boolean) =>
   new Date(ms).toLocaleDateString(isFi ? 'fi-FI' : 'en-GB', { day: 'numeric', month: 'numeric', year: 'numeric' });
 
-const RecordLine: React.FC<{ series: TrainingSeries; periodLimited: boolean; isFi: boolean }> = ({ series, periodLimited, isFi }) => {
+// Rajattu = ajanjakso tai pelipaikka on valittu, jolloin paras tulos ei ole kaikkien aikojen ennätys.
+const RecordLine: React.FC<{ series: TrainingSeries; limited: boolean; isFi: boolean }> = ({ series, limited, isFi }) => {
   const label =
     series.recordKind === 'highestCheckout'
       ? isFi ? 'Korkein lopetus' : 'Highest checkout'
-      : periodLimited
-        ? isFi ? 'Jakson paras' : 'Best in period'
+      : limited
+        ? isFi ? 'Paras valinnalla' : 'Best in selection'
         : isFi ? 'Ennätys' : 'Record';
   return (
     <div className="mt-2 flex items-center justify-between gap-2 text-xs" data-testid={`training-record-${series.id}`}>
@@ -60,21 +67,50 @@ const RecordLine: React.FC<{ series: TrainingSeries; periodLimited: boolean; isF
 /** Harjoituspelien kehitys: yksi kaavio jokaiselle pelatulle harjoituspelille. */
 export const TrainingTrendCharts: React.FC<TrainingTrendChartsProps> = ({ history, playerId, limit, since, language = 'fi' }) => {
   const isFi = language === 'fi';
+  const [source, setSource] = useState<TrainingSource>('all');
   const inPeriod = since > 0 ? history.filter((s) => (s.finishedAt ?? s.updatedAt) >= since) : history;
-  const series = computeTrainingTrends(inPeriod, playerId);
+  const series = computeTrainingTrends(filterTrainingSource(inPeriod, source), playerId);
+  const limited = since > 0 || source !== 'all';
+  const sources: { id: TrainingSource; fi: string; en: string }[] = [
+    { id: 'all', fi: 'Kaikki', en: 'All' },
+    { id: 'local', fi: 'Tällä laitteella', en: 'On this device' },
+    { id: 'online', fi: 'Verkossa pelatut', en: 'Played online' }
+  ];
 
   return (
     <div className="space-y-4" data-testid="training-trends">
-      <div className="flex items-center gap-2">
-        <Target className="w-4 h-4 text-stone-500" />
-        <h3 className="eyebrow">{isFi ? 'Harjoituspelien kehitys' : 'Training Progress'}</h3>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <Target className="w-4 h-4 text-stone-500" />
+          <h3 className="eyebrow">{isFi ? 'Harjoituspelien kehitys' : 'Training Progress'}</h3>
+        </div>
+        <div className="flex gap-1" role="group" aria-label={isFi ? 'Pelipaikka' : 'Where played'}>
+          {sources.map((o) => (
+            <button
+              key={o.id}
+              type="button"
+              onClick={() => setSource(o.id)}
+              aria-pressed={source === o.id}
+              data-testid={`training-source-${o.id}`}
+              className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors min-h-[36px] ${
+                source === o.id ? 'bg-chalk text-ink' : 'bg-raised text-stone-400 hover:text-chalk'
+              }`}
+            >
+              {isFi ? o.fi : o.en}
+            </button>
+          ))}
+        </div>
       </div>
 
       {series.length === 0 ? (
         <div className="bg-panel border border-line rounded-xl p-6 text-center text-xs text-stone-500">
-          {isFi
-            ? 'Ei vielä loppuun pelattuja harjoituspelejä. Kehitys ja ennätykset näkyvät täällä, kun pelaat Harjoittelu-sivulla.'
-            : 'No completed training games yet. Progress and records appear here once you play on the Training page.'}
+          {source === 'online'
+            ? isFi
+              ? 'Ei vielä loppuun pelattuja verkkoharjoituksia. Halve-It, Around the Clock, Shanghai ja JDC pelataan verkossa Verkkomoninpeli-sivulla.'
+              : 'No completed online training games yet. Halve-It, Around the Clock, Shanghai and JDC can be played online on the Multiplayer page.'
+            : isFi
+              ? 'Ei vielä loppuun pelattuja harjoituspelejä. Kehitys ja ennätykset näkyvät täällä, kun pelaat Harjoittelu-sivulla.'
+              : 'No completed training games yet. Progress and records appear here once you play on the Training page.'}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -89,7 +125,7 @@ export const TrainingTrendCharts: React.FC<TrainingTrendChartsProps> = ({ histor
                 limit={limit}
                 lowerIsBetter={s.lowerIsBetter}
                 isFi={isFi}
-                footer={<RecordLine series={s} periodLimited={since > 0} isFi={isFi} />}
+                footer={<RecordLine series={s} limited={limited} isFi={isFi} />}
               />
             );
           })}

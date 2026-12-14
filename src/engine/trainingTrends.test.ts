@@ -1,11 +1,13 @@
 // Yksikkötestit harjoituspelien kehityssarjoille ja ennätyksille (ajetaan npm test -komennolla).
 
-import { computeTrainingTrends } from './trainingTrends';
+import { computeTrainingTrends, filterTrainingSource, isOnlineTraining } from './trainingTrends';
 import { createBobs27 } from './bobs27';
 import { createAtc } from './atc';
 import { createCatch40 } from './catch40';
 import { createCheckout121 } from './checkout121';
 import { createHalveIt } from './halveit';
+import { createShanghaiPractice } from './shanghaiJdc';
+import { createDuelState } from './practiceDuel';
 import type { TrainingSession } from '../types/darts';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -88,6 +90,23 @@ export function runTrainingTrendsTests(): { allPassed: boolean; results: { name:
   });
   const catchSeries = computeTrainingTrends([catch40(40), catch40(10)], 'p1').find((s) => s.id === 'catch40');
   check('Catch 40: vain täydet pelit', catchSeries?.points.length === 1 && catchSeries.record?.value === 20);
+
+  // Verkkopelien tunnistus: uusi online-merkintä ja vanhojen verkkotilojen kentät (hits, score).
+  const localAtc = createAtc('p1', 'P', false, at(1));
+  const localShanghai = createShanghaiPractice('p1', 'P', at(1));
+  const localHalve = createHalveIt('p1', 'P', at(1));
+  check('paikalliset eivät ole verkkopelejä', !isOnlineTraining(localAtc) && !isOnlineTraining(localShanghai) && !isOnlineTraining(localHalve));
+  check('online-merkintä tunnistetaan', isOnlineTraining({ ...localHalve, online: true }));
+  check('vanha verkko-ATC tunnistetaan', isOnlineTraining(createDuelState('atc', 'p1', 'P', at(1))));
+  check('vanha verkko-Shanghai ja JDC tunnistetaan', isOnlineTraining(createDuelState('shanghai_practice', 'p1', 'P', at(1))) && isOnlineTraining(createDuelState('jdc', 'p1', 'P', at(1))));
+  check('Bob\'s 27 on aina paikallinen', !isOnlineTraining(bobs(10, 1)));
+
+  const mixed: TrainingSession[] = [halve(100, true), { ...halve(400, true), online: true } as TrainingSession];
+  const onlineOnly = computeTrainingTrends(filterTrainingSource(mixed, 'online'), 'p1').find((s) => s.id === 'halveit');
+  const localOnly = computeTrainingTrends(filterTrainingSource(mixed, 'local'), 'p1').find((s) => s.id === 'halveit');
+  check('suodatin: verkossa pelatut', onlineOnly?.points.length === 1 && onlineOnly.record?.value === 400);
+  check('suodatin: tällä laitteella', localOnly?.points.length === 1 && localOnly.record?.value === 100);
+  check('suodatin: kaikki', filterTrainingSource(mixed, 'all').length === 2);
 
   return { allPassed: results.every((r) => r.passed), results };
 }

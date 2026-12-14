@@ -476,7 +476,8 @@ export default function App() {
 
   // [AI] Päättynyt verkkoharjoituspeli (Halve-It, Around the Clock) tallennetaan harjoitushistoriaan koskematta käynnissä olevaan yksinpeliin.
   const handleSaveOnlineTraining = (session: TrainingSession) => {
-    StorageService.saveCompletedTraining(session);
+    // Merkintä vasta historiaan: huoneen tilaan sitä ei lisätä, koska Firestore-säännöt rajaavat sen kentät.
+    StorageService.saveCompletedTraining({ ...session, online: true } as TrainingSession);
     setTrainingHistory(StorageService.getTrainingHistory());
   };
 
