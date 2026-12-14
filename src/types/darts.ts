@@ -262,6 +262,7 @@ export interface AtcState {
   createdAt: number;
   updatedAt: number;
   finishedAt?: number;
+  online?: boolean; // pelattu verkkoharjoitushuoneessa (merkitään vasta historiaan tallennettaessa)
 }
 
 /** Catch 40 -pelin tila: 40 kohdetta (61–100), kullekin kolme tikkaa. Yritys käyttää samaa rakennetta kuin 121. */
@@ -300,6 +301,7 @@ export interface HalveItState {
   createdAt: number;
   updatedAt: number;
   finishedAt?: number;
+  online?: boolean; // pelattu verkkoharjoitushuoneessa (merkitään vasta historiaan tallennettaessa)
 }
 
 /**
@@ -318,6 +320,7 @@ export interface ShanghaiPracticeState {
   createdAt: number;
   updatedAt: number;
   finishedAt?: number;
+  online?: boolean; // pelattu verkkoharjoitushuoneessa (merkitään vasta historiaan tallennettaessa)
 }
 
 /** JDC Challenge: Shanghai 10–15, tuplat D1–D20 ja Bull, Shanghai 15–20. Tikkojen merkitys kuten Shanghai-harjoituksessa. */
@@ -333,6 +336,7 @@ export interface JdcState {
   createdAt: number;
   updatedAt: number;
   finishedAt?: number;
+  online?: boolean; // pelattu verkkoharjoitushuoneessa (merkitään vasta historiaan tallennettaessa)
 }
 
 /** Kaikkien harjoituspelien tila (laajenee uusilla peleillä). */

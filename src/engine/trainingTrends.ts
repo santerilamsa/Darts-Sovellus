@@ -42,6 +42,25 @@ export interface TrainingSeries {
   recordKind?: 'highestCheckout';
 }
 
+/**
+ * Pelattiinko harjoitus verkossa. Ennen online-merkintää tallennetut verkkopelit tunnistetaan kentistä, jotka vain
+ * verkkohuone lisää (Around the Clockin hits, Shanghain ja JDC:n score); vanhaa verkko-Halve-Itiä ei voi tunnistaa.
+ */
+export function isOnlineTraining(s: TrainingSession): boolean {
+  if ('online' in s && s.online === true) return true;
+  if (s.game === 'atc') return s.hits !== undefined;
+  if (s.game === 'shanghai_practice' || s.game === 'jdc') return s.score !== undefined;
+  return false;
+}
+
+/** Tilastosivun suodatin: kaikki, vain paikalliset tai vain verkossa pelatut harjoitukset. */
+export type TrainingSource = 'all' | 'local' | 'online';
+
+export function filterTrainingSource(history: TrainingSession[], source: TrainingSource): TrainingSession[] {
+  if (source === 'all') return history;
+  return history.filter((s) => isOnlineTraining(s) === (source === 'online'));
+}
+
 const finishedAt = (s: TrainingSession) => s.finishedAt ?? s.updatedAt;
 
 const dayLabel = (ms: number) => {
