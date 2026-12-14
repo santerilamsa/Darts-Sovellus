@@ -10,7 +10,8 @@ import {
   getDocsFromServer,
   query,
   where,
-  deleteDoc
+  deleteDoc,
+  deleteField
 } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { db, handleFirestoreError, OperationType } from './config';
@@ -32,7 +33,14 @@ export const userData = {
 
       if (snap.exists()) {
         const data = snap.data();
+        // Vanha Google-profiili, jonka nimimerkiksi tuli automaattisesti sähköpostin alkuosa: kysytään kerran oikea.
+        const isGoogleOnly =
+          user.providerData.some((p) => p.providerId === 'google.com') &&
+          !user.providerData.some((p) => p.providerId === 'password');
+        const needsNickname =
+          data.needsNickname === true || (isGoogleOnly && data.nicknameChosen !== true && data.nickname === emailName);
         return {
+          ...(needsNickname ? { needsNickname: true } : {}),
           id: user.uid,
           firstName: data.firstName || currentProfile?.firstName || user.displayName?.split(' ')[0] || emailName,
           lastName: data.lastName || currentProfile?.lastName || user.displayName?.split(' ').slice(1).join(' ') || '',
@@ -44,7 +52,9 @@ export const userData = {
         };
       }
 
-      // Create new profile record
+      // Rekisteröitymislomakkeelta tulee nimimerkki. Google-kirjautumisessa sitä ei ole, joten se kysytään
+      // ennen kuin profiili näkyy muille: julkista profiilia ei luoda vielä.
+      const needsNickname = !currentProfile?.nickname || currentProfile.needsNickname === true;
       const newProfile: UserProfile = {
         id: user.uid,
         firstName: currentProfile?.firstName || user.displayName?.split(' ')[0] || emailName,
@@ -52,10 +62,12 @@ export const userData = {
         nickname: currentProfile?.nickname || emailName,
         email: user.email || '',
         avatarColor: currentProfile?.avatarColor || '#10b981',
-        joinedAt: Date.now()
+        joinedAt: Date.now(),
+        ...(needsNickname ? { needsNickname: true } : {})
       };
 
       await setDoc(userRef, {
+        ...(needsNickname ? { needsNickname: true } : {}),
         id: newProfile.id,
         firstName: newProfile.firstName,
         lastName: newProfile.lastName,
@@ -65,6 +77,8 @@ export const userData = {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString()
       });
+
+      if (needsNickname) return newProfile;
 
       // Synchronize sanitized public profile (No email, no real names)
       const publicRef = doc(db, 'publicProfiles', user.uid);
@@ -97,6 +111,9 @@ export const userData = {
           lastName: profile.lastName,
           nickname: profile.nickname,
           avatarColor: profile.avatarColor,
+          // Tallennettu nimimerkki on käyttäjän oma valinta, joten sitä ei enää kysytä.
+          needsNickname: deleteField(),
+          nicknameChosen: true,
           updatedAt: now
         },
         { merge: true }

@@ -394,4 +394,6 @@ export interface UserProfile {
   email: string;
   avatarColor: string;
   joinedAt: number;
+  /** Google-tilillä luotu profiili, jolle ei ole vielä valittu nimimerkkiä. Sovellus kysyy sen ennen käyttöä. */
+  needsNickname?: boolean;
 }
