@@ -128,13 +128,27 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   const profileRef = useRef(profile);
   profileRef.current = profile;
 
+  // Huone, josta pelaaja on juuri poistunut. Kuuntelija voi vielä saada poistumisen jälkeisen päivityksen ennen
+  // kuin React ehtii purkaa sen, ja ilman tätä päivitys palauttaisi pelaajan huoneeseen.
+  const exitedRoomRef = useRef<string | null>(null);
+  const currentRoomCodeRef = useRef<string | undefined>(undefined);
+  currentRoomCodeRef.current = currentRoom?.roomCode;
+  const exitRoom = () => {
+    exitedRoomRef.current = currentRoomCodeRef.current ?? null;
+    setCurrentRoom(null);
+  };
+
   // Listen to room updates
   useEffect(() => {
     if (!currentRoom?.roomCode) return;
+    const code = currentRoom.roomCode;
+    // Samaan huoneeseen voi liittyä myöhemmin uudelleen.
+    if (exitedRoomRef.current === code) exitedRoomRef.current = null;
 
     const unsubscribe = FirestoreService.subscribeToRoom(
-      currentRoom.roomCode,
+      code,
       (updatedRoom) => {
+        if (exitedRoomRef.current === code) return;
         const previousStatus = currentRoomStatusRef.current;
         currentRoomStatusRef.current = updatedRoom.status;
         setCurrentRoom(updatedRoom);
@@ -210,10 +224,10 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       } catch (err) {
         console.warn('Huoneesta poistuminen epäonnistui:', err);
       }
-      setCurrentRoom(null);
+      exitRoom();
       return;
     }
-    setCurrentRoom(null);
+    exitRoom();
     // Luovuttaneen isännän päättyneen huoneen voi poistaa kuka tahansa pelaaja (säännöt sallivat sen).
     const hostLeft = !!match && hasForfeited(match, room?.hostUserId ?? '');
     const canDelete =
@@ -240,7 +254,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       const next = await FirestoreService.forfeitRoomPlayer(room.roomCode, currentUser.uid);
       saveFinishedMatchOnce(next.isFinished ? next : forfeiterRecord(next));
       setConfirmForfeit(false);
-      setCurrentRoom(null);
+      exitRoom();
     } catch (err) {
       console.error(err);
       setConfirmForfeit(false);

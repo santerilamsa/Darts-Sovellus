@@ -10,6 +10,7 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:e2e": "playwright test",
+    "test:e2e:emulator": "firebase emulators:exec --only auth,firestore --project darts-sovellus \"playwright test -c playwright.emulator.config.ts\"",
     "test:rules:emulator": "firebase emulators:exec --only firestore --project darts-sovellus \"tsx test/firestore-rules.spec.ts\"",
     "test": "tsx test/run-tests.ts",
     "test:sync": "tsx -e \"import { runCloudSyncTests } from './src/engine/cloudSync.test'; runCloudSyncTests().then((r) => { console.log('CloudSync:', r.allPassed); if (!r.allPassed) { console.error(r.results.filter((x) => !x.passed)); process.exit(1); } });\"",

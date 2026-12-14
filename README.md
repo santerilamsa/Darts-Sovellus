@@ -46,3 +46,12 @@ Sovellus on PWA, eli sen voi asentaa suoraan selaimesta ilman sovelluskauppaa. O
 - Vierastila ilman kirjautumista; vieraana pelatut pelit siirtyvät tilille kirjautuessa
 - Asennettava PWA, joka toimii vieraspeleissä myös ilman verkkoa
 - Harjoitusottelut eivät vaikuta tilastoihin eikä tulostauluun
+
+## Testit
+
+- `npm run lint` ja `npm test`: tyyppitarkistus ja yksikkötestit
+- `npm run test:e2e`: selaintestit vierastilassa (ei Firebasea)
+- `npm run test:rules:emulator`: Firestore-säännöt emulaattorissa
+- `npm run test:e2e:emulator`: verkkopeli kahdella tai kolmella tilillä Auth- ja Firestore-emulaattoria vasten (luovutus, aikakatkaisu, aulasta poistuminen, uusinta, katsoja, kutsulinkki, Cricket, verkkoharjoitus, asetusten synkronointi). Testitilit luodaan emulaattoriin, joten oikeaan tietokantaan ei kirjoiteta mitään.
+
+Emulaattorit vaativat Javan (JDK 21). Jos oletusportit (8080, 9099) ovat varattuja, aja emulaattorit omalla asetustiedostolla ja kerro portit testeille muuttujilla `EMU_FIRESTORE_PORT` ja `EMU_AUTH_PORT`.
