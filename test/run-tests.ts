@@ -15,6 +15,7 @@ import { runCricketTests } from '../src/engine/cricket.test';
 import { runDoubleStatsTests } from '../src/engine/doubleStats.test';
 import { runGuestMatchTests } from '../src/engine/guestMatches.test';
 import { runHalveItTests } from '../src/engine/halveit.test';
+import { runInviteLinkTests } from '../src/engine/inviteLink.test';
 import { runLeaderboardTests } from '../src/engine/leaderboard.test';
 import { runLegTrendsTests } from '../src/engine/legTrends.test';
 import { runMatchCompactTests } from '../src/engine/matchCompact.test';
@@ -58,6 +59,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   LeaveOnClose: runLeaveOnCloseTests,
   Bot: runBotTests,
   TurnTotal: runTurnTotalTests,
+  InviteLink: runInviteLinkTests,
   Voice: runVoiceCommandTests,
   // Viimeisenä: muokkaa globaaleja olioita testin ajaksi.
   CloudSync: runCloudSyncTests

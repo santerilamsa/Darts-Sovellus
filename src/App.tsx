@@ -40,6 +40,7 @@ import { saveUserSettings } from './firebase/userSettings'; // [A]
 
 import { deviceSettings } from './engine/settings';
 import { GUEST_PLAYER_ID } from './engine/guestMatches';
+import { clearPendingInvite, takeInviteFromLocation } from './engine/inviteLink';
 import {
   flushPendingUploads,
   mergeMatches,
@@ -60,7 +61,9 @@ const TrainingView = lazy(() => import('./components/training/TrainingView').the
 
 /** Coordinates authentication, navigation, settings and the active match.  @remarks Code provenance requires author verification. */
 export default function App() {
-  const [currentPage, setCurrentPage] = useState<string>('dashboard');
+  // Kutsulinkillä avattu huonekoodi odottaa, kunnes verkkopelinäkymä liittyy huoneeseen.
+  const [pendingInvite, setPendingInvite] = useState<string | null>(() => takeInviteFromLocation());
+  const [currentPage, setCurrentPage] = useState<string>(() => (pendingInvite ? 'multiplayer' : 'dashboard'));
   const [currentUser, setCurrentUser] = useState<User | null>(null);
   // Profiili on null, kunnes käyttäjä on kirjautunut (ei oletusprofiilia).
   const [profile, setProfile] = useState<UserProfile | null>(StorageService.getProfile());
@@ -575,6 +578,11 @@ export default function App() {
 
         {currentPage === 'multiplayer' && (
           <MultiplayerView
+            inviteCode={pendingInvite}
+            onInviteHandled={() => {
+              clearPendingInvite();
+              setPendingInvite(null);
+            }}
             onMatchActiveChange={setIsInOnlineMatch}
             preferredDoubles={settings.preferredDoubles}
             checkoutAlternatives={settings.checkoutAlternatives}

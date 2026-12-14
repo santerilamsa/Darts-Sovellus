@@ -16,6 +16,7 @@ import { ForfeitBar, ForfeitConfirm } from './ForfeitControls';
 import { useOnUnmount } from './useOnUnmount';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 import { RematchControls } from './RematchControls';
+import { InviteLinkButton } from './InviteLinkButton';
 import { forfeiterRecord, hasForfeited, remainingPlayers } from '../../engine/forfeit';
 import {
   Globe,
@@ -43,6 +44,10 @@ interface MultiplayerViewProps {
   onFinishTraining?: (state: DuelPlayerState) => void;
   // Kertoo, onko x01-verkko-ottelu näkyvissä (sovellus piilottaa silloin mobiilin alapalkin).
   onMatchActiveChange?: (active: boolean) => void;
+  // Kutsulinkillä (?huone=) avattu huonekoodi: liitytään heti, kun käyttäjä on kirjautunut.
+  inviteCode?: string | null;
+  // Kutsu on käytetty (onnistui tai ei), joten sovellus unohtaa sen.
+  onInviteHandled?: () => void;
 }
 
 // [AI] Huonekoodi kryptografisesti satunnaisista merkeistä. Sekoittuvat merkit (0/O, 1/I/L) on jätetty pois.
@@ -64,7 +69,9 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   checkoutAlternatives,
   onFinishCricket,
   onFinishTraining,
-  onMatchActiveChange
+  onMatchActiveChange,
+  inviteCode,
+  onInviteHandled
 }) => {
   const [roomCodeInput, setRoomCodeInput] = useState('');
   const [currentRoom, setCurrentRoom] = useState<OnlineRoomData | null>(null);
@@ -335,9 +342,11 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   };
 
   /** Validates the room code and joins the waiting room.  @remarks Code provenance requires author verification. */
-  const handleJoinRoom = async () => {
+  const handleJoinRoom = () => joinByCode(roomCodeInput);
+
+  const joinByCode = async (code: string) => {
     if (!currentUser) return;
-    const cleanCode = roomCodeInput.trim().toUpperCase();
+    const cleanCode = code.trim().toUpperCase();
     if (!cleanCode) return;
 
     setErrorMsg(null);
@@ -379,6 +388,19 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       setIsJoining(false);
     }
   };
+
+  // Kutsulinkki: liitytään kerran, kun käyttäjä on kirjautunut eikä ole jo jossain huoneessa.
+  const inviteUsedRef = useRef(false);
+  const inRoom = !!(currentRoom || currentCricketRoom || currentPracticeRoom);
+  useEffect(() => {
+    if (!inviteCode || !currentUser || inviteUsedRef.current) return;
+    inviteUsedRef.current = true;
+    onInviteHandled?.();
+    // Jo avoinna olevasta huoneesta ei siirrytä toiseen huomaamatta: koodi jää kenttään, josta sen voi käyttää itse.
+    setRoomCodeInput(inviteCode);
+    if (!inRoom) void joinByCode(inviteCode);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [inviteCode, currentUser]);
 
   /** Starts the hosted online match.  @remarks Code provenance requires author verification. */
   const handleStartRoomMatch = async () => {
@@ -606,6 +628,13 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           <h3 className="text-lg font-semibold text-chalk">
             {isFi ? 'Kirjaudu sisään pelataksesi verkossa' : 'Sign in to play online'}
           </h3>
+          {inviteCode && (
+            <p className="text-sm text-accent" data-testid="invite-pending">
+              {isFi
+                ? `Sinut on kutsuttu huoneeseen ${inviteCode}. Liityt siihen kirjautumisen jälkeen.`
+                : `You have been invited to room ${inviteCode}. You will join it after signing in.`}
+            </p>
+          )}
           <p className="text-xs text-stone-400 max-w-md mx-auto">
             {isFi
               ? 'Verkkomoninpeli ja pilvipohjainen tilastojen synkronointi edellyttävät kirjautumista.'
@@ -640,6 +669,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                 >
                   {copiedCode ? <Check className="w-4 h-4 text-stone-500" /> : <Copy className="w-4 h-4" />}
                 </button>
+                <InviteLinkButton roomCode={currentRoom.roomCode} language={language} />
               </div>
               {/* [AI] Ottelun säännöt näkyvät myös liittyneille pelaajille */}
               <p className="text-xs text-stone-400 mt-2" data-testid="room-rules">

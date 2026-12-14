@@ -9,6 +9,7 @@ import { ForfeitBar } from './ForfeitControls';
 import { useOnUnmount } from './useOnUnmount';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 import { RematchControls } from './RematchControls';
+import { InviteLinkButton } from './InviteLinkButton';
 import { forfeiterRecord, hasForfeited } from '../../engine/forfeit';
 
 interface OnlineCricketRoomProps {
@@ -236,6 +237,7 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
               >
                 {copied ? <Check className="w-4 h-4 text-stone-500" /> : <Copy className="w-4 h-4" />}
               </button>
+              <InviteLinkButton roomCode={room.roomCode} language={language} />
             </div>
           </div>
           <button
