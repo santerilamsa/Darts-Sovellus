@@ -10,6 +10,7 @@ import {
   EmailAuthProvider,
   deleteUser,
   updateProfile,
+  sendEmailVerification,
   GoogleAuthProvider,
   reauthenticateWithPopup,
   User
@@ -24,6 +25,8 @@ export interface RegistrationInput {
   nickname: string;
   email: string;
   password: string;
+  /** Vahvistusviestin kieli. */
+  language?: 'fi' | 'en';
 }
 
 /**
@@ -55,11 +58,30 @@ export async function registerWithEmail(input: RegistrationInput): Promise<User>
     const credential = await createUserWithEmailAndPassword(auth, input.email.trim(), input.password);
     // Tallennetaan lempinimi myös Firebase-tilin näyttönimeksi.
     await updateProfile(credential.user, { displayName: input.nickname.trim() });
+    // Vahvistusviestin epäonnistuminen ei kaada rekisteröintiä: viestin voi lähettää uudelleen profiilista.
+    await sendVerificationEmail(credential.user, input.language).catch((err) =>
+      console.warn('Vahvistusviestin lähetys epäonnistui:', err)
+    );
     return credential.user;
   } catch (error) {
     registrationHint = null; // Rekisteröinti epäonnistui, vihjettä ei tarvita.
     throw error;
   }
+}
+
+/** Lähettää vahvistuslinkin käyttäjän sähköpostiin valitulla kielellä. */
+export async function sendVerificationEmail(user: User, language: 'fi' | 'en' = 'fi'): Promise<void> {
+  auth.languageCode = language;
+  await sendEmailVerification(user);
+}
+
+/**
+ * Hakee vahvistustilan palvelimelta. Firebase päivittää tilan vasta, kun käyttäjän tiedot ladataan uudelleen,
+ * joten linkin avaaminen toisessa välilehdessä näkyy tässä vasta tämän jälkeen.
+ */
+export async function refreshEmailVerified(user: User): Promise<boolean> {
+  await user.reload();
+  return user.emailVerified;
 }
 
 /** Kirjaa olemassa olevan käyttäjän sisään sähköpostilla ja salasanalla.  @remarks Code provenance requires author verification. */
