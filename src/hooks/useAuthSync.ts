@@ -99,7 +99,13 @@ export function useAuthSync(actions: AuthSyncActions): void {
         nickname: registrationHint?.nickname || user.email?.split('@')[0] || '',
         email: user.email || '',
         avatarColor: '#10b981',
-        joinedAt: Date.now()
+        joinedAt: Date.now(),
+        // Google-tilillä ei ole rekisteröitymisen nimimerkkiä: se kysytään, vaikka pilviprofiilia ei nyt saataisi.
+        ...(!registrationHint?.nickname &&
+        user.providerData.some((p) => p.providerId === 'google.com') &&
+        !user.providerData.some((p) => p.providerId === 'password')
+          ? { needsNickname: true }
+          : {})
       };
 
       // Kirjautunut käyttäjä on aina pelaajalistan ensimmäinen pelaaja.

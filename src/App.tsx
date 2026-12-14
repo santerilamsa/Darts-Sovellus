@@ -25,6 +25,7 @@ import { aggregatePlayerStats } from './engine/playerStats';
 import { auth, logoutUser } from './firebase/config';
 import { FirestoreService } from './firebase/service';
 import { AuthView } from './components/auth/AuthView';
+import { NicknameSetup } from './components/auth/NicknameSetup';
 import { Sidebar } from './components/navigation/Sidebar';
 import { MobileNav } from './components/navigation/MobileNav';
 import { MobileMenuDrawer } from './components/navigation/MobileMenuDrawer';
@@ -228,6 +229,29 @@ export default function App() {
           setSettings(next);
           StorageService.saveSettings(next);
         }}
+      />
+    );
+  }
+
+  // Ensimmäinen Google-kirjautuminen: nimimerkki valitaan ennen kuin mitään näytetään muille.
+  if (currentUser && profile.needsNickname) {
+    const chooseNickname = async (nickname: string) => {
+      const { needsNickname: _pending, ...rest } = profile;
+      const updated: UserProfile = { ...rest, nickname };
+      // Pilvitallennus ensin: jos se epäonnistuu, valinta kysytään uudelleen eikä profiili jää puolitiehen.
+      await FirestoreService.updateUserProfile(currentUser.uid, updated);
+      if (auth.currentUser?.uid !== updated.id) return;
+      setProfile(updated);
+      StorageService.saveProfile(updated);
+      const updatedPlayers = players.map((p) => (p.id === updated.id ? { ...p, name: nickname } : p));
+      setPlayers(updatedPlayers);
+      StorageService.savePlayers(updatedPlayers);
+    };
+    return (
+      <NicknameSetup
+        language={settings.language}
+        onSubmit={chooseNickname}
+        onLogout={() => void logoutUser()}
       />
     );
   }
