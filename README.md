@@ -1,4 +1,4 @@
-# 🎯 Darts Pro
+# 🎯 Darts Sovellus
 
 Darts-pistelaskuri ja tilastosovellus selaimeen. Sovelluksessa voi pelata virallisia x01- ja Cricket-otteluita, harjoitella yksin tai kaverin kanssa ja pelata verkossa huonekoodilla. Se seuraa kehitystä tilastojen ja lämpökartan avulla. Käyttöliittymä on suomeksi ja englanniksi, ja sovelluksen voi asentaa puhelimeen PWA:na.
 
