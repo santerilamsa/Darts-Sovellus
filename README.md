@@ -8,6 +8,8 @@ Darts-pistelaskuri ja tilastosovellus selaimeen. Sovelluksessa voi pelata virall
 
 ![Etusivu: avaintilastot, osumat ja viimeisimmät ottelut](docs/kuvat/etusivu.webp)
 
+![Käynnissä oleva 501-ottelu: jäljellä olevat pisteet, edellinen vuoro ja lopetussuositus](docs/kuvat/peli.png)
+
 | Pelaajatilastot ja kehityskaavio | Heittojen lämpökartta |
 |---|---|
 | ![Pelaajatilastot, vuoropisteiden jakauma ja kehitys otteluittain](docs/kuvat/tilastot.webp) | ![Lämpökartta ja osumatilasto sektoreittain](docs/kuvat/lampokartta.webp) |
