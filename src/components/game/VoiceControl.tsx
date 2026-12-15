@@ -29,6 +29,9 @@ interface VoiceControlProps {
   onMcpCall: (call: McpCall) => McpReply;
 }
 
+/** Ääniohjaus on toistaiseksi piilotettu pelinäkymästä. Koodi säilyy: true palauttaa napit näkyviin. */
+export const VOICE_CONTROL_ENABLED = false;
+
 const BRIDGE_URL = 'http://127.0.0.1:3917';
 
 // Silta kuuntelee vain tätä konetta, joten nappi näytetään vain paikallisesti ajettavassa sovelluksessa.

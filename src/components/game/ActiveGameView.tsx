@@ -15,7 +15,7 @@ import { getCheckoutAlternatives, getCheckoutRoute } from '../../engine/checkout
 import { resolvePreferredDoubles } from '../../engine/settings';
 import { sounds } from '../../engine/audio';
 import { ScoringKeypad } from './ScoringKeypad';
-import { McpCall, McpReply, VoiceControl } from './VoiceControl';
+import { McpCall, McpReply, VOICE_CONTROL_ENABLED, VoiceControl } from './VoiceControl';
 import { describeRemaining, VoiceCommand } from '../../engine/voiceCommands';
 import { Celebration180 } from './Celebration180';
 import { NineDarterCelebration } from './NineDarterCelebration';
@@ -862,8 +862,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
           </div>
         )}
 
-        {/* Ääniohjaus ja MCP: vain paikallisessa pelissä */}
-        {!isOnlineGame && <VoiceControl isFi={isFi} onCommand={runCommand} onMcpCall={runMcpCall} />}
+        {/* Ääniohjaus ja MCP: vain paikallisessa pelissä (toistaiseksi piilotettu, ks. VOICE_CONTROL_ENABLED) */}
+        {VOICE_CONTROL_ENABLED && !isOnlineGame && <VoiceControl isFi={isFi} onCommand={runCommand} onMcpCall={runMcpCall} />}
 
         {/* Turn Status Notice for Online Matches */}
         {spectator && (
