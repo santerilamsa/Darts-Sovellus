@@ -59,8 +59,6 @@ Darts-pistelaskuri ja tilastosovellus selaimeen. Sovelluksessa voi pelata virall
 - `npm run test:rules:emulator`: Firestore-säännöt emulaattorissa
 - `npm run test:e2e:emulator`: verkkopeli kahdella tai kolmella tilillä Auth- ja Firestore-emulaattoria vasten (luovutus, aikakatkaisu, aulasta poistuminen, uusinta, katsoja, kutsulinkki, Cricket, verkkoharjoitus, asetusten synkronointi). Testitilit luodaan emulaattoriin, joten oikeaan tietokantaan ei kirjoiteta mitään.
 
-Emulaattorit vaativat Javan (JDK 21). Jos oletusportit (8080, 9099) ovat varattuja, aja emulaattorit omalla asetustiedostolla ja kerro portit testeille muuttujilla `EMU_FIRESTORE_PORT` ja `EMU_AUTH_PORT`.
-
 ## CI ja julkaisu
 
 | Työnkulku | Milloin | Mitä tekee |
@@ -70,28 +68,3 @@ Emulaattorit vaativat Javan (JDK 21). Jos oletusportit (8080, 9099) ovat varattu
 | `firebase-hosting-merge.yml` | push mainiin | ajaa tarkistukset ja julkaisee sivuston sekä Firestore-säännöt tuotantoon |
 
 Kaikki muutokset tehdään omissa haaroissaan, ja ne yhdistetään mainiin pull requestin kautta.
-
-## Paikallinen kehitys
-
-```powershell
-npm install
-npm run dev
-```
-
-Sovellus käynnistyy osoitteeseen <http://localhost:3000>.
-
-## Asennus puhelimeen tai tabletille
-
-Sovellus on PWA, eli sen voi asentaa suoraan selaimesta ilman sovelluskauppaa. Osoite on <https://darts-sovellus.web.app>.
-
-### Android (Chrome)
-
-1. Avaa osoite Chromessa.
-2. Avaa valikko (⋮) oikeasta yläkulmasta.
-3. Valitse **Asenna sovellus** (joissain puhelimissa **Lisää aloitusnäytölle**) ja vahvista.
-
-### iPhone ja iPad (Safari)
-
-1. Avaa osoite Safarissa.
-2. Paina **Jaa**-painiketta (neliö, josta lähtee nuoli ylös).
-3. Valitse **Lisää Koti-valikkoon** ja paina **Lisää**.
