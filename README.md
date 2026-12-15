@@ -46,7 +46,6 @@ Darts-pistelaskuri ja tilastosovellus selaimeen. Sovelluksessa voi pelata virall
 - Tilastot: 3 tikan keskiarvo, ensimmäiset 9 tikkaa ja checkout-% otteluittain, kehityskaavio trendiviivalla, ottelun tietoruutu, tuplatilastot ja suosikkituplien vertailu, lämpökartta
 - Checkout-ehdotukset: enintään kolme suosikkituplaa ja 0–3 vaihtoehtoista reittiä
 - Verkkomoninpeli huonekoodilla: x01 (kaikki aloitus- ja lopetussäännöt sekä best of), Cricket sekä Halve-It, Around the Clock, Shanghai ja JDC Challenge kaksintaisteluna
-- Ääniohjaus x01-peliin (esim. "heitin 85", "tupla 20", "peru") ja MCP-palvelin, jonka kautta tekoälyagentti voi kirjata heittoja (`mcp/`)
 - Julkinen tulostaulu: kirjautuneet pelaajat näkevät toistensa 301/501-yhteenvedot
 - Vierastila ilman kirjautumista; vieraana pelatut pelit siirtyvät tilille kirjautuessa
 - Asennettava PWA, joka toimii vieraspeleissä myös ilman verkkoa
