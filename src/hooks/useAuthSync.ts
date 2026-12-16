@@ -1,6 +1,6 @@
 /** @file Kirjautumistilan kuuntelu: profiilin, asetusten ja otteluiden synkronointi pilven kanssa kirjautuessa,
  * vierastilan pelien siirto tilille ja edellisen käyttäjän tietojen siivous. */
-import { useEffect, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
 import type { AppSettings, CricketState, MatchState, Player, TrainingSession, UserProfile } from '../types/darts';
 import type { PartyGameState } from '../engine/storage';
@@ -9,8 +9,8 @@ import { auth } from '../firebase/config';
 import { FirestoreService } from '../firebase/service';
 import { consumeRegistrationHint } from '../firebase/auth';
 import { fetchIsAdmin } from '../firebase/roles';
-import { fetchUserSettings, saveUserSettings } from '../firebase/userSettings';
-import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch } from '../engine/guestMatches';
+import type { SettingsSync } from '../engine/settingsSync';
+import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch, selectGuestMatches } from '../engine/guestMatches';
 import { flushPendingUploads, mergeMatches, queueMatchUpload } from '../engine/cloudSync';
 
 /** Sovelluksen tila, jota kirjautuminen päivittää. */
@@ -29,8 +29,8 @@ export interface AuthSyncActions {
   setActiveParty: Dispatch<SetStateAction<PartyGameState | null>>;
   setCricketHistory: Dispatch<SetStateAction<CricketState[]>>;
   setMatchHistory: Dispatch<SetStateAction<MatchState[]>>;
-  setSettings: Dispatch<SetStateAction<AppSettings>>;
-  settingsEditCountRef: MutableRefObject<number>;
+  settingsSync: SettingsSync;
+  applyCloudSettings: (settings: AppSettings) => void;
   resetAccountSettings: () => void;
   applyCloudMatches: (userId: string, cloudMatches: MatchState[], first?: MatchState[]) => void;
 }
@@ -52,8 +52,8 @@ export function useAuthSync(actions: AuthSyncActions): void {
     setActiveParty,
     setCricketHistory,
     setMatchHistory,
-    setSettings,
-    settingsEditCountRef,
+    settingsSync,
+    applyCloudSettings,
     resetAccountSettings,
     applyCloudMatches
   } = actions;
@@ -63,10 +63,14 @@ export function useAuthSync(actions: AuthSyncActions): void {
     const unsubscribe = onAuthStateChanged(auth, async (user) => {
       setCurrentUser(user);
       setHistorySyncedFor(null);
+      settingsSync.reset(user?.uid ?? null);
       // [A] Admin-tila nollataan aina ensin; oikeus haetaan vain kirjautuneelle.
       setIsAdmin(false);
       if (user) {
-        fetchIsAdmin(user.uid).then(setIsAdmin);
+        // Tili on voinut vaihtua haun aikana: vanha vastaus ei saa antaa oikeutta seuraavalle.
+        fetchIsAdmin(user.uid).then((admin) => {
+          if (auth.currentUser?.uid === user.uid) setIsAdmin(admin);
+        });
       }
 
       // Ei kirjautunutta käyttäjää: nollataan profiili, jolloin näytetään kirjautumisnäkymä.
@@ -138,9 +142,7 @@ export function useAuthSync(actions: AuthSyncActions): void {
         if (stored?.id === user.uid) baseProfile = stored;
         // Vierastilassa pelatut valmiit ottelut otetaan talteen ennen tyhjennystä ja siirretään tilille.
         const guestMatches =
-          stored?.id === GUEST_PLAYER_ID
-            ? StorageService.getMatchHistory().filter((m) => m.isFinished)
-            : [];
+          stored?.id === GUEST_PLAYER_ID ? selectGuestMatches(StorageService.getMatchHistory()) : [];
         // [AI] Vierastilassa pelatut harjoitukset siirretään samalla tavalla käyttäjän nimiin.
         if (stored?.id === GUEST_PLAYER_ID) {
           const adoptedTraining = StorageService.getTrainingHistory().map((t) =>
@@ -187,22 +189,9 @@ export function useAuthSync(actions: AuthSyncActions): void {
 
         // [A] Käyttäjän omat asetukset pilvestä: ne seuraavat käyttäjää laitteelta toiselle.
         // Jos pilvessä ei vielä ole asetuksia, tallennetaan sinne tämän selaimen asetukset.
-        const editsBeforeFetch = settingsEditCountRef.current;
-        fetchUserSettings(user.uid)
-          .then((cloudSettings) => {
-            if (isStale()) return;
-            // [AI] Käyttäjä ehti muuttaa asetuksia haun aikana: oma muutos voittaa (se tallennetaan pilveen erikseen).
-            if (settingsEditCountRef.current !== editsBeforeFetch) return;
-            if (cloudSettings) {
-              setSettings(cloudSettings);
-              StorageService.saveSettings(cloudSettings);
-            } else {
-              saveUserSettings(user.uid, StorageService.getSettings()).catch((err) =>
-                console.warn('User settings upload failed:', err)
-              );
-            }
-          })
-          // [AI] Haku epäonnistui: pilven asetuksiin ei kosketa, käytetään tämän selaimen asetuksia.
+        // Haun epäonnistuessa pilveen ei kirjoiteta; haku yritetään uudelleen seuraavan muutoksen yhteydessä.
+        settingsSync
+          .sync(user.uid, StorageService.getSettings, applyCloudSettings)
           .catch((err) => console.warn('User settings load failed:', err));
 
         const ownPlayer = applyOwnPlayer(syncedProfile);

@@ -26,6 +26,7 @@ import { runPartyGameTests } from '../src/engine/partyGames.test';
 import { runPracticeDuelTests } from '../src/engine/practiceDuel.test';
 import { runScoringTests } from '../src/engine/scoring.test';
 import { runSettingsTests } from '../src/engine/settings.test';
+import { runSettingsSyncTests } from '../src/engine/settingsSync.test';
 import { runShanghaiJdcTests } from '../src/engine/shanghaiJdc.test';
 import { runStorageTests } from '../src/engine/storage.test';
 import { runTrainingDuelTests } from '../src/engine/trainingDuel.test';
@@ -39,6 +40,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   Firebase: runFirebaseIntegrationTests,
   Rules: runSecurityRulesSimulationTests,
   Settings: runSettingsTests,
+  SettingsSync: runSettingsSyncTests,
   LegTrends: runLegTrendsTests,
   Checkout: runCheckoutTests,
   Doubles: runDoubleStatsTests,

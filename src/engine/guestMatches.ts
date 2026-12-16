@@ -5,6 +5,14 @@ import { CricketState, MatchState } from '../types/darts';
 export const GUEST_PLAYER_ID = 'guest_local';
 
 /**
+ * Vierastilasta tilille siirrettävät ottelut: valmiit, joissa vierailija itse pelasi. Muistissa voi olla
+ * myös toisen tilin otteluita (istunto päättynyt ilman uloskirjautumista), eikä niitä saa siirtää.
+ */
+export function selectGuestMatches(history: MatchState[]): MatchState[] {
+  return history.filter((m) => m.isFinished && m.players.some((p) => p.id === GUEST_PLAYER_ID));
+}
+
+/**
  * Vaihtaa ottelun vierailijatunnuksen kirjautuneen käyttäjän tunnukseen kaikkialla
  * (pelaajalista, pisteet, vuorot, legit ja erät) ja päivittää pelaajan nimen.
  * Palauttaa uuden kopion, alkuperäinen ottelu ei muutu.

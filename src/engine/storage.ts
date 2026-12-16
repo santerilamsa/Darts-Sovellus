@@ -5,6 +5,7 @@ import { compactMatch, hydrateMatch } from './matchCompact';
 import type { ShanghaiState } from './shanghai';
 import type { KillerState } from './killer';
 import type { TrainingDuelState } from './trainingDuel';
+import { GUEST_PLAYER_ID } from './guestMatches';
 
 /** Lähetysjonon rivi. match on mukana, kun ottelu on otettu talteen käyttäjän tietoja tyhjennettäessä. */
 interface PendingUpload {
@@ -12,6 +13,9 @@ interface PendingUpload {
   matchId: string;
   match?: MatchState;
 }
+
+/** Onko pelaaja tämän laitteen paikallinen pelaaja (kaveri, botti tai vierailija) eikä kirjautunut tili. */
+const isLocalPlayerId = (id: string) => id === GUEST_PLAYER_ID || /^(player|friend|bot)_/.test(id);
 
 /** Keskeneräinen seurapeli. */
 export type PartyGameState = ShanghaiState | KillerState;
@@ -265,8 +269,20 @@ export class StorageService {
    */
   static removeAccountData(userId: string): void {
     this.removePendingUploadsFor(userId);
+    this.removePlayerHistory(userId);
+  }
+
+  /**
+   * Poistaa käyttäjän harjoitukset ja Cricket-pelit. Cricket-pelistä, jossa käyttäjä ei pelannut, poistetaan
+   * vain paikallisten pelaajien keskinäiset: toisen tilin pelit säilyvät.
+   */
+  private static removePlayerHistory(userId: string): void {
     this.saveTrainingHistory(this.getTrainingHistory().filter((s) => s.playerId !== userId));
-    this.saveCricketHistory(this.getCricketHistory().filter((g) => !g.players.some((p) => p.id === userId)));
+    this.saveCricketHistory(
+      this.getCricketHistory().filter(
+        (g) => !g.players.some((p) => p.id === userId) && g.players.some((p) => !isLocalPlayerId(p.id))
+      )
+    );
   }
 
   /** Onko käyttäjän vanhat 701/1001-ottelut jo lisätty lähetysjonoon tällä laitteella. */
@@ -279,15 +295,19 @@ export class StorageService {
     safeSetItem(LONG_BACKFILL_KEY, [safeGetItem(LONG_BACKFILL_KEY), userId].filter(Boolean).join(','));
   }
 
-  /** Removes saved match history.  @remarks Code provenance requires author verification. */
+  /** Tyhjentää käyttäjän (tai vierailijan) historian. Ilman tunnusta tyhjennetään kaikki (testit). */
   static clearHistory(userId?: string): void {
     // [AI] Keskeneräinen peli ei ole historiaa: se säilyy, kun pelattujen otteluiden historia tyhjennetään.
     safeRemoveItem(MATCH_HISTORY_KEY);
     // [AI] Muiden käyttäjien talteen otetut, lähettämättömät ottelut säilyvät.
     const others = this.readPendingUploads().filter((p) => p.match && p.userId !== userId);
     safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(others));
-    safeRemoveItem(TRAINING_HISTORY_KEY);
-    safeRemoveItem(CRICKET_HISTORY_KEY);
+    if (userId) {
+      this.removePlayerHistory(userId);
+    } else {
+      safeRemoveItem(TRAINING_HISTORY_KEY);
+      safeRemoveItem(CRICKET_HISTORY_KEY);
+    }
   }
 
   // [AI] Harjoituspelit: keskeneräinen peli ja päättyneiden pelien historia.

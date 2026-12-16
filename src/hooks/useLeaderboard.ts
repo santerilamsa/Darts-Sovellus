@@ -29,6 +29,8 @@ export function useLeaderboard({ currentPage, currentUser, profile, authReady, m
   useEffect(() => {
     if (!currentUser || !profile || profile.id !== currentUser.uid || !authReady) return;
     if (historySyncedFor !== currentUser.uid) return;
+    // Ennen nimimerkin valintaa profiilin nimenä on sähköpostin alkuosa, joka ei saa näkyä julkisesti.
+    if (profile.needsNickname) return;
     const entry = buildLeaderboardEntry(
       matchHistory,
       currentUser.uid,

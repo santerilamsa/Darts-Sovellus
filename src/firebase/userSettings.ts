@@ -3,7 +3,7 @@
 // [A] Kirjautuneen käyttäjän asetusten tallennus Firestoreen (users/{uid}.settings).
 // Jokainen käyttäjä lukee ja kirjoittaa vain omaa dokumenttiaan; firestore.rules sallii tämän jo
 // (allow get/update: if isOwner(userId)), joten sääntöihin ei tarvita muutoksia.
-import { doc, getDoc, setDoc } from 'firebase/firestore';
+import { doc, getDocFromServer, setDoc } from 'firebase/firestore';
 import { db } from './config';
 import { AppSettings } from '../types/darts';
 import { sanitizeSettings } from '../engine/settings';
@@ -14,7 +14,8 @@ import { sanitizeSettings } from '../engine/settings';
  * tämän selaimen (mahdollisesti oletus)asetukset korvaisivat pilveen tallennetut.
  */
 export async function fetchUserSettings(uid: string): Promise<AppSettings | null> {
-  const snap = await getDoc(doc(db, 'users', uid));
+  // Palvelimelta: välimuistin vajaa dokumentti näyttäisi siltä, ettei asetuksia ole.
+  const snap = await getDocFromServer(doc(db, 'users', uid));
   const stored = snap.exists() ? snap.data().settings : undefined;
   return stored ? sanitizeSettings(stored) : null;
 }

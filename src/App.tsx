@@ -36,7 +36,8 @@ import { DashboardView } from './components/dashboard/DashboardView';
 import { ActiveGameView } from './components/game/ActiveGameView';
 import { NewGameModal } from './components/game/NewGameModal';
 
-import { saveUserSettings } from './firebase/userSettings'; // [A]
+import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; // [A]
+import { SettingsSync } from './engine/settingsSync';
 
 import { deviceSettings } from './engine/settings';
 import { GUEST_PLAYER_ID } from './engine/guestMatches';
@@ -72,8 +73,8 @@ export default function App() {
   // Vierailijatila: käyttäjä pelaa ilman kirjautumista (pelit vain tässä selaimessa).
   const [guestMode, setGuestMode] = useState<boolean>(StorageService.isGuest());
   const [settings, setSettings] = useState<AppSettings>(StorageService.getSettings());
-  // [AI] Kasvaa aina kun käyttäjä muuttaa asetuksia: kirjautumisen pilvihaku ei saa ylikirjoittaa tuoretta muutosta.
-  const settingsEditCountRef = useRef(0);
+  // Pilviasetuksiin kirjoitetaan vasta, kun ne on ensin luettu (ks. SettingsSync).
+  const [settingsSync] = useState(() => new SettingsSync(fetchUserSettings, saveUserSettings));
   const [players, setPlayers] = useState<Player[]>(StorageService.getSavedPlayers());
   const [activeMatch, setActiveMatch] = useState<MatchState | null>(StorageService.getActiveMatch());
   const [matchHistory, setMatchHistory] = useState<MatchState[]>(StorageService.getMatchHistory());
@@ -153,6 +154,13 @@ export default function App() {
   };
 
 
+  // Pilvestä haetut asetukset käyttöön tässä selaimessa.
+  const applyCloudSettings = (next: AppSettings) => {
+    setSettings(next);
+    StorageService.saveSettings(next);
+  };
+
+
   // Kirjautumistilan kuuntelu: profiilin, asetusten ja otteluiden synkronointi pilven kanssa.
   useAuthSync({
     setCurrentUser,
@@ -169,8 +177,8 @@ export default function App() {
     setActiveParty,
     setCricketHistory,
     setMatchHistory,
-    setSettings,
-    settingsEditCountRef,
+    settingsSync,
+    applyCloudSettings,
     resetAccountSettings,
     applyCloudMatches
   });
@@ -210,6 +218,28 @@ export default function App() {
   const handleLeaveGuest = () => {
     StorageService.setGuest(false);
     setGuestMode(false);
+  };
+
+  // Määritelty ennen alla olevia varhaisia return-lauseita, koska nimimerkkinäkymä käyttää tätä.
+  /** Signs out and clears the local user session.  @remarks Code provenance requires author verification. */
+  const handleLogout = async () => {
+    await logoutUser();
+    setIsAdmin(false); // [A]
+    resetLeaderboard(); // [AI] Julkiset tulostaulutiedot eivät saa jäädä näkyviin uloskirjautumisen jälkeen (vieras ei saa nähdä niitä)
+    // Tyhjennetään kirjautuneen käyttäjän tiedot muistista, jotta seuraava kirjautuja ei näe niitä.
+    StorageService.clearUserData();
+    resetAccountSettings();
+    setProfile(null);
+    setPlayers([]);
+    setActiveMatch(null);
+    setMatchHistory([]);
+    setActiveTraining(null);
+    setActiveCricket(null);
+    setActiveParty(null);
+    // Historiat luetaan uudelleen, jottei tilin poistossa poistettu data jää näkyviin muistista.
+    setTrainingHistory(StorageService.getTrainingHistory());
+    setCricketHistory(StorageService.getCricketHistory());
+    setCurrentPage('dashboard');
   };
 
   // Odotetaan, että Firebase kertoo onko käyttäjä kirjautunut.
@@ -254,7 +284,7 @@ export default function App() {
       <NicknameSetup
         language={settings.language}
         onSubmit={chooseNickname}
-        onLogout={() => void logoutUser()}
+        onLogout={() => void handleLogout()}
       />
     );
   }
@@ -410,7 +440,7 @@ export default function App() {
 
   /** Applies settings and persists them for the current user.  @remarks Code provenance requires author verification. */
   const handleUpdateSettings = (updated: AppSettings) => {
-    settingsEditCountRef.current += 1;
+    settingsSync.markChanged(settings, updated);
     setSettings(updated);
     StorageService.saveSettings(updated);
 
@@ -420,7 +450,9 @@ export default function App() {
       const uid = currentUser.uid;
       if (settingsSaveTimer.current) clearTimeout(settingsSaveTimer.current);
       settingsSaveTimer.current = setTimeout(() => {
-        saveUserSettings(uid, updated).catch((err) => console.warn('User settings save failed:', err));
+        settingsSync
+          .sync(uid, StorageService.getSettings, applyCloudSettings)
+          .catch((err) => console.warn('User settings save failed:', err));
       }, 800);
     }
   };
@@ -434,10 +466,11 @@ export default function App() {
 
   /** Clears the locally saved match history.  @remarks Code provenance requires author verification. */
   const handleClearData = () => {
-    StorageService.clearHistory(currentUser?.uid);
+    // Muiden tilien harjoitukset ja Cricket-pelit säilyvät, joten listat luetaan uudelleen.
+    StorageService.clearHistory(currentUser?.uid ?? GUEST_PLAYER_ID);
     setMatchHistory([]);
-    setTrainingHistory([]);
-    setCricketHistory([]);
+    setTrainingHistory(StorageService.getTrainingHistory());
+    setCricketHistory(StorageService.getCricketHistory());
     // [AI] Keskeneräistä peliä ei poisteta; vain pelattujen otteluiden historia tyhjennetään.
     // [AI] Kirjautuneella käyttäjällä myös pilvikopiot poistetaan, muuten ne palaisivat seuraavassa kirjautumisessa.
     if (currentUser && !StorageService.isGuest()) {
@@ -445,27 +478,6 @@ export default function App() {
         console.warn('Cloud history delete warning:', err)
       );
     }
-  };
-
-  /** Signs out and clears the local user session.  @remarks Code provenance requires author verification. */
-  const handleLogout = async () => {
-    await logoutUser();
-    setIsAdmin(false); // [A]
-    resetLeaderboard(); // [AI] Julkiset tulostaulutiedot eivät saa jäädä näkyviin uloskirjautumisen jälkeen (vieras ei saa nähdä niitä)
-    // Tyhjennetään kirjautuneen käyttäjän tiedot muistista, jotta seuraava kirjautuja ei näe niitä.
-    StorageService.clearUserData();
-    resetAccountSettings();
-    setProfile(null);
-    setPlayers([]);
-    setActiveMatch(null);
-    setMatchHistory([]);
-    setActiveTraining(null);
-    setActiveCricket(null);
-    setActiveParty(null);
-    // Historiat luetaan uudelleen, jottei tilin poistossa poistettu data jää näkyviin muistista.
-    setTrainingHistory(StorageService.getTrainingHistory());
-    setCricketHistory(StorageService.getCricketHistory());
-    setCurrentPage('dashboard');
   };
 
   // [AI] Harjoituspelit: keskeneräinen peli säilyy sivun päivityksen yli, päättynyt tallennetaan historiaan.

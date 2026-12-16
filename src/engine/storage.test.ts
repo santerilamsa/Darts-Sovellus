@@ -54,6 +54,22 @@ export function runStorageTests(): { allPassed: boolean; results: StorageTestRes
     StorageService.getPendingUploads('p1').length === 0 && StorageService.getPendingUploads('p2').length === 1
   );
 
+  // Historian tyhjennys koskee vain omaa tiliä: toisen tilin harjoitukset ja Cricket-pelit säilyvät.
+  const friend: Player = { ...player, id: 'player_123' };
+  const bot: Player = { ...player, id: 'bot_1' };
+  StorageService.saveTrainingHistory([training('t1', 'p1'), training('t2', 'p2')]);
+  StorageService.saveCricketHistory([
+    cricket('own', [player, other]),
+    cricket('others', [other, friend]),
+    cricket('local', [friend, bot])
+  ]);
+  StorageService.clearHistory('p1');
+  check('Tyhjennys säilyttää toisen tilin harjoitukset', StorageService.getTrainingHistory().map((s) => s.id).join() === 't2');
+  check(
+    'Tyhjennys poistaa omat ja paikallisten Cricket-pelit, ei toisen tilin',
+    StorageService.getCricketHistory().map((g) => g.id).join() === 'others'
+  );
+
   // Täysi selaimen muisti: juuri tallennettu ottelu ei saa kadota historiasta, vaikka tallennus epäonnistuu.
   const g = globalThis as { window?: unknown };
   const prevWindow = g.window;
