@@ -81,6 +81,9 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
     { id: 'month', label: isFi ? 'Kuukausi' : 'Month' },
     { id: 'week', label: isFi ? 'Viikko' : 'Week' }
   ];
+  // Laskuriin ja paneeliin vain valitun pelaajan pelit: laitteen historiassa voi olla muidenkin tilien pelejä.
+  const cricketStats = computeCricketStats(cricketInPeriod, selectedPlayerId);
+  const gameCount = isCricket ? cricketStats.gamesPlayed : matches.length;
   const selectedPlayer = players.find((p) => p.id === selectedPlayerId) || players[0];
   const stats: PlayerStats = aggregatePlayerStats(
     matches,
@@ -196,8 +199,8 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
             {' · '}
             {viewOptions.find((o) => o.value === view)?.label}
             {' · '}
-            {isCricket ? cricketInPeriod.filter((g) => g.isFinished).length : matches.length}{' '}
-            {isFi ? 'ottelua' : (isCricket ? cricketInPeriod.length : matches.length) === 1 ? 'match' : 'matches'}
+            {gameCount}{' '}
+            {isFi ? 'ottelua' : gameCount === 1 ? 'match' : 'matches'}
           </p>
         </div>
 
@@ -242,7 +245,7 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
       </div>
 
       {isCricket ? (
-        <CricketStatsPanel stats={computeCricketStats(cricketInPeriod, selectedPlayerId)} isFi={isFi} />
+        <CricketStatsPanel stats={cricketStats} isFi={isFi} />
       ) : (
       <>
       {/* Metrics Row */}

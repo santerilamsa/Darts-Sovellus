@@ -1,5 +1,5 @@
 // [AI] Yksikkötestit vierasotteluiden siirrolle kirjautuneen käyttäjän nimiin (ajetaan npm test -komennolla).
-import { adoptGuestCricket, adoptGuestMatch, GUEST_PLAYER_ID } from './guestMatches';
+import { adoptGuestCricket, adoptGuestMatch, GUEST_PLAYER_ID, selectGuestMatches } from './guestMatches';
 import { createCricket, cricketThrow } from './cricket';
 import { createDartThrow, initializeMatch, processThrow } from './scoring';
 import { MatchState, Multiplier, Player } from '../types/darts';
@@ -49,6 +49,14 @@ export function runGuestMatchTests(): { allPassed: boolean; results: GuestMatchT
     adoptedCricket.players[1].id === 'friend');
   const othersGame = createCricket([cricketFriend], 1000);
   check('Cricket: muiden pelit pysyvät ennallaan', adoptGuestCricket(othersGame, 'uid1', 'S') === othersGame);
+
+  // Toisen tilin otteluita ei siirretä, vaikka ne olisivat jääneet selaimen muistiin.
+  const others = { ...match, id: 'other', isFinished: true, players: [{ ...friend, id: 'uid999' }] };
+  const unfinished = { ...match, id: 'open', isFinished: false };
+  check(
+    'Siirrettäväksi valitaan vain vierailijan omat valmiit ottelut',
+    selectGuestMatches([match, others, unfinished]).map((m) => m.id).join() === match.id
+  );
 
   return { allPassed: results.every((r) => r.passed), results };
 }
