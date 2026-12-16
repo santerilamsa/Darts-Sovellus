@@ -1,0 +1,38 @@
+# Poistaa PR:n esikatselukanavan Firebase Hostingista, kun PR suljetaan tai yhdistetään.
+# Kanavia saa olla enintään 50, ja vanhat kanavat estivät uusien PR:ien esikatselun.
+
+name: Remove Firebase preview channel on PR close
+on:
+  pull_request:
+    types: [closed]
+permissions:
+  contents: read
+jobs:
+  delete_preview:
+    # Kuten esikatselun julkaisussa: vain tämän repon omat haarat (forkeilla ei ole salaisuuksia).
+    if: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Poista PR:n esikatselukanava
+        env:
+          FIREBASE_SA: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DARTS_SOVELLUS }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          # Avaintiedosto poistetaan myös, jos vaihe epäonnistuu.
+          trap 'rm -f "$RUNNER_TEMP/firebase-sa.json"' EXIT
+          printf '%s' "$FIREBASE_SA" > "$RUNNER_TEMP/firebase-sa.json"
+          export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase-sa.json"
+          # Kanavan nimi on "pr<numero>-<haaran alku>", ja julkaisutoiminto lyhentää haaran nimen,
+          # joten kanava etsitään numeron perusteella eikä nimeä muodosteta itse.
+          channels=$(npx --yes firebase-tools@14 hosting:channel:list --project darts-sovellus --json \
+            | jq -r '.result.channels[].name | split("/") | last' | grep "^pr${PR_NUMBER}-" || true)
+          if [ -z "$channels" ]; then
+            echo "PR:llä #${PR_NUMBER} ei ole esikatselukanavaa."
+            exit 0
+          fi
+          for channel in $channels; do
+            npx --yes firebase-tools@14 hosting:channel:delete "$channel" --project darts-sovellus --force
+          done
