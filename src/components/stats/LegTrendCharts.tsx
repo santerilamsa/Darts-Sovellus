@@ -53,7 +53,8 @@ export const TrendChart: React.FC<TrendChartProps> = ({ title, subtitle, points,
         <>
           <div className="h-32 flex items-end gap-1 pt-5 pb-1 border-b border-line" role="img" aria-label={title}>
             {shown.map((p, idx) => (
-              <div key={`${p.label}-${idx}`} className="flex-1 min-w-0 flex flex-col items-center gap-1 group relative">
+              // h-full: pylvään prosenttikorkeus lasketaan sarakkeesta, muuten se jää nollaan.
+              <div key={`${p.label}-${idx}`} className="flex-1 min-w-0 h-full flex flex-col justify-end items-center gap-1 group relative">
                 <span className="text-[10px] font-mono text-stone-300 font-medium opacity-0 group-hover:opacity-100 transition-opacity absolute -top-5 whitespace-nowrap">
                   {p.value}
                   {unit}
