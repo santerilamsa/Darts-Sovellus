@@ -135,6 +135,7 @@ export const cricketRooms = {
           connectedPlayers: [hostRow],
           // Firestore ei hyväksy undefined-arvoja.
           cricket: JSON.parse(JSON.stringify(fresh)),
+          previousCricket: data.cricket,
           version: (data.version || 1) + 1,
           updatedAt: Date.now()
         });
@@ -184,6 +185,7 @@ export const cricketRooms = {
         transaction.update(ref, {
           status: 'playing',
           cricket: { ...data.cricket, updatedAt: Date.now() },
+          previousCricket: deleteField(),
           version: (data.version || 1) + 1,
           lastActionAt: serverTimestamp(),
           updatedAt: Date.now()

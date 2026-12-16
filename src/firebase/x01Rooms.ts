@@ -24,8 +24,11 @@ import { forfeitX01 } from '../engine/forfeit';
 import type { OnlineRoomData, RoomJoiner } from './roomTypes';
 
 /** Huoneen tila sovelluksen käyttöön: legien vuorot palautetaan tiiviistä muodosta. */
-const withTurns = (room: OnlineRoomData): OnlineRoomData =>
-  room.matchState ? { ...room, matchState: hydrateMatch(room.matchState) } : room;
+const withTurns = (room: OnlineRoomData): OnlineRoomData => {
+  if (!room.matchState) return room;
+  const hydrated = { ...room, matchState: hydrateMatch(room.matchState) };
+  return room.previousMatch ? { ...hydrated, previousMatch: hydrateMatch(room.previousMatch) } : hydrated;
+};
 
 export const x01Rooms = {
   /**
@@ -326,6 +329,7 @@ export const x01Rooms = {
       await updateDoc(roomRef, {
         matchState,
         status: matchState.isFinished ? 'finished' : 'playing',
+        previousMatch: deleteField(),
         lastActionAt: serverTimestamp(),
         updatedAt: Date.now()
       });
@@ -365,6 +369,7 @@ export const x01Rooms = {
           status: 'waiting',
           connectedPlayers: [hostRow],
           matchState: fresh,
+          previousMatch: m,
           undo: deleteField(),
           version: (data.version || 1) + 1,
           updatedAt: Date.now()

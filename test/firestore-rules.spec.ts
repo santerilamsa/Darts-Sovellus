@@ -1532,7 +1532,9 @@ export async function runEmulatorRulesTests() {
       await seed('onlineRooms', 'REMATCH1', { ...x01Finished, matchState: { ...finishedMatch, forfeitedPlayerIds: ['alice'] } });
       await assertFails(x01Ref(aliceDb).update(x01Reset(freshX01))); // luovuttanut isäntä
       await seed('onlineRooms', 'REMATCH1', x01Finished);
-      await assertSucceeds(x01Ref(aliceDb).update(x01Reset(freshX01)));
+      // Säilytettävä tulos ei saa poiketa päättyneestä ottelusta.
+      await assertFails(x01Ref(aliceDb).update({ ...x01Reset(freshX01), previousMatch: { ...finishedMatch, winnerPlayerId: 'alice' } }));
+      await assertSucceeds(x01Ref(aliceDb).update({ ...x01Reset(freshX01), previousMatch: finishedMatch }));
       // Muut liittyvät takaisin tavallisella liittymisellä.
       await assertSucceeds(x01Ref(bobDb).update({
         connectedPlayers: connected(ids),
@@ -1545,6 +1547,17 @@ export async function runEmulatorRulesTests() {
         updatedAt: Date.now()
       }));
 
+      // Uutta huonetta ei voi luoda valmiilla "edellisellä ottelulla".
+      await assertFails(aliceDb.collection('onlineRooms').doc('REMATCH4').set({
+        roomCode: 'REMATCH4', hostUserId: 'alice', status: 'waiting', connectedPlayers: connected(['alice']),
+        matchState: freshX01, previousMatch: finishedMatch, version: 1
+      }));
+      // Uuden ottelun käynnistys poistaa säilytetyn tuloksen.
+      const start = (extra: object) => x01Ref(aliceDb).update({
+        status: 'playing', lastActionAt: firebase.firestore.FieldValue.serverTimestamp(), updatedAt: Date.now(), ...extra
+      });
+      await assertSucceeds(start({ previousMatch: firestoreDeleteField() }));
+
       // Cricket (Cut-Throat säilyy)
       const crRef = (db: typeof aliceDb) => db.collection('onlineCricketRooms').doc('REMATCH2');
       const crFinished = {
@@ -1555,7 +1568,17 @@ export async function runEmulatorRulesTests() {
       await seed('onlineCricketRooms', 'REMATCH2', crFinished);
       await assertFails(crRef(bobDb).update(crReset(plain(createCricket([players[1]], 2000, undefined, 'cut_throat')))));
       await assertFails(crRef(aliceDb).update(crReset(plain(createCricket(host, 2000))))); // muunnelma vaihtuisi
-      await assertSucceeds(crRef(aliceDb).update(crReset(plain(createCricket(host, 2000, undefined, 'cut_throat')))));
+      const freshCr = plain(createCricket(host, 2000, undefined, 'cut_throat'));
+      await assertFails(crRef(aliceDb).update({ ...crReset(freshCr), previousCricket: { ...crFinished.cricket, winnerPlayerId: 'alice' } }));
+      await assertSucceeds(crRef(aliceDb).update({ ...crReset(freshCr), previousCricket: crFinished.cricket }));
+      await assertSucceeds(crRef(bobDb).update({
+        connectedPlayers: connected(ids), 'cricket.players': players, 'cricket.marks.bob': freshCr.marks.alice,
+        'cricket.points.bob': 0, version: 11, updatedAt: Date.now()
+      }));
+      const crStart = (extra: object) => crRef(aliceDb).update({
+        status: 'playing', lastActionAt: firebase.firestore.FieldValue.serverTimestamp(), updatedAt: Date.now(), version: 12, ...extra
+      });
+      await assertSucceeds(crStart({ previousCricket: firestoreDeleteField() }));
 
       // Harjoitushuone: vasta kun kaikki ovat valmiita.
       const prRef = (db: typeof aliceDb) => db.collection('onlinePracticeRooms').doc('REMATCH3');

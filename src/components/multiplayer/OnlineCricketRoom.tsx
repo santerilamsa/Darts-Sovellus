@@ -6,11 +6,11 @@ import { CricketState } from '../../types/darts';
 import { FirestoreService, OnlineCricketRoom as RoomData } from '../../firebase/service';
 import { CricketGameView } from '../game/CricketGameView';
 import { ForfeitBar } from './ForfeitControls';
-import { useOnUnmount } from './useOnUnmount';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 import { RematchControls } from './RematchControls';
 import { InviteLinkButton } from './InviteLinkButton';
 import { forfeiterRecord, hasForfeited } from '../../engine/forfeit';
+import { missedResult, shouldJoinRematch } from '../../engine/rematch';
 
 interface OnlineCricketRoomProps {
   initialRoom: RoomData;
@@ -43,6 +43,12 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
   const savedRef = useRef<Set<string>>(new Set());
+  // Huoneesta on jo poistuttu: näkymän sulkeutuessa ei tehdä poistumista toiseen kertaan.
+  const exitedRef = useRef(false);
+  const exit = (message?: string) => {
+    exitedRef.current = true;
+    onExitRef.current(message);
+  };
 
   const isHost = room.hostUserId === userId;
 
@@ -53,14 +59,22 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
         const previous = roomRef.current;
         roomRef.current = updated;
         setRoom(updated);
+        const save = (game: CricketState) => {
+          if (savedRef.current.has(game.id)) return;
+          savedRef.current.add(game.id);
+          onFinishedRef.current(game);
+        };
+        // Päättymisen päivitys voi jäädä välistä: uusinta on säilyttänyt päättyneen pelin.
+        const missed = missedResult(previous.cricket.id, updated.cricket.id, updated.previousCricket, userId);
+        if (missed) save(missed);
         // Isäntä aloitti uusinnan: tulosnäkymässä vielä oleva pelaaja liittyy takaisin omilla tiedoillaan.
         const myRow = previous.connectedPlayers.find((p) => p.userId === userId);
-        if (
-          previous.status === 'finished' &&
-          updated.status === 'waiting' &&
-          myRow &&
-          !updated.connectedPlayers.some((p) => p.userId === userId)
-        ) {
+        const view = (r: RoomData) => ({
+          status: r.status,
+          gameId: r.cricket.id,
+          memberIds: r.connectedPlayers.map((p) => p.userId)
+        });
+        if (myRow && shouldJoinRematch(view(previous), view(updated), userId)) {
           FirestoreService.joinCricketRoom(updated.roomCode, {
             id: userId,
             nickname: myRow.name,
@@ -68,38 +82,28 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
             avatarColor: myRow.avatarColor
           }).catch((err) => {
             console.warn('Uusintaan liittyminen epäonnistui:', err);
-            onExitRef.current(isFi ? 'Uusintaan liittyminen epäonnistui.' : 'Could not join the rematch.');
+            exit(isFi ? 'Uusintaan liittyminen epäonnistui.' : 'Could not join the rematch.');
           });
         }
-        if (updated.cricket.isFinished && !savedRef.current.has(updated.cricket.id)) {
-          savedRef.current.add(updated.cricket.id);
-          onFinishedRef.current(updated.cricket);
-        }
+        if (updated.cricket.isFinished) save(updated.cricket);
       },
       () => {
         // Huone poistui: isäntä poistui tai poisti huoneen.
         const finished = roomRef.current.status === 'finished';
         const iAmHost = roomRef.current.hostUserId === userId;
-        onExitRef.current(!finished && !iAmHost ? (isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.') : undefined);
+        exit(!finished && !iAmHost ? (isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.') : undefined);
       },
       () => {
         // [AI] Huoneen kuuntelu katkesi virheeseen: poistutaan aulaan eikä jäädä jumiin.
-        onExitRef.current(isFi ? 'Yhteys huoneeseen katkesi.' : 'Lost connection to the room.');
+        exit(isFi ? 'Yhteys huoneeseen katkesi.' : 'Lost connection to the room.');
       }
     );
     return () => unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRoom.roomCode, userId]);
 
-  // [AI] Myös toiselle sivulle siirtyminen poistaa liittyneen pelaajan odottavasta huoneesta.
-  useOnUnmount(() => {
-    const current = roomRef.current;
-    if (current.status !== 'waiting' || current.hostUserId === userId) return;
-    FirestoreService.leaveCricketRoom(current.roomCode, userId).catch((err) => console.warn('Huoneesta poistuminen epäonnistui:', err));
-  });
-
-  // Välilehden sulkeminen tai sivun uudelleenlataus aulassa.
-  useLeaveLobbyOnClose(() => ({ kind: 'cricket', room: roomRef.current }), userId);
+  // Sivunvaihto tai välilehden sulkeminen: poistutaan aulasta, ja isännän huone poistetaan.
+  useLeaveLobbyOnClose(() => (exitedRef.current ? null : { kind: 'cricket', room: roomRef.current }), userId);
 
   const handleLeave = async () => {
     const current = roomRef.current;
@@ -111,7 +115,7 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
       } catch (err) {
         console.warn('Huoneesta poistuminen epäonnistui:', err);
       }
-      onExit();
+      exit();
       return;
     }
     // [AI] Kesken olevasta pelistä poistuminen on luovutus (CricketGameView on jo kysynyt vahvistuksen).
@@ -128,7 +132,7 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
         setError(isFi ? 'Luovutus epäonnistui. Yritä uudelleen.' : 'Forfeit failed. Please try again.');
         return;
       }
-      onExit();
+      exit();
       return;
     }
     // Isäntä poistaa odottavan tai päättyneen huoneen, jottei vanhoja huoneita jää tietokantaan.
@@ -144,7 +148,7 @@ export const OnlineCricketRoom: React.FC<OnlineCricketRoomProps> = ({
         console.warn('Huoneen poisto epäonnistui:', err);
       }
     }
-    onExit();
+    exit();
   };
 
   const handleStart = async () => {

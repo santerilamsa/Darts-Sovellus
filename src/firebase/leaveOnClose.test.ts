@@ -69,6 +69,29 @@ export function runLeaveOnCloseTests() {
   check('Harjoitus: oma tila poistetaan', prExit?.type === 'update' && prExit.deletes[0].join('.') === 'states.b');
   check('Harjoitus: isäntä poistaa huoneen', lobbyExit({ kind: 'practice', room: practice }, 'host')?.type === 'delete');
 
+  const finished = { ...x01, status: 'finished' as const };
+  check('isäntä poistaa päättyneen huoneen', lobbyExit({ kind: 'x01', room: finished }, 'host')?.type === 'delete');
+  check('muut eivät muuta päättynyttä huonetta', lobbyExit({ kind: 'x01', room: finished }, '7guest') === null);
+
+  const playing = (hostDone: boolean, bDone: boolean, leftIds: string[] = []) =>
+    ({
+      ...practice,
+      status: 'playing',
+      version: 4,
+      states: { host: { isFinished: hostDone }, b: { isFinished: bDone } },
+      leftIds
+    }) as unknown as OnlinePracticeRoom;
+  const prLeave = (room: OnlinePracticeRoom, userId: string) => lobbyExit({ kind: 'practice', room }, userId, 7);
+  check('Harjoitus: kesken oleva oma peli ei muutu', prLeave(playing(false, true), 'host') === null);
+  const gone = prLeave(playing(true, false), 'host');
+  check(
+    'Harjoitus: valmis isäntä merkitään poistuneeksi, kun muut pelaavat',
+    gone?.type === 'update' && (gone.data.leftIds as string[]).join() === 'host' && gone.data.version === 5 && gone.deletes.length === 0
+  );
+  check('Harjoitus: kaikkien valmistuttua isäntä poistaa huoneen', prLeave(playing(true, true), 'host')?.type === 'delete');
+  check('Harjoitus: viimeinen poistuja poistaa huoneen', prLeave(playing(true, true, ['host']), 'b')?.type === 'delete');
+  check('Harjoitus: poistuneeksi merkittyä ei merkitä uudelleen', prLeave(playing(true, false, ['host']), 'host') === null);
+
   check('kokonaisluku', JSON.stringify(toFirestoreValue(5)) === '{"integerValue":"5"}');
   check('desimaaliluku', JSON.stringify(toFirestoreValue(1.5)) === '{"doubleValue":1.5}');
   check('undefined jätetään pois', JSON.stringify(toFirestoreValue({ a: undefined, b: true })) === '{"mapValue":{"fields":{"b":{"booleanValue":true}}}}');

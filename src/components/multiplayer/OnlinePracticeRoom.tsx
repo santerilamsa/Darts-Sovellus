@@ -142,6 +142,12 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
   const onExitRef = useRef(onExit);
   onExitRef.current = onExit;
   const savedRef = useRef<Set<string>>(new Set());
+  // Poistuminen on aloitettu: omaa poistumista ei tulkita muiden tekemäksi eikä uusintaan liitytä enää.
+  const exitedRef = useRef(false);
+  const exit = (message?: string) => {
+    exitedRef.current = true;
+    onExitRef.current(message);
+  };
 
   const isHost = room.hostUserId === userId;
   const myState = room.states[userId];
@@ -150,6 +156,7 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
     const unsubscribe = FirestoreService.subscribeToPracticeRoom(
       initialRoom.roomCode,
       (updated) => {
+        if (exitedRef.current) return;
         const previous = roomRef.current;
         roomRef.current = updated;
         setRoom(updated);
@@ -168,13 +175,13 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
             avatarColor: myRow.avatarColor
           }).catch((err) => {
             console.warn('Uusintaan liittyminen epäonnistui:', err);
-            onExitRef.current(isFi ? 'Uusintaan liittyminen epäonnistui.' : 'Could not join the rematch.');
+            exit(isFi ? 'Uusintaan liittyminen epäonnistui.' : 'Could not join the rematch.');
           });
           return;
         }
         if (updated.status === 'playing' && !updated.connectedPlayers.some((p) => p.userId === userId)) {
           // Toinen pelaaja poisti minut aikakatkaisun vuoksi.
-          onExitRef.current(isFi ? 'Sinut poistettiin huoneesta, koska et heittänyt 5 minuuttiin.' : 'You were removed from the room for being idle for 5 minutes.');
+          exit(isFi ? 'Sinut poistettiin huoneesta, koska et heittänyt 5 minuuttiin.' : 'You were removed from the room for being idle for 5 minutes.');
           return;
         }
         const mine = updated.states[userId];
@@ -185,22 +192,23 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
       },
       () => {
         // Huone poistui: isäntä poistui tai poisti huoneen.
+        if (exitedRef.current) return;
         const iAmHost = roomRef.current.hostUserId === userId;
         const states = roomRef.current.connectedPlayers.map((p) => roomRef.current.states[p.userId]).filter(Boolean);
         const allDone = duelResult(roomRef.current.game, states).done;
-        onExitRef.current(!iAmHost && !allDone ? (isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.') : undefined);
+        exit(!iAmHost && !allDone ? (isFi ? 'Isäntä sulki huoneen.' : 'The host closed the room.') : undefined);
       },
       () => {
         // [AI] Huoneen kuuntelu katkesi virheeseen: poistutaan aulaan eikä jäädä jumiin.
-        onExitRef.current(isFi ? 'Yhteys huoneeseen katkesi.' : 'Lost connection to the room.');
+        exit(isFi ? 'Yhteys huoneeseen katkesi.' : 'Lost connection to the room.');
       }
     );
     return () => unsubscribe();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialRoom.roomCode, userId]);
 
-  // Välilehden sulkeminen tai sivun uudelleenlataus aulassa: isäntä poistaa huoneen, muut poistuvat siitä.
-  useLeaveLobbyOnClose(() => ({ kind: 'practice', room: roomRef.current }), userId);
+  // Sivunvaihto tai välilehden sulkeminen: poistutaan aulasta tai suljetaan päättynyt oma peli.
+  useLeaveLobbyOnClose(() => (exitedRef.current ? null : { kind: 'practice', room: roomRef.current }), userId);
 
   const handleLeave = async () => {
     const current = roomRef.current;
@@ -210,6 +218,7 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
     // Kun kaikki ovat valmiita, isäntä poistaa huoneen; muuten viimeinen näkymän sulkeva pelaaja poistaa sen.
     const states = current.connectedPlayers.map((p) => current.states[p.userId]).filter(Boolean);
     const myFinished = !!current.states[userId]?.isFinished;
+    exitedRef.current = true;
     try {
       if (current.hostUserId === userId && current.status === 'waiting') {
         await FirestoreService.deletePracticeRoom(current.roomCode);
@@ -303,7 +312,7 @@ export const OnlinePracticeRoom: React.FC<OnlinePracticeRoomProps> = ({
                       : `${winnerNames} wins`}
                 </div>
                 {iWon && <p className="text-sm text-accent">{isFi ? 'Hyvin pelattu!' : 'Well played!'}</p>}
-                {room.connectedPlayers.some((p) => p.userId === room.hostUserId) && (
+                {room.connectedPlayers.some((p) => p.userId === room.hostUserId) && !room.leftIds?.includes(room.hostUserId) && (
                   <div className="max-w-sm mx-auto pt-2">
                     <RematchControls
                       isHost={isHost}

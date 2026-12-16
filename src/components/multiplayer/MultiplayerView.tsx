@@ -19,11 +19,11 @@ import { finishRuleLabel, initializeMatch, startRuleLabel } from '../../engine/s
 import { bestOfText } from '../../engine/matchStats';
 import { ActiveGameView } from '../game/ActiveGameView';
 import { ForfeitBar, ForfeitConfirm } from './ForfeitControls';
-import { useOnUnmount } from './useOnUnmount';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 import { RematchControls } from './RematchControls';
 import { InviteLinkButton } from './InviteLinkButton';
 import { SpectatorView } from './SpectatorView';
+import { missedResult, shouldJoinRematch } from '../../engine/rematch';
 import { forfeiterRecord, hasForfeited, remainingPlayers } from '../../engine/forfeit';
 import {
   Globe,
@@ -121,20 +121,16 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   };
 
   // [AI] Huoneen viimeisin tila kuuntelijan käyttöön (kuuntelija luodaan vain kerran per huone).
-  const currentRoomStatusRef = useRef<string | undefined>(undefined);
-  currentRoomStatusRef.current = currentRoom?.status;
-  const currentRoomHostRef = useRef<string | undefined>(undefined);
-  currentRoomHostRef.current = currentRoom?.hostUserId;
+  const currentRoomRef = useRef(currentRoom);
+  currentRoomRef.current = currentRoom;
   const profileRef = useRef(profile);
   profileRef.current = profile;
 
   // Huone, josta pelaaja on juuri poistunut. Kuuntelija voi vielä saada poistumisen jälkeisen päivityksen ennen
   // kuin React ehtii purkaa sen, ja ilman tätä päivitys palauttaisi pelaajan huoneeseen.
   const exitedRoomRef = useRef<string | null>(null);
-  const currentRoomCodeRef = useRef<string | undefined>(undefined);
-  currentRoomCodeRef.current = currentRoom?.roomCode;
   const exitRoom = () => {
-    exitedRoomRef.current = currentRoomCodeRef.current ?? null;
+    exitedRoomRef.current = currentRoomRef.current?.roomCode ?? null;
     setCurrentRoom(null);
   };
 
@@ -149,19 +145,23 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       code,
       (updatedRoom) => {
         if (exitedRoomRef.current === code) return;
-        const previousStatus = currentRoomStatusRef.current;
-        currentRoomStatusRef.current = updatedRoom.status;
+        const previous = currentRoomRef.current;
+        currentRoomRef.current = updatedRoom;
         setCurrentRoom(updatedRoom);
         // [AI] Kaikki pelaajat saavat päättyneen ottelun historiaansa, ei vain voittavan heiton tekijä.
         if (updatedRoom.matchState) saveFinishedMatchOnce(updatedRoom.matchState);
-        // Isäntä aloitti uusinnan: tulosnäkymässä vielä oleva pelaaja liittyy takaisin samaan huoneeseen.
         const uid = currentUser?.uid;
-        if (
-          previousStatus === 'finished' &&
-          updatedRoom.status === 'waiting' &&
-          uid &&
-          !updatedRoom.connectedPlayers.some((p) => p.userId === uid)
-        ) {
+        if (!uid || !previous?.matchState || !updatedRoom.matchState) return;
+        // Päättymisen päivitys voi jäädä välistä: uusinta on säilyttänyt päättyneen ottelun.
+        const missed = missedResult(previous.matchState.id, updatedRoom.matchState.id, updatedRoom.previousMatch, uid);
+        if (missed) saveFinishedMatchOnce(missed);
+        // Isäntä aloitti uusinnan: tulosnäkymässä vielä oleva pelaaja liittyy takaisin samaan huoneeseen.
+        const view = (r: OnlineRoomData) => ({
+          status: r.status,
+          gameId: r.matchState.id,
+          memberIds: r.connectedPlayers.map((p) => p.userId)
+        });
+        if (shouldJoinRematch(view(previous), view(updatedRoom), uid)) {
           FirestoreService.joinRoom(updatedRoom.roomCode, { ...profileRef.current, id: uid }).catch((err) => {
             console.warn('Uusintaan liittyminen epäonnistui:', err);
             setCurrentRoom(null);
@@ -171,8 +171,8 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
       },
       () => {
         // [AI] Huone poistui (isäntä lähti): palataan aulaan ja kerrotaan syy, ellei peli ollut jo päättynyt.
-        const wasFinished = currentRoomStatusRef.current === 'finished';
-        const iAmHost = !!currentUser && currentRoomHostRef.current === currentUser.uid;
+        const wasFinished = currentRoomRef.current?.status === 'finished';
+        const iAmHost = !!currentUser && currentRoomRef.current?.hostUserId === currentUser.uid;
         setCurrentRoom(null);
         // Isäntä poisti huoneen itse, joten hänelle ei näytetä virhettä.
         if (!wasFinished && !iAmHost) {
@@ -189,14 +189,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
     return () => unsubscribe();
   }, [currentRoom?.roomCode]);
 
-  // [AI] Myös toiselle sivulle siirtyminen poistaa liittyneen pelaajan odottavasta huoneesta.
-  useOnUnmount(() => {
-    if (!currentRoom || !currentUser) return;
-    if (currentRoom.status !== 'waiting' || currentRoom.hostUserId === currentUser.uid) return;
-    FirestoreService.leaveRoom(currentRoom.roomCode, currentUser.uid).catch((err) => console.warn('Huoneesta poistuminen epäonnistui:', err));
-  });
-
-  // Välilehden sulkeminen tai sivun uudelleenlataus aulassa: React ei ehdi purkaa näkymää, joten poistutaan erikseen.
+  // Sivunvaihto tai välilehden sulkeminen: poistutaan aulasta, ja isännän huone poistetaan.
   useLeaveLobbyOnClose(() => (currentRoom ? { kind: 'x01', room: currentRoom } : null), currentUser?.uid);
 
   // [AI] Poistuminen huoneesta. Isäntä poistaa päättyneen tai odottavan huoneen,
@@ -437,17 +430,18 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   };
 
   // Kutsulinkki: liitytään kerran, kun käyttäjä on kirjautunut eikä ole jo jossain huoneessa.
+  // Kirjautumisen jälkeen profiili voi olla hetken vielä vierasprofiili, joten odotetaan käyttäjän omaa.
   const inviteUsedRef = useRef(false);
   const inRoom = !!(currentRoom || currentCricketRoom || currentPracticeRoom || spectating);
   useEffect(() => {
-    if (!inviteCode || !currentUser || inviteUsedRef.current) return;
+    if (!inviteCode || !currentUser || profile.id !== currentUser.uid || inviteUsedRef.current) return;
     inviteUsedRef.current = true;
     onInviteHandled?.();
     // Jo avoinna olevasta huoneesta ei siirrytä toiseen huomaamatta: koodi jää kenttään, josta sen voi käyttää itse.
     setRoomCodeInput(inviteCode);
     if (!inRoom) void joinByCode(inviteCode);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inviteCode, currentUser]);
+  }, [inviteCode, currentUser, profile.id]);
 
   /** Starts the hosted online match.  @remarks Code provenance requires author verification. */
   const handleStartRoomMatch = async () => {
