@@ -616,6 +616,7 @@ export default function App() {
             playerName={profile.nickname || profile.firstName}
             activeSession={activeTraining}
             history={trainingHistory}
+            matches={matchHistory}
             onUpdateActive={handleUpdateTraining}
             onFinish={handleFinishTraining}
             onReopen={handleReopenTraining}

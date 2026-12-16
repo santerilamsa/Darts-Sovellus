@@ -1,6 +1,6 @@
 /** @file Harjoituspelien näkymä: pelin valinta, käynnissä oleva peli ja tulokset (pelien näkymät *Views.tsx-tiedostoissa). */
 
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { Play, Zap } from 'lucide-react';
 import {
   AtcState,
@@ -8,8 +8,11 @@ import {
   Catch40State,
   Checkout121State,
   HalveItState,
+  MatchState,
   TrainingSession
 } from '../../types/darts';
+import { computeTrainingAdvice } from '../../engine/trainingAdvice';
+import { TrainingAdviceCard } from './TrainingAdviceCard';
 import {
   HALVEIT_START,
   HALVEIT_TARGETS,
@@ -75,6 +78,8 @@ interface TrainingViewProps {
   playerName: string;
   activeSession: TrainingSession | null;
   history: TrainingSession[];
+  // Pelatut ottelut harjoitussuosituksia varten.
+  matches: MatchState[];
   onUpdateActive: (session: TrainingSession | null) => void;
   // Päättynyt peli tallennetaan historiaan.
   onFinish: (session: TrainingSession) => void;
@@ -96,6 +101,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
   playerName,
   activeSession,
   history,
+  matches,
   onUpdateActive,
   onFinish,
   onReopen,
@@ -125,6 +131,8 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
     Number.isInteger(practiceScoreNum) && practiceScoreNum >= PRACTICE_MIN && practiceScoreNum <= PRACTICE_MAX
       ? practiceScoreNum
       : null;
+
+  const advice = useMemo(() => computeTrainingAdvice(matches, playerId), [matches, playerId]);
 
   const ownHistory = history.filter((s): s is Bobs27State => s.game === 'bobs27' && s.playerId === playerId);
   const ownHistory121 = history.filter(
@@ -268,6 +276,13 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
     } else {
       onUpdateActive(next);
     }
+  };
+
+  /** Suositus käynnistää saman pelin kuin pelin oma aloitusnappi (myös kaverien kanssa). */
+  const startRecommended = (game: TrainingSession['game']) => {
+    if (game === 'bobs27') handleStart();
+    else if (game === 'checkout121') handleStart121();
+    else if (game === 'shanghai_practice' || game === 'jdc') startScoring(game);
   };
 
   if (duel) {
@@ -519,6 +534,8 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           </p>
         </div>
       </div>
+
+      <TrainingAdviceCard result={advice} isFi={isFi} onStart={startRecommended} />
 
       <FriendsPanel isFi={isFi} playerName={playerName} friends={friends} onChange={setFriends} />
 

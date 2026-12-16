@@ -30,6 +30,7 @@ import { runSettingsTests } from '../src/engine/settings.test';
 import { runSettingsSyncTests } from '../src/engine/settingsSync.test';
 import { runShanghaiJdcTests } from '../src/engine/shanghaiJdc.test';
 import { runStorageTests } from '../src/engine/storage.test';
+import { runTrainingAdviceTests } from '../src/engine/trainingAdvice.test';
 import { runTrainingDuelTests } from '../src/engine/trainingDuel.test';
 import { runTurnTotalTests } from '../src/engine/turnTotal.test';
 import { runVoiceCommandTests } from '../src/engine/voiceCommands.test';
@@ -66,6 +67,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   TurnTotal: runTurnTotalTests,
   InviteLink: runInviteLinkTests,
   TrainingTrends: runTrainingTrendsTests,
+  TrainingAdvice: runTrainingAdviceTests,
   Voice: runVoiceCommandTests,
   // Viimeisenä: muokkaa globaaleja olioita testin ajaksi.
   CloudSync: runCloudSyncTests
