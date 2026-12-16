@@ -66,20 +66,16 @@ export function runTrainingTrendsTests(): { allPassed: boolean; results: { name:
   const halveSeries = computeTrainingTrends([halve(300, true), halve(900, false)], 'p1').find((s) => s.id === 'halveit');
   check('Halve-It: kesken lopetettu ei mukana', halveSeries?.points.length === 1 && halveSeries.record?.value === 300);
 
-  // 121: sarjassa onnistumiset, ennätys on korkein katkaistu luku.
-  const c121: TrainingSession = {
-    ...createCheckout121('p1', 'P', at(1)),
-    attempts: [
-      { target: 121, success: true, darts: 3 },
-      { target: 122, success: true, darts: 3 },
-      { target: 123, success: false, darts: 3 }
-    ],
+  // 121: sarjassa vain täydet pelit, ennätys on korkein katkaistu luku myös kesken lopetetusta pelistä.
+  const c121 = (successes: number, attempts: number, day: number): TrainingSession => ({
+    ...createCheckout121('p1', 'P', at(day)),
+    attempts: Array.from({ length: attempts }, (_, i) => ({ target: 121 + Math.min(i, successes), success: i < successes, darts: 3 })),
     isFinished: true,
-    finishedAt: at(1)
-  };
-  const c121Series = computeTrainingTrends([c121], 'p1').find((s) => s.id === 'checkout121');
-  check('121: onnistumiset sarjassa', c121Series?.points[0].value === 2);
-  check('121: korkein lopetus ennätyksenä', c121Series?.record?.value === 122 && c121Series.recordKind === 'highestCheckout');
+    finishedAt: at(day)
+  });
+  const c121Series = computeTrainingTrends([c121(2, 20, 1), c121(5, 6, 2)], 'p1').find((s) => s.id === 'checkout121');
+  check('121: kesken lopetettu ei ole sarjassa', c121Series?.points.length === 1 && c121Series.points[0].value === 2);
+  check('121: korkein lopetus ennätyksenä', c121Series?.record?.value === 125 && c121Series.recordKind === 'highestCheckout');
 
   // Catch 40: vain kaikki 40 kohdetta pelanneet.
   const catch40 = (attempts: number): TrainingSession => ({
