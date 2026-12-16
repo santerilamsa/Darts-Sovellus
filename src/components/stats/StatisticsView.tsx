@@ -11,6 +11,7 @@ import { ChartLengths } from '../../types/darts'; // [A]
 import { DEFAULT_CHART_LENGTHS } from '../../engine/settings'; // [A]
 import { LegTrendCharts } from './LegTrendCharts'; // [A]
 import { TrainingTrendCharts } from './TrainingTrendCharts';
+import { HeadToHeadPanel } from './HeadToHeadPanel';
 import { computeDoubleStats } from '../../engine/doubleStats'; // [AI]
 import { compareFavouriteDoubles, linearTrend, matchTrend } from '../../engine/matchStats';
 import {
@@ -298,6 +299,15 @@ export const StatisticsView: React.FC<StatisticsViewProps> = ({
           </div>
         </div>
       </div>
+
+      {selectedPlayer && (
+        <HeadToHeadPanel
+          matches={matches}
+          playerId={selectedPlayerId}
+          playerName={selectedPlayer.name}
+          isFi={isFi}
+        />
+      )}
 
       {/* Scoring Distribution & Milestones */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

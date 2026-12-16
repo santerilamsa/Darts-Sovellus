@@ -15,6 +15,7 @@ import { runCricketTests } from '../src/engine/cricket.test';
 import { runDoubleStatsTests } from '../src/engine/doubleStats.test';
 import { runGuestMatchTests } from '../src/engine/guestMatches.test';
 import { runHalveItTests } from '../src/engine/halveit.test';
+import { runHeadToHeadTests } from '../src/engine/headToHead.test';
 import { runInviteLinkTests } from '../src/engine/inviteLink.test';
 import { runTrainingTrendsTests } from '../src/engine/trainingTrends.test';
 import { runLeaderboardTests } from '../src/engine/leaderboard.test';
@@ -54,6 +55,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   ATC: runAtcTests,
   Catch40: runCatch40Tests,
   HalveIt: runHalveItTests,
+  HeadToHead: runHeadToHeadTests,
   Leaderboard: runLeaderboardTests,
   PracticeDuel: runPracticeDuelTests,
   PartyGames: runPartyGameTests,

@@ -5,7 +5,7 @@ import { compactMatch, hydrateMatch } from './matchCompact';
 import type { ShanghaiState } from './shanghai';
 import type { KillerState } from './killer';
 import type { TrainingDuelState } from './trainingDuel';
-import { GUEST_PLAYER_ID } from './guestMatches';
+import { GUEST_PLAYER_ID, isLocalPlayerId } from './guestMatches';
 
 /** Lähetysjonon rivi. match on mukana, kun ottelu on otettu talteen käyttäjän tietoja tyhjennettäessä. */
 interface PendingUpload {
@@ -15,7 +15,7 @@ interface PendingUpload {
 }
 
 /** Onko pelaaja tämän laitteen paikallinen pelaaja (kaveri, botti tai vierailija) eikä kirjautunut tili. */
-const isLocalPlayerId = (id: string) => id === GUEST_PLAYER_ID || /^(player|friend|bot)_/.test(id);
+const isLocalToDevice = (id: string) => id === GUEST_PLAYER_ID || isLocalPlayerId(id);
 
 /** Keskeneräinen seurapeli. */
 export type PartyGameState = ShanghaiState | KillerState;
@@ -280,7 +280,7 @@ export class StorageService {
     this.saveTrainingHistory(this.getTrainingHistory().filter((s) => s.playerId !== userId));
     this.saveCricketHistory(
       this.getCricketHistory().filter(
-        (g) => !g.players.some((p) => p.id === userId) && g.players.some((p) => !isLocalPlayerId(p.id))
+        (g) => !g.players.some((p) => p.id === userId) && g.players.some((p) => !isLocalToDevice(p.id))
       )
     );
   }
