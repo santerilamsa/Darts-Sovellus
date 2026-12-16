@@ -209,7 +209,8 @@ service cloud.firestore {
       // [AI] Uusi huone alkaa puhtaalta pöydältä: isäntä on ainoa pelaaja, pisteet ovat pelimuodon
       // alkupisteet, legejä ja heittoja ei ole. Muuten isäntä voisi luoda huoneen valmiiksi muokatuilla pisteillä.
       function isValidNewRoom() {
-        return isFreshRoom(incoming());
+        // previousMatch syntyy vain uusinnassa: muuten isäntä voisi syöttää toisten historiaan keksityn ottelun.
+        return !('previousMatch' in incoming()) && isFreshRoom(incoming());
       }
 
       // Isäntä on ainoa pelaaja eikä legejä tai heittoja ole. Sama tarkistus koskee uutta huonetta ja uusintaottelua.
@@ -277,7 +278,9 @@ service cloud.firestore {
           existing().status == 'finished' &&
           !(request.auth.uid in e.get('forfeitedPlayerIds', [])) &&
           incoming().diff(existing()).affectedKeys()
-            .hasOnly(['status', 'connectedPlayers', 'matchState', 'undo', 'version', 'updatedAt']) &&
+            .hasOnly(['status', 'connectedPlayers', 'matchState', 'previousMatch', 'undo', 'version', 'updatedAt']) &&
+          // Säilytettävä tulos on täsmälleen päättynyt ottelu (muut pelaajat tallentavat sen historiaansa).
+          incoming().get('previousMatch', e) == e &&
           incoming().connectedPlayers[0] == existing().connectedPlayers[0] &&
           m.mode == e.mode &&
           m.finishRule == e.finishRule &&
@@ -709,7 +712,7 @@ service cloud.firestore {
 
       // Uusi huone alkaa puhtaalta pöydältä: isäntä on ainoa pelaaja eikä heittoja ole.
       function crIsValidNewRoom() {
-        return crIsFresh(incoming());
+        return !('previousCricket' in incoming()) && crIsFresh(incoming());
       }
 
       // Sama tarkistus koskee uutta huonetta ja uusintaottelua.
@@ -737,7 +740,8 @@ service cloud.firestore {
         return existing().hostUserId == crMe() &&
           existing().status == 'finished' &&
           !(crMe() in crEx().get('forfeitedPlayerIds', [])) &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'connectedPlayers', 'cricket', 'version', 'updatedAt']) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'connectedPlayers', 'cricket', 'previousCricket', 'version', 'updatedAt']) &&
+          incoming().get('previousCricket', crEx()) == crEx() &&
           incoming().connectedPlayers[0] == existing().connectedPlayers[0] &&
           crIn().get('variant', 'standard') == crEx().get('variant', 'standard') &&
           crIsFresh(incoming());
@@ -796,7 +800,7 @@ service cloud.firestore {
           existing().status == 'waiting' &&
           incoming().status == 'playing' &&
           existing().connectedPlayers.size() >= 2 &&
-          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cricket', 'version', 'updatedAt', 'lastActionAt']) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'cricket', 'previousCricket', 'version', 'updatedAt', 'lastActionAt']) &&
           crIn().diff(crEx()).affectedKeys().hasOnly(['updatedAt']) &&
           crEx().isFinished == false;
       }

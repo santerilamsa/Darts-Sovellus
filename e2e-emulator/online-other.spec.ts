@@ -5,6 +5,7 @@ import {
   createAccount,
   createCricketRoom,
   createPracticeRoom,
+  expectPlayerCount,
   joinRoom,
   login,
   openAs,
@@ -72,6 +73,23 @@ test('verkkoharjoitus: kesken pelin poistuva pelaaja katoaa muiden tilanteesta',
   await guest.page.getByRole('button', { name: 'Poistu huoneesta' }).click();
   await expect(guest.page.getByText('Luo uusi huone')).toBeVisible();
   await expect(host.page.getByTestId('practice-standings')).not.toContainText(b.nickname);
+});
+
+test('verkkoharjoitus: sivunvaihto poistaa aulasta, ja isännän sivunvaihto sulkee huoneen', async ({ browser }) => {
+  const [a, b] = await Promise.all([createAccount('isanta'), createAccount('vieras')]);
+  const host = await openAs(browser, a);
+  const guest = await openAs(browser, b);
+
+  const code = await createPracticeRoom(host.page, 'atc');
+  await joinRoom(guest.page, code);
+  await expectPlayerCount(host.page, 2);
+  await guest.page.getByRole('button', { name: 'Asetukset' }).click();
+  await expectPlayerCount(host.page, 1);
+
+  await joinRoom(guest.page, code);
+  await expectPlayerCount(guest.page, 2);
+  await host.page.getByRole('button', { name: 'Asetukset' }).click();
+  await expect(guest.page.getByText('Isäntä sulki huoneen.')).toBeVisible();
 });
 
 test('asetukset seuraavat tiliä toiselle laitteelle', async ({ browser }) => {

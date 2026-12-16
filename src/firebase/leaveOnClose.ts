@@ -1,5 +1,5 @@
 /**
- * @file Aulasta poistuminen, kun välilehti suljetaan tai sivu ladataan uudelleen.
+ * @file Huoneesta poistuminen ilman Poistu-painiketta: sivunvaihto, välilehden sulkeminen tai uudelleenlataus.
  *
  * Firestore-kirjastoa ei voi käyttää sivun sulkeutuessa: sen transaktio vaatii edestakaisen haun, ja selain katkaisee
  * keskeneräiset pyynnöt. Siksi kirjoitus tehdään Firestoren REST-rajapinnalla `fetch(..., { keepalive: true })`
@@ -16,22 +16,39 @@ export type LobbyRoom =
 
 const COLLECTIONS = { x01: 'onlineRooms', cricket: 'onlineCricketRooms', practice: 'onlinePracticeRooms' } as const;
 
-/** Odottavan huoneen isäntä poistaa huoneen, liittynyt pelaaja poistaa vain itsensä. */
+/** Poistetaan koko huone tai päivitetään vain omaa osuutta. */
 export type LobbyExit =
   | { type: 'delete'; collection: string; roomCode: string }
   | { type: 'update'; collection: string; roomCode: string; data: Record<string, unknown>; deletes: string[][] };
 
 /**
- * Laskee aulasta poistumisen muutoksen. Palauttaa null, jos peli on jo alkanut (silloin poistuminen on luovutus,
- * jota ei tehdä huomaamatta) tai käyttäjä ei ole huoneessa.
+ * Laskee huomaamattoman poistumisen muutoksen. Aulassa isäntä poistaa huoneen ja muut vain itsensä. Päättyneen
+ * pelin huoneen isäntä poistaa, ja harjoituksessa oman pelinsä päättänyt merkitään poistuneeksi.
+ * Palauttaa null, jos oma peli on kesken (poistuminen olisi luovutus) tai käyttäjä ei ole huoneessa.
  * `data` on päivitettävien kenttien polku pisteillä erotettuna, `deletes` poistettavien karttojen avainten polut.
  */
 export function lobbyExit(target: LobbyRoom, userId: string, now = Date.now()): LobbyExit | null {
   const { room } = target;
-  if (room.status !== 'waiting' || !room.connectedPlayers.some((p) => p.userId === userId)) return null;
+  if (!room.connectedPlayers.some((p) => p.userId === userId)) return null;
   const collection = COLLECTIONS[target.kind];
   const roomCode = room.roomCode;
-  if (room.hostUserId === userId) return { type: 'delete', collection, roomCode };
+  const isHost = room.hostUserId === userId;
+
+  if (room.status !== 'waiting') {
+    if (target.kind !== 'practice') {
+      return isHost && room.status === 'finished' ? { type: 'delete', collection, roomCode } : null;
+    }
+    const { states, leftIds = [], connectedPlayers } = target.room;
+    if (!states[userId]?.isFinished) return null;
+    const othersGone = connectedPlayers.every((p) => p.userId === userId || leftIds.includes(p.userId));
+    if (othersGone || (isHost && connectedPlayers.every((p) => states[p.userId]?.isFinished))) {
+      return { type: 'delete', collection, roomCode };
+    }
+    if (leftIds.includes(userId)) return null;
+    const data = { leftIds: [...leftIds, userId], version: (room.version || 1) + 1, updatedAt: now };
+    return { type: 'update', collection, roomCode, data, deletes: [] };
+  }
+  if (isHost) return { type: 'delete', collection, roomCode };
 
   const common = {
     connectedPlayers: room.connectedPlayers.filter((p) => p.userId !== userId),

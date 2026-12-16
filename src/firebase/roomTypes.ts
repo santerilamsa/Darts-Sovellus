@@ -16,6 +16,9 @@ export interface OnlineRoomData {
   hostUserId: string;
   hostName: string;
   matchState: MatchState;
+  // Uusinnan aulassa säilytetään päättynyt ottelu, jotta myös sen päättymisen päivityksen ohittanut pelaaja saa
+  // sen historiaansa. Poistetaan, kun uusi ottelu käynnistetään.
+  previousMatch?: MatchState;
   status: 'waiting' | 'playing' | 'finished';
   version?: number;
   // [AI] Palvelimen aika viimeisimmästä pelitoiminnosta (käynnistys, heitto, luovutus). Firestore-säännöt
@@ -37,6 +40,8 @@ export interface OnlineCricketRoom {
   hostUserId: string;
   hostName: string;
   cricket: CricketState;
+  // Kuten OnlineRoomData.previousMatch.
+  previousCricket?: CricketState;
   status: 'waiting' | 'playing' | 'finished';
   version?: number;
   // [AI] Palvelimen aika viimeisimmästä pelitoiminnosta (ks. OnlineRoomData.lastActionAt).

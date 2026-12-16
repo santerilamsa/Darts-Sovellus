@@ -1,16 +1,36 @@
-/** @file Poistaa pelaajan odottavasta huoneesta, kun välilehti suljetaan tai sivu ladataan uudelleen. */
+/** @file Poistaa pelaajan huoneesta, kun näkymä suljetaan ilman Poistu-painiketta: sivunvaihto, välilehden
+ * sulkeminen tai uudelleenlataus. */
 
 import { useEffect, useRef } from 'react';
 import { auth, firestoreRestBase } from '../../firebase/config';
-import { lobbyExit, sendLobbyExit, type LobbyRoom } from '../../firebase/leaveOnClose';
+import { lobbyExit, sendLobbyExit, type LobbyExit, type LobbyRoom } from '../../firebase/leaveOnClose';
+import { FirestoreService } from '../../firebase/service';
+import { useOnUnmount } from './useOnUnmount';
 
 // Kirjautumistunniste haetaan valmiiksi, koska sivun sulkeutuessa ei ehditä odottaa sen hakua.
 // Tunniste on voimassa tunnin; kirjasto uusii sen tarvittaessa.
 const TOKEN_REFRESH_MS = 10 * 60 * 1000;
 
+/** Sama poistuminen kirjaston kautta, kun sivu pysyy auki (sivunvaihto sovelluksen sisällä). */
+function leaveInApp(target: LobbyRoom, exit: LobbyExit, userId: string): Promise<unknown> {
+  const code = target.room.roomCode;
+  const remove = exit.type === 'delete';
+  switch (target.kind) {
+    case 'x01':
+      return remove ? FirestoreService.deleteRoom(code) : FirestoreService.leaveRoom(code, userId);
+    case 'cricket':
+      return remove ? FirestoreService.deleteCricketRoom(code) : FirestoreService.leaveCricketRoom(code, userId);
+    case 'practice':
+      if (remove) return FirestoreService.deletePracticeRoom(code);
+      return target.room.status === 'waiting'
+        ? FirestoreService.leavePracticeRoom(code, userId)
+        : FirestoreService.exitFinishedPracticeRoom(code, userId);
+  }
+}
+
 /**
- * `getTarget` palauttaa huoneen viimeisimmän tilan. Käynnissä olevaan peliin ei kosketa: siitä poistuminen on
- * luovutus, ja sen hoitaa luovutuksen aikakatkaisu.
+ * `getTarget` palauttaa huoneen viimeisimmän tilan, tai null, kun huoneesta on jo poistuttu. Kesken olevaan omaan
+ * peliin ei kosketa: siitä poistuminen on luovutus, ja sen hoitaa luovutuksen aikakatkaisu.
  */
 export function useLeaveLobbyOnClose(getTarget: () => LobbyRoom | null, userId: string | undefined): void {
   const getTargetRef = useRef(getTarget);
@@ -32,6 +52,14 @@ export function useLeaveLobbyOnClose(getTarget: () => LobbyRoom | null, userId: 
   const refreshRef = useRef(refreshToken);
   refreshRef.current = refreshToken;
   useEffect(() => refreshRef.current());
+
+  useOnUnmount(() => {
+    // Uloskirjautuneena kirjoitus ei enää onnistuisi.
+    if (!userId || auth.currentUser?.uid !== userId) return;
+    const target = getTargetRef.current();
+    const exit = target && lobbyExit(target, userId);
+    if (exit) leaveInApp(target, exit, userId).catch((err) => console.warn('Huoneesta poistuminen epäonnistui:', err));
+  });
 
   useEffect(() => {
     if (!userId) return;

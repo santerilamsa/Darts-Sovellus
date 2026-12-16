@@ -111,6 +111,72 @@ test('aikakatkaisu: 5 minuuttia hiljaa ollut vuorossa oleva pelaaja merkitään 
   await expect(host.page.getByTestId('forfeit-bar')).toContainText('Sinut on merkitty luovuttaneeksi.');
 });
 
+test('uusinta: päättymisen päivityksen ohittanut pelaaja liittyy mukaan ja saa ottelun historiaansa', async ({ browser }) => {
+  const [a, b] = await Promise.all([createAccount('isanta'), createAccount('vieras')]);
+  const host = await openAs(browser, a);
+  const guest = await openAs(browser, b);
+
+  const code = await createX01Room(host.page);
+  await joinRoom(guest.page, code);
+  await startMatch(host.page, guest.page);
+  await expect(guest.page.getByText(`Odotetaan pelaajan ${a.nickname} heittoa...`)).toBeVisible();
+
+  // Vieraan yhteys katkeaa (kuten lukitulla puhelimella), ja ottelu päättyy sekä uusinta alkaa sillä välin.
+  await guest.context.setOffline(true);
+  await throwDart(host.page, 'T20');
+  await throwDart(host.page, '1');
+  await throwDart(host.page, 'D20');
+  await host.page.getByTestId('rematch-button').click();
+  await expectPlayerCount(host.page, 1);
+  await guest.context.setOffline(false);
+
+  await expectPlayerCount(host.page, 2);
+  await expectPlayerCount(guest.page, 2);
+  await expect
+    .poll(() =>
+      guest.page.evaluate((winner) => {
+        const history = Object.keys(localStorage)
+          .map((key) => localStorage.getItem(key) ?? '')
+          .filter((value) => value.includes('"winnerPlayerId"'));
+        return history.some((value) => value.includes(`"winnerPlayerId":"${winner}"`));
+      }, a.uid)
+    )
+    .toBe(true);
+});
+
+test('isännän sivunvaihto poistaa aulan', async ({ browser }) => {
+  const [a, b] = await Promise.all([createAccount('isanta'), createAccount('vieras')]);
+  const host = await openAs(browser, a);
+  const guest = await openAs(browser, b);
+
+  const code = await createX01Room(host.page);
+  await joinRoom(guest.page, code);
+  await expectPlayerCount(guest.page, 2);
+  await host.page.getByRole('button', { name: 'Asetukset' }).click();
+  await expect(guest.page.getByText('Isäntä sulki huoneen.')).toBeVisible();
+});
+
+test('kutsulinkki: vierastilasta kirjautuva liittyy omalla nimimerkillään', async ({ browser }) => {
+  const [a, b] = await Promise.all([createAccount('isanta'), createAccount('kutsuttu')]);
+  const host = await openAs(browser, a);
+  const code = await createX01Room(host.page);
+
+  // Kirjaudutaan kerran, jotta nimimerkki on jo valittu (muuten näkymä vaihtuisi nimimerkin valintaan).
+  const first = await openAs(browser, b);
+  await first.context.close();
+
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  await page.goto(`/?huone=${code}`);
+  await page.getByRole('button', { name: /vieraana/i }).click();
+  await page.getByRole('button', { name: 'Kirjaudu sisään' }).first().click();
+  await page.locator('#email').fill(b.email);
+  await page.locator('#password').fill(b.password);
+  await page.getByRole('button', { name: 'Kirjaudu', exact: true }).click();
+  await expectPlayerCount(host.page, 2);
+  await expect(host.page.getByText(b.nickname, { exact: true })).toBeVisible();
+});
+
 test('kutsulinkki: kirjautumaton avaa linkin ja liittyy huoneeseen kirjautumisen jälkeen', async ({ browser }) => {
   const [a, b] = await Promise.all([createAccount('isanta'), createAccount('kutsuttu')]);
   const host = await openAs(browser, a);
