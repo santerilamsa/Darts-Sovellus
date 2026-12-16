@@ -11,6 +11,7 @@ import {
   checkout121Successes,
   checkout121Undo
 } from '../../engine/checkout121';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 /** Korkein katkaistu luku annetuista peleistä, tai null. */
 export function bestCheckout121(games: Checkout121State[]): number | null {
@@ -84,6 +85,7 @@ interface Checkout121GameProps {
 
 /** Käynnissä oleva 121-harjoitus: yritys onnistui (1-3 tikalla) tai ei. */
 export const Checkout121Game: React.FC<Checkout121GameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon }) => {
+  useWakeLock(!state.isFinished);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const canUndo = state.attempts.length > 0;
 

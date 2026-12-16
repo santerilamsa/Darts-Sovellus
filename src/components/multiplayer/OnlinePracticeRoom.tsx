@@ -12,6 +12,7 @@ import { FORFEIT_TIMEOUT_MS } from '../../engine/forfeit';
 import { HalveItGame } from '../training/HalveItViews';
 import { AtcGame } from '../training/AtcCatch40Views';
 import { ScoringPracticeGame } from '../training/ShanghaiJdcViews';
+import { useWakeLock } from '../../hooks/useWakeLock';
 import { useLeaveLobbyOnClose } from './useLeaveLobbyOnClose';
 import { RematchControls } from './RematchControls';
 import { InviteLinkButton } from './InviteLinkButton';
@@ -31,6 +32,8 @@ interface OnlinePracticeRoomProps {
 export const Standings: React.FC<{ room: RoomData; userId: string; isFi: boolean }> = ({ room, userId, isFi }) => {
   const states = room.connectedPlayers.map((p) => room.states[p.userId]).filter(Boolean);
   const rows = duelStandings(room.game, states);
+  // Näkyy vain käynnissä olevassa huoneessa, sekä pelaajalle (myös omaa vuoroa odottavalle) että katsojalle.
+  useWakeLock(!duelResult(room.game, states).done);
   return (
     <div className="bg-panel border border-line rounded-xl p-4" data-testid="practice-standings">
       <h4 className="eyebrow mb-2">{isFi ? 'Tilanne' : 'Standings'}</h4>

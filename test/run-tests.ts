@@ -36,6 +36,7 @@ import { runTrainingAdviceTests } from '../src/engine/trainingAdvice.test';
 import { runTrainingDuelTests } from '../src/engine/trainingDuel.test';
 import { runTurnTotalTests } from '../src/engine/turnTotal.test';
 import { runVoiceCommandTests } from '../src/engine/voiceCommands.test';
+import { runWakeLockTests } from '../src/engine/wakeLock.test';
 import { runFirebaseIntegrationTests } from '../src/firebase/firebase.test';
 import { runSecurityRulesSimulationTests } from '../src/firebase/rules_simulation.test';
 
@@ -73,6 +74,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   TrainingTrends: runTrainingTrendsTests,
   TrainingAdvice: runTrainingAdviceTests,
   Voice: runVoiceCommandTests,
+  WakeLock: runWakeLockTests,
   // Viimeisenä: muokkaa globaaleja olioita testin ajaksi.
   CloudSync: runCloudSyncTests
 };

@@ -15,6 +15,7 @@ import {
 import { KILLER_DARTS_PER_TURN, KillerState, KillerView, killerThrow, killerUndo, killerView } from '../../engine/killer';
 import type { Player } from '../../types/darts';
 import type { PartyGameState } from '../../engine/storage';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 interface PartyGameViewProps {
   state: PartyGameState;
@@ -160,6 +161,7 @@ export const ShanghaiBoard: React.FC<
   PartyBoardProps & { players: Player[]; view: ShanghaiView; rounds: number; onThrow: (hit: ShanghaiHit) => void }
 > = ({ players, view, rounds, onThrow, ...frame }) => {
   const { isFi } = frame;
+  useWakeLock(!view.isFinished);
   const active = players[view.activePlayerIndex];
   const names = (ids: string[]) => players.filter((p) => ids.includes(p.id)).map((p) => p.name).join(' & ');
   const winnerText = view.shanghaiBy
@@ -235,6 +237,7 @@ export const KillerBoard: React.FC<
   }
 > = ({ players, view, numbers, maxLives, onThrow, ...frame }) => {
   const { isFi } = frame;
+  useWakeLock(!view.isFinished);
   const active = players[view.activePlayerIndex];
   const winner = players.find((p) => p.id === view.winnerId);
   const isKiller = (id: string) => view.killers.includes(id);
