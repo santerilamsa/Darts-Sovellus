@@ -1,6 +1,8 @@
-/** @file Shanghai-seurapelin logiikka puhtaina funktioina. Tila lasketaan tikoista, joten kumoaminen poistaa viimeisen tikan. */
+/** @file Shanghai-seurapelin logiikka puhtaina funktioina. Tila lasketaan tikoista, joten kumoaminen poistaa viimeisen tikan.
+ * Yhden tikan vaikutus (shanghaiStep) on yhteinen paikalliselle ja verkkopelille. */
 
 import { Player } from '../types/darts';
+import { nextActiveIndex } from './forfeit';
 
 /** Kierroksia: kierroksen numero on samalla kohdenumero (1-7). */
 export const SHANGHAI_ROUNDS = 7;
@@ -17,6 +19,20 @@ export interface ShanghaiState {
   darts: ShanghaiHit[];
   createdAt: number;
   updatedAt: number;
+}
+
+/** Pelitilanne tikan jälkeen. Verkkopeli tallentaa tämän huoneeseen sellaisenaan. */
+export interface ShanghaiTable {
+  scores: Record<string, number>;
+  // Luovuttaneet: heidän vuoronsa ohitetaan, eivätkä he voi voittaa.
+  out: string[];
+  activePlayerIndex: number;
+  round: number;
+  turnDarts: ShanghaiHit[];
+  // Tyhjä, kun peli on kesken.
+  winnerIds: string[];
+  // Pelaaja, joka voitti Shanghailla, muuten ''.
+  shanghaiBy: string;
 }
 
 /** Tikoista laskettu pelitilanne. */
@@ -45,48 +61,72 @@ export function createShanghai(players: Player[], now: number = Date.now(), roun
   };
 }
 
+/** Alkutilanne: nollapisteet, ensimmäinen kierros. */
+export function shanghaiStart(ids: string[]): ShanghaiTable {
+  return {
+    scores: Object.fromEntries(ids.map((id) => [id, 0])),
+    out: [],
+    activePlayerIndex: 0,
+    round: 1,
+    turnDarts: [],
+    winnerIds: [],
+    shanghaiBy: ''
+  };
+}
+
+/** Eniten pisteitä saaneet niistä, jotka eivät ole luovuttaneet. */
+function leaders(table: ShanghaiTable, ids: string[]): string[] {
+  const remaining = ids.filter((id) => !table.out.includes(id));
+  const best = Math.max(...remaining.map((id) => table.scores[id]));
+  return remaining.filter((id) => table.scores[id] === best);
+}
+
+/**
+ * Siirtää vuoron seuraavalle. Kierros vaihtuu, kun vuorojärjestys palaa alkuun; viimeisen kierroksen jälkeen
+ * eniten pisteitä saaneet voittavat.
+ */
+export function shanghaiNextTurn(table: ShanghaiTable, ids: string[], rounds: number): ShanghaiTable {
+  const players = ids.map((id) => ({ id }) as Player);
+  const active = nextActiveIndex(players, table.out, table.activePlayerIndex);
+  const next = { ...table, turnDarts: [], activePlayerIndex: active };
+  if (active > table.activePlayerIndex) return next;
+  return table.round >= rounds ? { ...next, winnerIds: leaders(next, ids) } : { ...next, round: table.round + 1 };
+}
+
+/** Yhden tikan vaikutus: osuma tuo kierroksen numeron kerrottuna. Yksi, tupla ja kolmoinen samalla vuorolla voittaa heti. */
+export function shanghaiStep(table: ShanghaiTable, ids: string[], rounds: number, hit: ShanghaiHit): ShanghaiTable {
+  const thrower = ids[table.activePlayerIndex];
+  const scores = { ...table.scores, [thrower]: table.scores[thrower] + hit * table.round };
+  const turnDarts = [...table.turnDarts, hit];
+  const next = { ...table, scores, turnDarts };
+  if (turnDarts.includes(1) && turnDarts.includes(2) && turnDarts.includes(3)) {
+    return { ...next, turnDarts: [], shanghaiBy: thrower, winnerIds: [thrower] };
+  }
+  return turnDarts.length < SHANGHAI_DARTS_PER_TURN ? next : shanghaiNextTurn(next, ids, rounds);
+}
+
 /** Laskee pisteet, vuoron ja voittajan tikoista. */
 export function shanghaiView(state: ShanghaiState): ShanghaiView {
-  const n = state.players.length;
-  const scores: Record<string, number> = {};
-  state.players.forEach((p) => (scores[p.id] = 0));
-  let turn: ShanghaiHit[] = [];
-  let turnNo = 0;
-  let shanghaiBy: string | null = null;
-
+  const ids = state.players.map((p) => p.id);
+  let table = shanghaiStart(ids);
   for (const hit of state.darts) {
-    const player = state.players[turnNo % n];
-    const target = Math.floor(turnNo / n) + 1;
-    scores[player.id] += hit * target;
-    turn.push(hit);
-    if (turn.includes(1) && turn.includes(2) && turn.includes(3)) {
-      shanghaiBy = player.id;
-      break;
-    }
-    if (turn.length === SHANGHAI_DARTS_PER_TURN) {
-      turn = [];
-      turnNo++;
-    }
+    if (table.winnerIds.length > 0) break;
+    table = shanghaiStep(table, ids, state.rounds, hit);
   }
+  return shanghaiTableView(table);
+}
 
-  const allRoundsPlayed = turnNo >= state.rounds * n;
-  const isFinished = shanghaiBy !== null || allRoundsPlayed;
-  const best = Math.max(...state.players.map((p) => scores[p.id]));
-  const winnerIds = shanghaiBy
-    ? [shanghaiBy]
-    : isFinished
-      ? state.players.filter((p) => scores[p.id] === best).map((p) => p.id)
-      : [];
-  const round = Math.min(state.rounds, Math.floor(turnNo / n) + 1);
+/** Pelitilanne näkymän muodossa (paikallinen ja verkkopeli). */
+export function shanghaiTableView(table: ShanghaiTable): ShanghaiView {
   return {
-    scores,
-    activePlayerIndex: turnNo % n,
-    round,
-    target: round,
-    currentTurnDarts: isFinished ? [] : turn,
-    isFinished,
-    winnerIds,
-    shanghaiBy
+    scores: table.scores,
+    activePlayerIndex: table.activePlayerIndex,
+    round: table.round,
+    target: table.round,
+    currentTurnDarts: table.turnDarts,
+    isFinished: table.winnerIds.length > 0,
+    winnerIds: table.winnerIds,
+    shanghaiBy: table.shanghaiBy || null
   };
 }
 

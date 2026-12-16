@@ -1,6 +1,8 @@
-/** @file Killer-seurapelin logiikka puhtaina funktioina. Tila lasketaan tikoista, joten kumoaminen poistaa viimeisen tikan. */
+/** @file Killer-seurapelin logiikka puhtaina funktioina. Tila lasketaan tikoista, joten kumoaminen poistaa viimeisen tikan.
+ * Yhden tikan vaikutus (killerStep) on yhteinen paikalliselle ja verkkopelille. */
 
 import { Player } from '../types/darts';
+import { nextActiveIndex } from './forfeit';
 
 export const KILLER_LIVES = 3;
 export const KILLER_DARTS_PER_TURN = 3;
@@ -16,6 +18,19 @@ export interface KillerState {
   darts: (string | null)[];
   createdAt: number;
   updatedAt: number;
+}
+
+/** Pelitilanne tikan jälkeen. Verkkopeli tallentaa tämän huoneeseen sellaisenaan. */
+export interface KillerTable {
+  livesLeft: Record<string, number>;
+  killers: string[];
+  // Pelistä pudonneet (elämät loppu tai luovutus): heidän vuoronsa ohitetaan.
+  out: string[];
+  activePlayerIndex: number;
+  // Vuoron tikat; '' = ohi.
+  turnDarts: string[];
+  // Tyhjä, kun peli on kesken.
+  winnerIds: string[];
 }
 
 export interface KillerView {
@@ -58,56 +73,65 @@ export function createKiller(
   };
 }
 
+/** Alkutilanne: kaikilla täydet elämät, ensimmäinen pelaaja aloittaa. */
+export function killerStart(ids: string[], lives: number = KILLER_LIVES): KillerTable {
+  return {
+    livesLeft: Object.fromEntries(ids.map((id) => [id, lives])),
+    killers: [],
+    out: [],
+    activePlayerIndex: 0,
+    turnDarts: [],
+    winnerIds: []
+  };
+}
+
 /**
- * Laskee tilanteen tikoista. Pelaaja muuttuu tappajaksi osumalla oman numeronsa tuplaan.
+ * Yhden tikan vaikutus. Pelaaja muuttuu tappajaksi osumalla oman numeronsa tuplaan.
  * Tappajan osuma vastustajan tuplaan vie tältä elämän, ja osuma omaan tuplaan vie oman elämän.
  * Elämänsä menettänyt putoaa pelistä, ja viimeinen jäljellä oleva voittaa.
+ * `target` on sen pelaajan tunnus, jonka tuplaan osui, tai '' = ohi.
  */
-export function killerView(state: KillerState): KillerView {
-  const ids = state.players.map((p) => p.id);
-  const lives: Record<string, number> = {};
-  ids.forEach((id) => (lives[id] = state.lives));
-  const killers = new Set<string>();
-  const alive = () => ids.filter((id) => lives[id] > 0);
-  let active = 0;
-  let turn: (string | null)[] = [];
-
-  const nextAlive = (from: number) => {
-    for (let step = 1; step <= ids.length; step++) {
-      const idx = (from + step) % ids.length;
-      if (lives[ids[idx]] > 0) return idx;
-    }
-    return from;
-  };
-
-  for (const target of state.darts) {
-    if (alive().length <= 1) break;
-    const thrower = ids[active];
-    turn.push(target);
-    if (target !== null && lives[target] > 0) {
-      if (!killers.has(thrower)) {
-        if (target === thrower) killers.add(thrower);
-      } else {
-        lives[target]--;
-      }
-    }
-    const throwerOut = lives[thrower] <= 0;
-    if (alive().length <= 1) break;
-    if (turn.length === KILLER_DARTS_PER_TURN || throwerOut) {
-      turn = [];
-      active = nextAlive(active);
+export function killerStep(table: KillerTable, ids: string[], target: string): KillerTable {
+  const thrower = ids[table.activePlayerIndex];
+  let { livesLeft, killers, out } = table;
+  const turnDarts = [...table.turnDarts, target];
+  if (target !== '' && livesLeft[target] > 0) {
+    if (!killers.includes(thrower)) {
+      if (target === thrower) killers = [...killers, thrower];
+    } else {
+      livesLeft = { ...livesLeft, [target]: livesLeft[target] - 1 };
+      if (livesLeft[target] === 0) out = [...out, target];
     }
   }
+  const next = { ...table, livesLeft, killers, out, turnDarts };
 
-  const remaining = alive();
-  const isFinished = remaining.length <= 1 && ids.length > 1;
+  const remaining = ids.filter((id) => !out.includes(id));
+  if (remaining.length === 1) return { ...next, turnDarts: [], winnerIds: remaining };
+  if (turnDarts.length < KILLER_DARTS_PER_TURN && !out.includes(thrower)) return next;
+  const players = ids.map((id) => ({ id }) as Player);
+  return { ...next, turnDarts: [], activePlayerIndex: nextActiveIndex(players, out, table.activePlayerIndex) };
+}
+
+/** Laskee tilanteen tikoista. */
+export function killerView(state: KillerState): KillerView {
+  const ids = state.players.map((p) => p.id);
+  let table = killerStart(ids, state.lives);
+  for (const target of state.darts) {
+    if (table.winnerIds.length > 0) break;
+    table = killerStep(table, ids, target ?? '');
+  }
+  return killerTableView(table);
+}
+
+/** Pelitilanne näkymän muodossa (paikallinen ja verkkopeli). */
+export function killerTableView(table: KillerTable): KillerView {
   return {
-    lives,
-    killers: [...killers],
-    activePlayerIndex: active,
-    currentTurnDarts: isFinished ? [] : turn,
-    isFinished,
-    winnerId: isFinished ? remaining[0] ?? null : null
+    lives: table.livesLeft,
+    killers: table.killers,
+    activePlayerIndex: table.activePlayerIndex,
+    currentTurnDarts: table.turnDarts.map((t) => t || null),
+    isFinished: table.winnerIds.length > 0,
+    winnerId: table.winnerIds[0] ?? null
   };
 }
 

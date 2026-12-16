@@ -42,12 +42,12 @@ Darts-pistelaskuri ja tilastosovellus selaimeen. Sovelluksessa voi pelata virall
 - Viralliset x01-ottelut 301/501/701/1001: Straight In tai Double In, Double Out, Master Out tai Straight Out, erät ja legit (best of)
 - Cricket (Standard ja Cut-Throat) ja harjoituksena x01 vapaalla aloituspistemäärällä
 - Botti-vastustaja x01- ja Cricket-otteluihin neljällä taitotasolla; bottiottelu on harjoitusottelu
-- Seurapelit Killer ja Shanghai 2–6 pelaajalle samalla laitteella (eivät vaikuta tilastoihin)
+- Seurapelit Killer ja Shanghai 2–6 pelaajalle samalla laitteella tai verkossa (eivät vaikuta tilastoihin)
 - Harjoituspelit: 121 checkout, Bob's 27, Catch 40, Around the Clock, Halve-It, Shanghai ja JDC Challenge (maksimi 3380)
 - Harjoittelu kaverin kanssa samalla laitteella (2–4 pelaajaa) kaikissa harjoituspeleissä, kumoaminen mukana
 - Tilastot: 3 tikan keskiarvo, ensimmäiset 9 tikkaa ja checkout-% otteluittain, kehityskaavio trendiviivalla, ottelun tietoruutu, tuplatilastot ja suosikkituplien vertailu, lämpökartta
 - Checkout-ehdotukset: enintään kolme suosikkituplaa ja 0–3 vaihtoehtoista reittiä
-- Verkkomoninpeli huonekoodilla: x01 (kaikki aloitus- ja lopetussäännöt sekä best of), Cricket sekä Halve-It, Around the Clock, Shanghai ja JDC Challenge kaksintaisteluna
+- Verkkomoninpeli huonekoodilla: x01 (kaikki aloitus- ja lopetussäännöt sekä best of), Cricket, seurapelit Killer ja Shanghai sekä Halve-It, Around the Clock, Shanghai ja JDC Challenge kaksintaisteluna
 - Julkinen tulostaulu: kirjautuneet pelaajat näkevät toistensa 301/501-yhteenvedot
 - Vierastila ilman kirjautumista; vieraana pelatut pelit siirtyvät tilille kirjautuessa
 - Asennettava PWA, joka toimii vieraspeleissä myös ilman verkkoa
@@ -58,7 +58,7 @@ Darts-pistelaskuri ja tilastosovellus selaimeen. Sovelluksessa voi pelata virall
 - `npm run lint` ja `npm test`: tyyppitarkistus ja yksikkötestit
 - `npm run test:e2e`: selaintestit vierastilassa (ei Firebasea)
 - `npm run test:rules:emulator`: Firestore-säännöt emulaattorissa
-- `npm run test:e2e:emulator`: verkkopeli kahdella tai kolmella tilillä Auth- ja Firestore-emulaattoria vasten (luovutus, aikakatkaisu, aulasta poistuminen, uusinta, katsoja, kutsulinkki, Cricket, verkkoharjoitus, asetusten synkronointi). Testitilit luodaan emulaattoriin, joten oikeaan tietokantaan ei kirjoiteta mitään.
+- `npm run test:e2e:emulator`: verkkopeli kahdella tai kolmella tilillä Auth- ja Firestore-emulaattoria vasten (luovutus, aikakatkaisu, aulasta poistuminen, uusinta, katsoja, kutsulinkki, Cricket, seurapelit, verkkoharjoitus, asetusten synkronointi). Testitilit luodaan emulaattoriin, joten oikeaan tietokantaan ei kirjoiteta mitään.
 
 ## CI ja julkaisu
 

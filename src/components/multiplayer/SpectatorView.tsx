@@ -1,4 +1,4 @@
-/** @file Katsojatila: käynnissä olevan verkkopelin (x01, Cricket tai harjoitus) seuraaminen reaaliajassa pelaamatta.
+/** @file Katsojatila: käynnissä olevan verkkopelin (x01, Cricket, harjoitus tai seurapeli) seuraaminen reaaliajassa pelaamatta.
  * Näkymä vain kuuntelee huonetta: katsoja ei näy pelaajalistassa eikä kirjoita huoneeseen mitään. */
 
 import React, { useEffect, useRef, useState } from 'react';
@@ -10,6 +10,7 @@ import { duelGameName, duelResult } from '../../engine/practiceDuel';
 import { ActiveGameView } from '../game/ActiveGameView';
 import { CricketGameView } from '../game/CricketGameView';
 import { Standings } from './OnlinePracticeRoom';
+import { OnlinePartyBoard } from './OnlinePartyBoard';
 
 interface SpectatorViewProps {
   initial: SpectatedRoom;
@@ -89,6 +90,9 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({ initial, language 
     }
     if (initial.kind === 'cricket') {
       return FirestoreService.subscribeToCricketRoom(code, (room) => setCurrent({ kind: 'cricket', room }), closed, failed);
+    }
+    if (initial.kind === 'party') {
+      return FirestoreService.subscribeToPartyRoom(code, (room) => setCurrent({ kind: 'party', room }), closed, failed);
     }
     return FirestoreService.subscribeToPracticeRoom(code, (room) => setCurrent({ kind: 'practice', room }), closed, failed);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,6 +175,31 @@ export const SpectatorView: React.FC<SpectatorViewProps> = ({ initial, language 
           onFinish={leave}
           onRematch={leave}
           onAbandon={leave}
+        />
+      </div>
+    );
+  }
+
+  if (current.kind === 'party') {
+    const { room } = current;
+    if (room.status === 'waiting' || !room.party) {
+      return (
+        <WaitingPanel
+          roomCode={room.roomCode}
+          title={`${room.game === 'killer' ? 'Killer' : 'Shanghai'} · ${isFi ? 'Pelihuone' : 'Match Lobby'}`}
+          players={room.connectedPlayers}
+          isFi={isFi}
+          onExit={leave}
+        />
+      );
+    }
+    return (
+      <div className="space-y-3">
+        {banner}
+        <OnlinePartyBoard
+          room={room}
+          isFi={isFi}
+          waitingText={isFi ? 'Seuraat peliä katsojana.' : 'You are watching this game.'}
         />
       </div>
     );

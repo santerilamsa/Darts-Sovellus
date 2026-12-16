@@ -1,6 +1,6 @@
 // Yksikkötestit aulasta poistumiselle välilehden sulkeutuessa (ajetaan npm test -komennolla).
 import { lobbyExit, lobbyExitRequest, toFirestoreValue } from './leaveOnClose';
-import type { OnlineCricketRoom, OnlinePracticeRoom, OnlineRoomData } from './roomTypes';
+import type { OnlineCricketRoom, OnlinePartyRoom, OnlinePracticeRoom, OnlineRoomData } from './roomTypes';
 
 export function runLeaveOnCloseTests() {
   const results: { name: string; passed: boolean }[] = [];
@@ -91,6 +91,24 @@ export function runLeaveOnCloseTests() {
   check('Harjoitus: kaikkien valmistuttua isäntä poistaa huoneen', prLeave(playing(true, true), 'host')?.type === 'delete');
   check('Harjoitus: viimeinen poistuja poistaa huoneen', prLeave(playing(true, true, ['host']), 'b')?.type === 'delete');
   check('Harjoitus: poistuneeksi merkittyä ei merkitä uudelleen', prLeave(playing(true, false, ['host']), 'host') === null);
+
+  const party = {
+    roomCode: 'PA-1', hostUserId: 'host', game: 'killer', status: 'waiting', version: 2,
+    connectedPlayers: [player('host', true), player('b')], memberIds: ['host', 'b']
+  } as unknown as OnlinePartyRoom;
+  const paExit = lobbyExit({ kind: 'party', room: party }, 'b', 9);
+  check(
+    'Seurapeli: pelaaja ja tunnus poistuvat aulasta',
+    paExit?.type === 'update' && paExit.collection === 'onlinePartyRooms' &&
+      (paExit.data.memberIds as string[]).join() === 'host' && (paExit.data.connectedPlayers as unknown[]).length === 1
+  );
+  const running = (out: string[], forfeitedPlayerIds: string[] = [], leftIds?: string[]) =>
+    ({ ...party, status: 'playing', party: { out, forfeitedPlayerIds }, leftIds }) as unknown as OnlinePartyRoom;
+  const paLeave = (room: OnlinePartyRoom) => lobbyExit({ kind: 'party', room }, 'b', 9);
+  const paGone = paLeave(running(['b']));
+  check('Seurapeli: pudonnut merkitään lähteneeksi', paGone?.type === 'update' && (paGone.data.leftIds as string[]).join() === 'b');
+  check('Seurapeli: mukana oleva peli ei muutu', paLeave(running([])) === null);
+  check('Seurapeli: luovuttanutta tai jo lähtenyttä ei merkitä', paLeave(running(['b'], ['b'])) === null && paLeave(running(['b'], [], ['b'])) === null);
 
   check('kokonaisluku', JSON.stringify(toFirestoreValue(5)) === '{"integerValue":"5"}');
   check('desimaaliluku', JSON.stringify(toFirestoreValue(1.5)) === '{"doubleValue":1.5}');

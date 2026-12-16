@@ -25,6 +25,11 @@ function leaveInApp(target: LobbyRoom, exit: LobbyExit, userId: string): Promise
       return target.room.status === 'waiting'
         ? FirestoreService.leavePracticeRoom(code, userId)
         : FirestoreService.exitFinishedPracticeRoom(code, userId);
+    case 'party':
+      if (remove) return FirestoreService.deletePartyRoom(code);
+      return target.room.status === 'waiting'
+        ? FirestoreService.leavePartyRoom(code, userId)
+        : FirestoreService.markLeftPartyRoom(code, userId);
   }
 }
 

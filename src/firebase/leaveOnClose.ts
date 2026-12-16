@@ -7,14 +7,20 @@
  * tunnetusta tilasta; samat Firestore-säännöt kuin tavallisessa poistumisessa hylkäävät sen, jos tila on vanhentunut.
  */
 
-import type { OnlineCricketRoom, OnlinePracticeRoom, OnlineRoomData } from './roomTypes';
+import type { OnlineCricketRoom, OnlinePartyRoom, OnlinePracticeRoom, OnlineRoomData } from './roomTypes';
 
 export type LobbyRoom =
   | { kind: 'x01'; room: OnlineRoomData }
   | { kind: 'cricket'; room: OnlineCricketRoom }
-  | { kind: 'practice'; room: OnlinePracticeRoom };
+  | { kind: 'practice'; room: OnlinePracticeRoom }
+  | { kind: 'party'; room: OnlinePartyRoom };
 
-const COLLECTIONS = { x01: 'onlineRooms', cricket: 'onlineCricketRooms', practice: 'onlinePracticeRooms' } as const;
+const COLLECTIONS = {
+  x01: 'onlineRooms',
+  cricket: 'onlineCricketRooms',
+  practice: 'onlinePracticeRooms',
+  party: 'onlinePartyRooms'
+} as const;
 
 /** Poistetaan koko huone tai päivitetään vain omaa osuutta. */
 export type LobbyExit =
@@ -35,6 +41,12 @@ export function lobbyExit(target: LobbyRoom, userId: string, now = Date.now()): 
   const isHost = room.hostUserId === userId;
 
   if (room.status !== 'waiting') {
+    if (target.kind === 'party' && room.status === 'playing') {
+      // Pudonneen Killer-pelaajan poistuminen ei ole luovutus: hänet vain merkitään lähteneeksi.
+      const { party, leftIds = [] } = target.room;
+      if (!party?.out.includes(userId) || party.forfeitedPlayerIds.includes(userId) || leftIds.includes(userId)) return null;
+      return { type: 'update', collection, roomCode, data: { leftIds: [...leftIds, userId], updatedAt: now }, deletes: [] };
+    }
     if (target.kind !== 'practice') {
       return isHost && room.status === 'finished' ? { type: 'delete', collection, roomCode } : null;
     }
@@ -78,6 +90,10 @@ export function lobbyExit(target: LobbyRoom, userId: string, now = Date.now()): 
       };
     case 'practice':
       return { type: 'update', collection, roomCode, data: common, deletes: [['states', userId]] };
+    case 'party': {
+      const memberIds = target.room.memberIds.filter((id) => id !== userId);
+      return { type: 'update', collection, roomCode, data: { ...common, memberIds }, deletes: [] };
+    }
   }
 }
 

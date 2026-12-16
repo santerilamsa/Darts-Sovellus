@@ -78,7 +78,9 @@ export const x01Rooms = {
       const cricketSnap = await getDoc(doc(db, 'onlineCricketRooms', roomCode));
       if (cricketSnap.exists()) return false;
       const practiceSnap = await getDoc(doc(db, 'onlinePracticeRooms', roomCode));
-      return !practiceSnap.exists();
+      if (practiceSnap.exists()) return false;
+      const partySnap = await getDoc(doc(db, 'onlinePartyRooms', roomCode));
+      return !partySnap.exists();
     } catch (error) {
       handleFirestoreError(error, OperationType.GET, roomPath);
     }
