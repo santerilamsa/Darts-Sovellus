@@ -7,12 +7,16 @@ import {
   Bobs27State,
   Catch40State,
   Checkout121State,
+  DoublesDrillState,
   HalveItState,
   MatchState,
+  SharedTrainingSession,
   TrainingSession
 } from '../../types/darts';
-import { computeTrainingAdvice } from '../../engine/trainingAdvice';
-import { TrainingAdviceCard } from './TrainingAdviceCard';
+import { computeTrainingProgram, ProgramStep } from '../../engine/trainingProgram';
+import { TrainingProgramCard } from './TrainingProgramCard';
+import { DRILL_DEFAULT_TARGETS, createDoublesDrill, drillUndo } from '../../engine/doublesDrill';
+import { DoublesDrillCard, DoublesDrillGame, DoublesDrillHistoryList, DoublesDrillResult } from './DoublesDrillViews';
 import {
   HALVEIT_START,
   HALVEIT_TARGETS,
@@ -132,7 +136,31 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       ? practiceScoreNum
       : null;
 
-  const advice = useMemo(() => computeTrainingAdvice(matches, playerId, history), [matches, playerId, history]);
+  const program = useMemo(() => computeTrainingProgram(matches, playerId, history), [matches, playerId, history]);
+  const weakTargets = program.advice.doubles.weak.map((d) => d.double);
+  // Tuplatreenin valinta; null = seurataan analyysia.
+  const [drillSelection, setDrillSelection] = useState<number[] | null>(null);
+  const drillTargets = drillSelection ?? (weakTargets.length ? weakTargets : [...DRILL_DEFAULT_TARGETS]);
+  const [finishedDrill, setFinishedDrill] = useState<DoublesDrillState | null>(null);
+  const ownHistoryDrill = history.filter(
+    (s): s is DoublesDrillState => s.game === 'doubles' && s.playerId === playerId
+  );
+
+  const startDrill = (targets: number[]) => {
+    const created = createDoublesDrill(playerId, playerName, targets);
+    if (!created) return;
+    setFinishedDrill(null);
+    onUpdateActive(created);
+  };
+
+  const handleUpdateDrill = (next: DoublesDrillState) => {
+    if (next.isFinished) {
+      onFinish(next);
+      setFinishedDrill(next);
+    } else {
+      onUpdateActive(next);
+    }
+  };
 
   const ownHistory = history.filter((s): s is Bobs27State => s.game === 'bobs27' && s.playerId === playerId);
   const ownHistory121 = history.filter(
@@ -208,8 +236,8 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
 
   /** Pelaajan peli yhteispelissä: sama pelinäkymä kuin yksin pelatessa, avain vaihtuu pelaajan mukana. */
   const renderGame = (
-    session: TrainingSession,
-    onUpdate: (next: TrainingSession) => void,
+    session: SharedTrainingSession,
+    onUpdate: (next: SharedTrainingSession) => void,
     onAbandon: () => void
   ): React.ReactNode => {
     const common = { isFi, inputBlocked, onAbandon };
@@ -278,9 +306,10 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
     }
   };
 
-  /** Suositus käynnistää saman pelin kuin pelin oma aloitusnappi (myös kaverien kanssa). */
-  const startRecommended = (game: TrainingSession['game']) => {
-    if (game === 'bobs27') handleStart();
+  /** Ohjelma käynnistää saman pelin kuin pelin oma aloitusnappi (myös kaverien kanssa). */
+  const startRecommended = ({ game, targets }: ProgramStep) => {
+    if (game === 'doubles') startDrill(targets ?? drillTargets);
+    else if (game === 'bobs27') handleStart();
     else if (game === 'checkout121') handleStart121();
     else if (game === 'shanghai_practice' || game === 'jdc') startScoring(game);
   };
@@ -314,6 +343,36 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           setFinishedDuel(null);
           saveDuel(duelUndo(finishedDuel));
         }}
+      />
+    );
+  }
+
+  if (activeSession && !activeSession.isFinished && activeSession.game === 'doubles') {
+    return (
+      <DoublesDrillGame
+        key={activeSession.id}
+        state={activeSession}
+        isFi={isFi}
+        inputBlocked={inputBlocked}
+        onUpdate={handleUpdateDrill}
+        onAbandon={() => onUpdateActive(null)}
+      />
+    );
+  }
+
+  if (finishedDrill) {
+    return (
+      <DoublesDrillResult
+        state={finishedDrill}
+        history={ownHistoryDrill}
+        isFi={isFi}
+        onPlayAgain={() => startDrill(finishedDrill.targets)}
+        onUndo={() => {
+          const reopened = drillUndo(finishedDrill);
+          setFinishedDrill(null);
+          onReopen(finishedDrill, reopened);
+        }}
+        onClose={() => setFinishedDrill(null)}
       />
     );
   }
@@ -535,7 +594,22 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
         </div>
       </div>
 
-      <TrainingAdviceCard result={advice} isFi={isFi} onStart={startRecommended} />
+      <TrainingProgramCard program={program} isFi={isFi} onStart={startRecommended} />
+
+      <DoublesDrillCard
+        isFi={isFi}
+        selected={drillTargets}
+        weak={weakTargets}
+        customized={drillSelection !== null}
+        history={ownHistoryDrill}
+        onToggle={(target) =>
+          setDrillSelection(
+            drillTargets.includes(target) ? drillTargets.filter((t) => t !== target) : [...drillTargets, target]
+          )
+        }
+        onReset={() => setDrillSelection(null)}
+        onStart={() => startDrill(drillTargets)}
+      />
 
       <FriendsPanel isFi={isFi} playerName={playerName} friends={friends} onChange={setFriends} />
 
@@ -846,7 +920,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       )}
 
       {/* [AI] Viimeisimmät pelit piilossa oletuksena, jotta valikko ei veny */}
-      {ownHistory.length + ownHistory121.length + ownHistoryCatch40.length + ownHistoryAtc.length + ownHistoryHalveIt.length + ownHistoryShanghai.length + ownHistoryJdc.length > 0 && (
+      {ownHistory.length + ownHistory121.length + ownHistoryCatch40.length + ownHistoryAtc.length + ownHistoryHalveIt.length + ownHistoryShanghai.length + ownHistoryJdc.length + ownHistoryDrill.length > 0 && (
         <div className="space-y-5">
           <button
             type="button"
@@ -864,6 +938,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
           </button>
           {showHistory && (
             <>
+              {ownHistoryDrill.length > 0 && <DoublesDrillHistoryList history={ownHistoryDrill} isFi={isFi} />}
               {ownHistory.length > 0 && <Bobs27HistoryList history={ownHistory} isFi={isFi} />}
               {ownHistory121.length > 0 && <Checkout121HistoryList history={ownHistory121} isFi={isFi} />}
               {ownHistoryCatch40.length > 0 && <Catch40HistoryList history={ownHistoryCatch40} isFi={isFi} />}

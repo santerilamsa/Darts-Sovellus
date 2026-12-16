@@ -3,7 +3,7 @@
  * ja vuoro vaihtuu kierroksen (tai yrityksen / kolmen tikan) jälkeen. Puhtaat funktiot, joten logiikka on testattavissa.
  */
 
-import { TrainingSession } from '../types/darts';
+import { SharedTrainingSession } from '../types/darts';
 import { bobs27Undo, createBobs27 } from './bobs27';
 import { checkout121Successes, checkout121Undo, createCheckout121 } from './checkout121';
 import { atcProgress, atcUndo, createAtc, getAtcTargets } from './atc';
@@ -14,7 +14,7 @@ import { createJdc, createShanghaiPractice, practiceProgress, practiceUndo } fro
 export const DUEL_MIN_PLAYERS = 2;
 export const DUEL_MAX_PLAYERS = 4;
 
-export type DuelTrainingGame = TrainingSession['game'];
+export type DuelTrainingGame = SharedTrainingSession['game'];
 
 export interface DuelPlayer {
   id: string;
@@ -25,7 +25,7 @@ export interface DuelPlayer {
 export interface TrainingDuelState {
   id: string;
   game: DuelTrainingGame;
-  sessions: TrainingSession[]; // pelaajien omat pelit heittojärjestyksessä
+  sessions: SharedTrainingSession[]; // pelaajien omat pelit heittojärjestyksessä
   active: number; // vuorossa olevan pelaajan indeksi
   turnStartUnits: number; // vuorossa olevan pelaajan kierros-/yritysmäärä vuoron alussa
   log: number[]; // pelaajan indeksi jokaista kirjattua tikkaa kohden (kumoamista varten)
@@ -39,7 +39,7 @@ export function createSessionFor(
   player: DuelPlayer,
   includeBull: boolean,
   now: number = Date.now()
-): TrainingSession {
+): SharedTrainingSession {
   switch (game) {
     case 'bobs27':
       return createBobs27(player.id, player.name, includeBull, now);
@@ -59,7 +59,7 @@ export function createSessionFor(
 }
 
 /** Heitettyjen tikkojen määrä. */
-export function dartCount(s: TrainingSession): number {
+export function dartCount(s: SharedTrainingSession): number {
   switch (s.game) {
     case 'bobs27':
       return s.rounds.reduce((n, r) => n + r.darts.length, 0) + s.currentDarts.length;
@@ -76,7 +76,7 @@ export function dartCount(s: TrainingSession): number {
 }
 
 /** Valmiit vuoroyksiköt: kierrokset, yritykset tai kolmen tikan sarjat. Yksikön täyttyminen päättää vuoron. */
-export function unitCount(s: TrainingSession): number {
+export function unitCount(s: SharedTrainingSession): number {
   switch (s.game) {
     case 'bobs27':
     case 'halveit':
@@ -92,7 +92,7 @@ export function unitCount(s: TrainingSession): number {
 }
 
 /** Kumoaa pelaajan viimeisimmän kirjauksen. */
-export function undoSession(s: TrainingSession, now: number = Date.now()): TrainingSession {
+export function undoSession(s: SharedTrainingSession, now: number = Date.now()): SharedTrainingSession {
   switch (s.game) {
     case 'bobs27':
       return bobs27Undo(s, now);
@@ -134,7 +134,7 @@ export function createTrainingDuel(
 export const duelFinished = (duel: TrainingDuelState): boolean => duel.sessions.every((s) => s.isFinished);
 
 /** Seuraava pelaaja, jonka peli on kesken (voi olla sama pelaaja, jos muut ovat valmiita). */
-function nextActive(sessions: TrainingSession[], from: number): number {
+function nextActive(sessions: SharedTrainingSession[], from: number): number {
   for (let step = 1; step <= sessions.length; step++) {
     const i = (from + step) % sessions.length;
     if (!sessions[i].isFinished) return i;
@@ -167,7 +167,7 @@ export function duelUndo(duel: TrainingDuelState, now: number = Date.now()): Tra
  * Eteenpäin menevä kirjaus lisätään lokiin ja vaihtaa vuoron, kun kierros täyttyy tai peli päättyy.
  * Kumoaminen kesken omaa vuoroa kumoaa oman tikan; vuoron alussa se palaa edelliseen tikkaan (myös toisen pelaajan).
  */
-export function duelApply(duel: TrainingDuelState, next: TrainingSession, now: number = Date.now()): TrainingDuelState {
+export function duelApply(duel: TrainingDuelState, next: SharedTrainingSession, now: number = Date.now()): TrainingDuelState {
   const prev = duel.sessions[duel.active];
   if (next === prev || next.id !== prev.id) return duel;
   const diff = dartCount(next) - dartCount(prev);
@@ -200,7 +200,7 @@ export interface DuelScore {
   unit: 'points' | 'checkouts' | 'darts' | 'targets';
 }
 
-export function duelScore(s: TrainingSession): DuelScore {
+export function duelScore(s: SharedTrainingSession): DuelScore {
   switch (s.game) {
     case 'bobs27':
     case 'halveit':
@@ -227,7 +227,7 @@ export function duelScore(s: TrainingSession): DuelScore {
 }
 
 /** Kohteiden kokonaismäärä Around the Clockissa (tuloksen näyttämiseen). */
-export const atcTargetCount = (s: TrainingSession): number => (s.game === 'atc' ? getAtcTargets(s.includeBull).length : 0);
+export const atcTargetCount = (s: SharedTrainingSession): number => (s.game === 'atc' ? getAtcTargets(s.includeBull).length : 0);
 
 export interface DuelStanding {
   index: number;

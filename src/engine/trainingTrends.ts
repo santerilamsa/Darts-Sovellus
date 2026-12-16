@@ -7,10 +7,12 @@ import type {
   Bobs27State,
   Catch40State,
   Checkout121State,
+  DoublesDrillState,
   HalveItState,
   TrainingSession
 } from '../types/darts';
 import type { TrendPoint } from './legTrends';
+import { drillSummary } from './doublesDrill';
 import { CHECKOUT121_MAX_ATTEMPTS, checkout121Highest, checkout121Successes } from './checkout121';
 import { CATCH40_COUNT, catch40Successes } from './catch40';
 import { practiceProgress, type ScoringPracticeState } from './shanghaiJdc';
@@ -24,7 +26,8 @@ export type TrainingSeriesId =
   | 'catch40'
   | 'halveit'
   | 'shanghai_practice'
-  | 'jdc';
+  | 'jdc'
+  | 'doubles';
 
 export interface TrainingRecord {
   value: number;
@@ -102,6 +105,8 @@ export function computeTrainingTrends(history: TrainingSession[], playerId: stri
   const shanghai = (of('shanghai_practice') as ScoringPracticeState[]).filter((g) => g.completed === true);
   const jdc = (of('jdc') as ScoringPracticeState[]).filter((g) => g.completed === true);
 
+  const drills = (of('doubles') as DoublesDrillState[]).filter((g) => g.completed === true);
+
   // 121: sarjassa onnistumiset per peli, joten vain täydet pelit ovat vertailukelpoisia. Ennätys (korkein katkaistu
   // luku) lasketaan kaikista peleistä kuten harjoitussivulla, koska katkaisu on tehty, vaikka peli jäi kesken.
   const c121Full = c121.filter((g) => g.attempts.length >= CHECKOUT121_MAX_ATTEMPTS);
@@ -121,7 +126,8 @@ export function computeTrainingTrends(history: TrainingSession[], playerId: stri
     buildSeries('catch40', catch40, catch40Successes),
     buildSeries('halveit', halveit, (g) => g.score),
     buildSeries('shanghai_practice', shanghai, (g) => practiceProgress(g).score),
-    buildSeries('jdc', jdc, (g) => practiceProgress(g).score)
+    buildSeries('jdc', jdc, (g) => practiceProgress(g).score),
+    buildSeries('doubles', drills, (g) => drillSummary(g).hitPercentage)
   ];
   return all.filter((s) => s.points.length > 0);
 }

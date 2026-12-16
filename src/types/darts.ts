@@ -199,7 +199,7 @@ export interface ChartLengths {
 
 // [AI] Harjoituspelit tallennetaan erillään otteluhistoriasta, jotta ottelutilastot eivät sotkeudu.
 // Uusi harjoituspeli lisätään tähän unioniin omalla game-tunnisteellaan.
-export type TrainingGameId = 'bobs27' | 'checkout121' | 'atc' | 'catch40' | 'halveit' | 'shanghai_practice' | 'jdc';
+export type TrainingGameId = 'bobs27' | 'checkout121' | 'atc' | 'catch40' | 'halveit' | 'shanghai_practice' | 'jdc' | 'doubles';
 
 /** Yksi Bob's 27 -kierros (kolme tikkaa yhteen tuplaan). */
 export interface Bobs27Round {
@@ -339,6 +339,21 @@ export interface JdcState {
   online?: boolean; // pelattu verkkoharjoitushuoneessa (merkitään vasta historiaan tallennettaessa)
 }
 
+/** Tuplatreeni: valitut tuplat vuorotellen kolme tikkaa kerrallaan (järjestys targets-listasta). */
+export interface DoublesDrillState {
+  id: string;
+  game: 'doubles';
+  playerId: string;
+  playerName: string;
+  targets: number[]; // 1-20 tai 25 (Bull)
+  darts: boolean[]; // kaikki tikat järjestyksessä (true = osuma tuplaan)
+  isFinished: boolean;
+  completed?: boolean; // true = kaikki vuorot heitetty, false = lopetettu kesken
+  createdAt: number;
+  updatedAt: number;
+  finishedAt?: number;
+}
+
 /** Kaikkien harjoituspelien tila (laajenee uusilla peleillä). */
 export type TrainingSession =
   | Bobs27State
@@ -347,7 +362,11 @@ export type TrainingSession =
   | Catch40State
   | HalveItState
   | ShanghaiPracticeState
-  | JdcState;
+  | JdcState
+  | DoublesDrillState;
+
+/** Pelit, joita voi pelata myös kaverin kanssa (tuplatreeni on vain yksin, koska tuplat valitaan itselle). */
+export type SharedTrainingSession = Exclude<TrainingSession, DoublesDrillState>;
 
 // [AI] Cricket on oma ottelumuotonsa: pelilogiikka ja historia ovat erillään x01-otteluista (MatchState).
 /** Cricket-muunnelma. Cut-Throat: ylimääräiset osumat antavat pisteitä vastustajille, ja vähiten pisteitä voittaa. */

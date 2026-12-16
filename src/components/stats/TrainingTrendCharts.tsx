@@ -23,7 +23,7 @@ interface TrainingTrendChartsProps {
   language?: 'fi' | 'en';
 }
 
-const TEXTS: Record<TrainingSeriesId, { title: string; fi: string; en: string; unit?: string }> = {
+const TEXTS: Record<TrainingSeriesId, { title: string; titleEn?: string; fi: string; en: string; unit?: string }> = {
   bobs27: { title: "Bob's 27", fi: 'Pisteet pelin lopussa', en: 'Score at the end of the game' },
   bobs27_bull: { title: "Bob's 27 + Bull", fi: 'Pisteet pelin lopussa', en: 'Score at the end of the game' },
   checkout121: { title: '121 Checkout', fi: 'Onnistuneet lopetukset pelissä', en: 'Successful checkouts per game' },
@@ -32,7 +32,8 @@ const TEXTS: Record<TrainingSeriesId, { title: string; fi: string; en: string; u
   catch40: { title: 'Catch 40', fi: `Onnistuneet lopetukset / ${CATCH40_COUNT}`, en: `Successful checkouts / ${CATCH40_COUNT}` },
   halveit: { title: 'Halve-It', fi: 'Pisteet', en: 'Score' },
   shanghai_practice: { title: 'Shanghai', fi: 'Pisteet (numerot 1–20)', en: 'Score (numbers 1–20)' },
-  jdc: { title: 'JDC Challenge', fi: 'Pisteet (maksimi 3380)', en: 'Score (max 3380)' }
+  jdc: { title: 'JDC Challenge', fi: 'Pisteet (maksimi 3380)', en: 'Score (max 3380)' },
+  doubles: { title: 'Tuplatreeni', titleEn: 'Doubles drill', fi: 'Osumaprosentti', en: 'Hit percentage' }
 };
 
 const formatDate = (ms: number, isFi: boolean) =>
@@ -119,7 +120,7 @@ export const TrainingTrendCharts: React.FC<TrainingTrendChartsProps> = ({ histor
             return (
               <TrendChart
                 key={s.id}
-                title={text.title}
+                title={isFi ? text.title : (text.titleEn ?? text.title)}
                 subtitle={isFi ? text.fi : text.en}
                 points={s.points}
                 limit={limit}

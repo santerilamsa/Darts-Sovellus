@@ -35,6 +35,7 @@ import { runStorageTests } from '../src/engine/storage.test';
 import { runTrainingAdviceTests } from '../src/engine/trainingAdvice.test';
 import { runTrainingDuelTests } from '../src/engine/trainingDuel.test';
 import { runWeakDoublesTests } from '../src/engine/weakDoubles.test';
+import { runTrainingProgramTests } from '../src/engine/trainingProgram.test';
 import { runFatigueTests } from '../src/engine/fatigue.test';
 import { runTurnTotalTests } from '../src/engine/turnTotal.test';
 import { runVoiceCommandTests } from '../src/engine/voiceCommands.test';
@@ -76,6 +77,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   TrainingTrends: runTrainingTrendsTests,
   TrainingAdvice: runTrainingAdviceTests,
   WeakDoubles: runWeakDoublesTests,
+  TrainingProgram: runTrainingProgramTests,
   Fatigue: runFatigueTests,
   Voice: runVoiceCommandTests,
   WakeLock: runWakeLockTests,
