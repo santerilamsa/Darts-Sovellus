@@ -24,6 +24,7 @@ import {
   catch40Undo
 } from '../../engine/catch40';
 import { getCheckoutRoute } from '../../engine/checkouts';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 export const dateOf = (ms: number, isFi: boolean) => new Date(ms).toLocaleDateString(isFi ? 'fi-FI' : 'en-GB');
 
@@ -164,6 +165,7 @@ interface AtcGameProps {
 
 /** Käynnissä oleva Around the Clock: osuma tai huti nykyiseen kohteeseen. */
 export const AtcGame: React.FC<AtcGameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon, online = false, extra }) => {
+  useWakeLock(!state.isFinished);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const target = atcCurrentTarget(state);
   const targets = getAtcTargets(state.includeBull);
@@ -425,6 +427,7 @@ interface Catch40GameProps {
 
 /** Käynnissä oleva Catch 40: yritys onnistui (2 tai 3 tikalla) tai ei. */
 export const Catch40Game: React.FC<Catch40GameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon }) => {
+  useWakeLock(!state.isFinished);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const target = catch40Target(state);
   const canUndo = state.attempts.length > 0;

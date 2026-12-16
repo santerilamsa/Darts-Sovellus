@@ -23,6 +23,7 @@ import {
   bobs27Undo,
   getBobs27Targets
 } from '../../engine/bobs27';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 /** Viimeisimmät Bob's 27 -tulokset. */
 export const Bobs27HistoryList: React.FC<{ history: Bobs27State[]; isFi: boolean; highlightId?: string }> = ({
@@ -69,6 +70,7 @@ interface Bobs27GameProps {
 
 /** Käynnissä oleva Bob's 27 -peli: osuma/huti per tikka. */
 export const Bobs27Game: React.FC<Bobs27GameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon }) => {
+  useWakeLock(!state.isFinished);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const target = bobs27CurrentTarget(state);
   const targets = getBobs27Targets(state.includeBull);

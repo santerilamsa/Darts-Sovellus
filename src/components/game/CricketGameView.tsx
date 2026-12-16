@@ -16,6 +16,7 @@ import {
   isCutThroat
 } from '../../engine/cricket';
 import { BOT_DART_DELAY, botCricketDart } from '../../engine/bot';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 interface CricketGameViewProps {
   state: CricketState;
@@ -60,6 +61,7 @@ export const CricketGameView: React.FC<CricketGameViewProps> = ({
   spectator = false
 }) => {
   const isFi = language === 'fi';
+  useWakeLock(!state.isFinished);
   const [confirmAbandon, setConfirmAbandon] = useState(false);
   const activePlayer = state.players[state.activePlayerIndex];
   const solo = state.players.length === 1;

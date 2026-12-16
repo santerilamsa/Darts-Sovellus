@@ -19,6 +19,7 @@ import {
   stepLabel
 } from '../../engine/shanghaiJdc';
 import { EndDialog, ResultActions, dateOf, isTypingTarget } from './AtcCatch40Views';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 /** Pelin nimi näytölle. */
 export const practiceGameName = (game: ScoringPracticeState['game']): string =>
@@ -93,6 +94,7 @@ export const ScoringPracticeGame = <T extends ScoringPracticeState>({
   online = false,
   extra
 }: ScoringPracticeGameProps<T>) => {
+  useWakeLock(!state.isFinished);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const progress = practiceProgress(state);
   const step = progress.current;

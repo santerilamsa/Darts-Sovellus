@@ -35,6 +35,7 @@ import {
   Bot
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 interface ActiveGameViewProps {
   match: MatchState;
@@ -81,6 +82,7 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
   spectator = false
 }) => {
   const [historyStack, setHistoryStack] = useState<MatchState[]>([]);
+  useWakeLock(!match.isFinished);
   // [AI] Lopeta peli -vahvistusikkunan näkyvyys.
   const [showAbandonConfirm, setShowAbandonConfirm] = useState(false);
   const [lastBustMessage, setLastBustMessage] = useState<string | null>(null);

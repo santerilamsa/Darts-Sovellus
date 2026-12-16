@@ -15,6 +15,7 @@ import {
   halveItUndo
 } from '../../engine/halveit';
 import { EndDialog, ResultActions, dateOf, isTypingTarget } from './AtcCatch40Views';
+import { useWakeLock } from '../../hooks/useWakeLock';
 
 const SECTORS = Array.from({ length: 20 }, (_, i) => i + 1);
 
@@ -57,6 +58,7 @@ interface HalveItGameProps {
 
 /** Käynnissä oleva Halve-It: kolme tikkaa per kierros, valitaan kunkin tikan pisteet. */
 export const HalveItGame: React.FC<HalveItGameProps> = ({ state, isFi, inputBlocked, onUpdate, onAbandon, online = false, extra }) => {
+  useWakeLock(!state.isFinished);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const target = halveItTarget(state);
   const sum = halveItSummary(state);
