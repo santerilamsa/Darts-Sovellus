@@ -4,6 +4,9 @@ import { CricketState, MatchState } from '../types/darts';
 /** Vierailijan paikallinen pelaaja- ja profiilitunnus. */
 export const GUEST_PLAYER_ID = 'guest_local';
 
+/** Onko tunnus laitteella lisätyn kaverin tai botin (ei tilin eikä vierailijan itsensä). */
+export const isLocalPlayerId = (id: string): boolean => /^(player|friend|bot)_/.test(id);
+
 /**
  * Vierastilasta tilille siirrettävät ottelut: valmiit, joissa vierailija itse pelasi. Muistissa voi olla
  * myös toisen tilin otteluita (istunto päättynyt ilman uloskirjautumista), eikä niitä saa siirtää.
