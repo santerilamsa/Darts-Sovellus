@@ -27,3 +27,6 @@ jobs:
           repoToken: ${{ secrets.GITHUB_TOKEN }}
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_DARTS_SOVELLUS }}
           projectId: darts-sovellus
+          # Esikatselukanavia saa olla enintään 50. Oletusarvoinen 7 päivän elinaika täytti kiintiön,
+          # joten kanava vanhenee 2 päivässä; PR:n sulkeminen poistaa sen heti (firebase-hosting-pr-closed.yml).
+          expires: 2d
