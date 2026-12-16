@@ -57,7 +57,7 @@ function metric(id: AdviceMetricId, value: number, sample: number, hits?: number
 }
 
 /** Pelaajan triplaosuudet pisteytysvaiheessa sekä 3 tikan keskiarvon ainekset. */
-function scoringNumbers(matches: MatchState[], playerId: string) {
+export function scoringNumbers(matches: MatchState[], playerId: string) {
   let darts = 0;
   let points = 0;
   let scoringDarts = 0;
@@ -82,15 +82,20 @@ function scoringNumbers(matches: MatchState[], playerId: string) {
   return { darts, points, scoringDarts, triples };
 }
 
+/** Ottelut, joista suositukset lasketaan: uusin ensin. */
+export function adviceMatches(matches: MatchState[], playerId: string): MatchState[] {
+  return matches
+    .filter((m) => countsTowardStats(m) && m.players.some((p) => p.id === playerId))
+    .sort((a, b) => b.createdAt - a.createdAt)
+    .slice(0, ADVICE_MATCH_WINDOW);
+}
+
 export function computeTrainingAdvice(
   matches: MatchState[],
   playerId: string,
   sessions: TrainingSession[] = []
 ): TrainingAdviceResult {
-  const recent = matches
-    .filter((m) => countsTowardStats(m) && m.players.some((p) => p.id === playerId))
-    .sort((a, b) => b.createdAt - a.createdAt)
-    .slice(0, ADVICE_MATCH_WINDOW);
+  const recent = adviceMatches(matches, playerId);
 
   const doubles = computeDoubleStats(recent, playerId);
   const attempts = doubles.reduce((sum, d) => sum + d.attempts, 0);
@@ -109,7 +114,11 @@ export function computeTrainingAdvice(
   if (doubleRate.weak || weakDoubles.weak.length > 0) {
     advice.push({
       area: 'doubles',
-      games: ['bobs27', 'checkout121'],
+      // Löydetyille tuplille oma treeni; ilman niitä käydään kaikki tuplat läpi.
+      games:
+        weakDoubles.weak.length > 0
+          ? ['doubles', doubleRate.weak ? 'checkout121' : 'bobs27']
+          : ['bobs27', 'checkout121'],
       reasons: doubleRate.weak ? [doubleRate] : [],
       targets: weakDoubles.weak
     });

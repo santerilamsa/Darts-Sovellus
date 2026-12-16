@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { ArrowLeft, Play, RotateCcw, Trophy, UserPlus, Users, X } from 'lucide-react';
-import { TrainingSession } from '../../types/darts';
+import { SharedTrainingSession } from '../../types/darts';
 import {
   DUEL_MAX_PLAYERS,
   DuelScore,
@@ -27,7 +27,7 @@ export const trainingGameName = (game: DuelTrainingGame): string =>
   })[game];
 
 /** Tulos tekstinä pelin mittayksikössä. */
-export function formatDuelScore(score: DuelScore, session: TrainingSession, isFi: boolean): string {
+export function formatDuelScore(score: DuelScore, session: SharedTrainingSession, isFi: boolean): string {
   switch (score.unit) {
     case 'points':
       return `${score.value} ${isFi ? 'p' : 'pts'}`;

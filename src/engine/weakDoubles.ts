@@ -1,10 +1,11 @@
 /**
  * @file Tuplakohtaiset heikkoudet: mitkä tuplat menevät ohi useammin kuin pelaajan oma tuplataso ennustaa.
- * Aineistona ottelujen lopetusyritykset sekä Bob's 27:n ja JDC Challengen tuplat.
+ * Aineistona ottelujen lopetusyritykset sekä Bob's 27:n, JDC Challengen ja tuplatreenin tuplat.
  */
 
-import { Bobs27State, JdcState, MatchState, TrainingSession } from '../types/darts';
+import { MatchState, TrainingSession } from '../types/darts';
 import { computeDoubleStats } from './doubleStats';
+import { drillSummary } from './doublesDrill';
 import { practiceProgress } from './shanghaiJdc';
 
 /** Vain viimeisimmät harjoituspelit (per peli), jotta vanha taso ei paina. */
@@ -55,40 +56,69 @@ function add(tally: Tally, double: number, attempts: number, hits: number): void
 const latest = <T extends TrainingSession>(games: T[]): T[] =>
   [...games].sort((a, b) => b.updatedAt - a.updatedAt).slice(0, PRACTICE_GAME_WINDOW);
 
+/** Yhden harjoituspelin tuplayritykset (muista peleistä kuin tuplia sisältävistä tyhjä lista). */
+export function practiceDoubles(game: TrainingSession): { double: number; attempts: number; hits: number }[] {
+  switch (game.game) {
+    case 'bobs27':
+      return game.rounds.map((r) => ({ double: r.target, attempts: r.darts.length, hits: r.hits }));
+    case 'jdc':
+      return practiceProgress(game)
+        .played.filter(({ step }) => step.kind === 'double')
+        .map(({ step, darts }) => ({ double: step.target, attempts: 1, hits: darts[0] === 1 ? 1 : 0 }));
+    case 'doubles':
+      return drillSummary(game).perTarget.map((t) => ({ double: t.target, attempts: t.attempts, hits: t.hits }));
+    default:
+      return [];
+  }
+}
+
+interface Source {
+  tally: Tally;
+  /** Vertailutason ehdokkaat järjestyksessä: ensimmäinen, jossa on tarpeeksi yrityksiä muihin tupliin. */
+  baselines: Tally[];
+}
+
 /**
  * Yritykset lähteittäin. Lähteet pidetään erillään, koska osumataso on eri ottelun paineessa ja harjoituksessa:
  * muuten lähinnä otteluissa heitetty tupla näyttäisi heikolta vain siksi.
  */
-function collectSources(matches: MatchState[], sessions: TrainingSession[], playerId: string): Tally[] {
+function collectSources(matches: MatchState[], sessions: TrainingSession[], playerId: string): Source[] {
   const fromMatches: Tally = new Map();
   for (const d of computeDoubleStats(matches, playerId)) add(fromMatches, d.double, d.attempts, d.hits);
 
   const own = sessions.filter((s) => s.playerId === playerId);
-
-  const fromBobs: Tally = new Map();
-  for (const game of latest(own.filter((s): s is Bobs27State => s.game === 'bobs27'))) {
-    for (const round of game.rounds) add(fromBobs, round.target, round.darts.length, round.hits);
-  }
-
-  const fromJdc: Tally = new Map();
-  for (const game of latest(own.filter((s): s is JdcState => s.game === 'jdc'))) {
-    for (const { step, darts } of practiceProgress(game).played) {
-      if (step.kind === 'double') add(fromJdc, step.target, 1, darts[0] === 1 ? 1 : 0);
+  const fromPractice = (game: TrainingSession['game']): Tally => {
+    const tally: Tally = new Map();
+    for (const session of latest(own.filter((s) => s.game === game))) {
+      for (const d of practiceDoubles(session)) add(tally, d.double, d.attempts, d.hits);
     }
-  }
+    return tally;
+  };
+  const fromBobs = fromPractice('bobs27');
+  const fromJdc = fromPractice('jdc');
+  const fromDrill = fromPractice('doubles');
 
-  return [fromMatches, fromBobs, fromJdc];
+  return [
+    { tally: fromMatches, baselines: [fromMatches] },
+    { tally: fromBobs, baselines: [fromBobs] },
+    { tally: fromJdc, baselines: [fromJdc] },
+    // Treeniin valitaan juuri heikot tuplat, joten niitä ei verrata toisiinsa, jos muutakin vertailua on.
+    { tally: fromDrill, baselines: [fromBobs, fromJdc, fromMatches, fromDrill] }
+  ];
 }
 
 export function computeWeakDoubles(matches: MatchState[], sessions: TrainingSession[], playerId: string): DoubleAnalysis {
-  const sources = collectSources(matches, sessions, playerId).map((tally) => {
-    const entries = [...tally.values()];
-    return {
-      tally,
-      attempts: entries.reduce((sum, e) => sum + e.attempts, 0),
-      hits: entries.reduce((sum, e) => sum + e.hits, 0)
-    };
-  });
+  const sources = collectSources(matches, sessions, playerId);
+  const totals = (tally: Tally, without: number) => {
+    let attempts = 0;
+    let hits = 0;
+    for (const [double, entry] of tally) {
+      if (double === without) continue;
+      attempts += entry.attempts;
+      hits += entry.hits;
+    }
+    return { attempts, hits };
+  };
 
   const compared: (DoubleResult & { z: number })[] = [];
   for (let double = 1; double <= 20; double++) {
@@ -100,9 +130,11 @@ export function computeWeakDoubles(matches: MatchState[], sessions: TrainingSess
       const own = source.tally.get(double);
       if (!own) continue;
       // Vertailutaso lasketaan muista tuplista, ettei tupla vertaudu itseensä.
-      const rest = source.attempts - own.attempts;
-      if (rest < WEAK_DOUBLE_MIN_ATTEMPTS) continue;
-      const p = (source.hits - own.hits) / rest;
+      const rest = source.baselines
+        .map((baseline) => totals(baseline, double))
+        .find((t) => t.attempts >= WEAK_DOUBLE_MIN_ATTEMPTS);
+      if (!rest) continue;
+      const p = rest.hits / rest.attempts;
       attempts += own.attempts;
       hits += own.hits;
       expected += own.attempts * p;
