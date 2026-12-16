@@ -11,7 +11,7 @@ import type {
   TrainingSession
 } from '../types/darts';
 import type { TrendPoint } from './legTrends';
-import { checkout121Highest, checkout121Successes } from './checkout121';
+import { CHECKOUT121_MAX_ATTEMPTS, checkout121Highest, checkout121Successes } from './checkout121';
 import { CATCH40_COUNT, catch40Successes } from './catch40';
 import { practiceProgress, type ScoringPracticeState } from './shanghaiJdc';
 
@@ -102,8 +102,10 @@ export function computeTrainingTrends(history: TrainingSession[], playerId: stri
   const shanghai = (of('shanghai_practice') as ScoringPracticeState[]).filter((g) => g.completed === true);
   const jdc = (of('jdc') as ScoringPracticeState[]).filter((g) => g.completed === true);
 
-  // 121: sarjassa onnistumiset per peli, ennätyksenä korkein katkaistu luku (kuten harjoitussivulla).
-  const c121Series = buildSeries('checkout121', c121, checkout121Successes);
+  // 121: sarjassa onnistumiset per peli, joten vain täydet pelit ovat vertailukelpoisia. Ennätys (korkein katkaistu
+  // luku) lasketaan kaikista peleistä kuten harjoitussivulla, koska katkaisu on tehty, vaikka peli jäi kesken.
+  const c121Full = c121.filter((g) => g.attempts.length >= CHECKOUT121_MAX_ATTEMPTS);
+  const c121Series = buildSeries('checkout121', c121Full, checkout121Successes);
   let highest: TrainingRecord | null = null;
   for (const g of [...c121].sort((a, b) => finishedAt(a) - finishedAt(b))) {
     const h = checkout121Highest(g);

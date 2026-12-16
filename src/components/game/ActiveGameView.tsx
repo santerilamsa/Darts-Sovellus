@@ -684,7 +684,8 @@ export const ActiveGameView: React.FC<ActiveGameViewProps> = ({
                       ? '–'
                       : isEstimatedTurn(shownDarts)
                       ? `${shownDarts.length} ${isFi ? 'tikkaa' : 'darts'}`
-                      : shownDarts.map((d) => formatDartThrow(d).replace(/^S/, '').replace('Huti', '0')).join(' + ')}
+                      : // Double/Master In: laskematon tikka näkyy nollana, jotta lasku täsmää summaan.
+                        shownDarts.map((d) => (d.notCounted ? '0' : formatDartThrow(d).replace(/^S/, '').replace('Huti', '0'))).join(' + ')}
                   </span>
                   <span className={`block whitespace-nowrap text-2xl font-display font-bold ${shownBust ? 'text-red-300' : 'text-chalk'}`}>
                     {shownBust ? 'BUST' : `= ${shownTotal}`}
