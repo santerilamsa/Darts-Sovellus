@@ -4,6 +4,7 @@ import { Timestamp } from 'firebase/firestore';
 import { MatchState, CricketState, UserProfile } from '../types/darts';
 import { UndoSnapshot } from '../engine/matchCompact';
 import { DuelGame, DuelPlayerState } from '../engine/practiceDuel';
+import type { OnlinePartyState, PartyKind } from '../engine/onlineParty';
 
 /** Liittyjän tiedot huoneeseen: uusinnassa ne otetaan pelaajan omalta riviltä, joten koko profiilia ei tarvita. */
 export type RoomJoiner = Pick<UserProfile, 'id' | 'nickname' | 'firstName' | 'avatarColor'>;
@@ -74,6 +75,36 @@ export interface OnlinePracticeRoom {
   // [AI] Palvelimen aika viimeisimmästä heitosta (tai pelin alusta); aikakatkaisu 5 min.
   lastActionAt?: Timestamp | null;
   // [AI] Loppuun pelanneet, jotka ovat sulkeneet näkymän (viimeinen poistuja poistaa huoneen).
+  leftIds?: string[];
+  createdAt: number;
+  updatedAt: number;
+}
+
+/** Verkkoseurapelihuone (Killer tai Shanghai, kokoelma onlinePartyRooms). */
+export interface OnlinePartyRoom {
+  roomCode: string;
+  hostUserId: string;
+  hostName: string;
+  game: PartyKind;
+  // Vaihtuu uusinnassa.
+  gameId: string;
+  status: 'waiting' | 'playing' | 'finished';
+  version: number;
+  connectedPlayers: {
+    userId: string;
+    name: string;
+    avatarColor: string;
+    isHost: boolean;
+  }[];
+  // Pelaajien tunnukset liittymisjärjestyksessä (sama järjestys kuin connectedPlayers): pelin vuorojärjestys.
+  memberIds: string[];
+  // Puuttuu aulassa.
+  party?: OnlinePartyState;
+  // Palvelimen aika pelin alusta; Killerin numerot lasketaan tästä.
+  startedAt?: Timestamp | null;
+  // Palvelimen aika viimeisimmästä pelitoiminnosta (ks. OnlineRoomData.lastActionAt).
+  lastActionAt?: Timestamp | null;
+  // Pelistä pudonneet, jotka ovat sulkeneet näkymän.
   leftIds?: string[];
   createdAt: number;
   updatedAt: number;

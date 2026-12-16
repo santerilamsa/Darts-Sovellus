@@ -23,6 +23,7 @@ import { runMatchCompactTests } from '../src/engine/matchCompact.test';
 import { runLeaveOnCloseTests } from '../src/firebase/leaveOnClose.test';
 import { runRematchTests } from '../src/engine/rematch.test';
 import { runMatchStatsTests } from '../src/engine/matchStats.test';
+import { runOnlinePartyTests } from '../src/engine/onlineParty.test';
 import { runPartyGameTests } from '../src/engine/partyGames.test';
 import { runPracticeDuelTests } from '../src/engine/practiceDuel.test';
 import { runScoringTests } from '../src/engine/scoring.test';
@@ -56,6 +57,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   Leaderboard: runLeaderboardTests,
   PracticeDuel: runPracticeDuelTests,
   PartyGames: runPartyGameTests,
+  OnlineParty: runOnlinePartyTests,
   ShanghaiJdc: runShanghaiJdcTests,
   TrainingDuel: runTrainingDuelTests,
   MatchStats: runMatchStatsTests,

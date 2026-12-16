@@ -9,11 +9,14 @@ import {
   OnlineRoomData,
   OnlineCricketRoom as CricketRoomData,
   OnlinePracticeRoom as PracticeRoomData,
+  OnlinePartyRoom as PartyRoomData,
   SpectatedRoom
 } from '../../firebase/service';
 import { createCricket } from '../../engine/cricket';
 import { OnlineCricketRoom } from './OnlineCricketRoom';
 import { OnlinePracticeRoom } from './OnlinePracticeRoom';
+import { OnlinePartyRoom } from './OnlinePartyRoom';
+import type { PartyKind } from '../../engine/onlineParty';
 import { loginWithGoogle } from '../../firebase/config';
 import { finishRuleLabel, initializeMatch, startRuleLabel } from '../../engine/scoring';
 import { bestOfText } from '../../engine/matchStats';
@@ -101,6 +104,9 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   const [isCricketMode, setIsCricketMode] = useState(false);
   const [practiceGame, setPracticeGame] = useState<'' | '101' | DuelGame>('');
   const [currentPracticeRoom, setCurrentPracticeRoom] = useState<PracticeRoomData | null>(null);
+  // Seurapeli (Killer tai Shanghai) korvaa pelimuodon kuten harjoittelukin.
+  const [partyGame, setPartyGame] = useState<'' | PartyKind>('');
+  const [currentPartyRoom, setCurrentPartyRoom] = useState<PartyRoomData | null>(null);
   const [finishRule, setFinishRule] = useState<FinishRule>('double_out');
   // [AI] Verkko-x01:n aloitussääntö ja ottelun pituus kuten paikallisessa pelissä.
   const [startRule, setStartRule] = useState<StartRule>('straight_in');
@@ -275,6 +281,10 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
         ...profile,
         id: currentUser.uid
       };
+      if (partyGame !== '') {
+        setCurrentPartyRoom(await FirestoreService.createPartyRoom(code, hostUser, partyGame));
+        return;
+      }
       if (practiceGame !== '' && isDuelGame(practiceGame)) {
         const room = await FirestoreService.createPracticeRoom(code, hostUser, practiceGame);
         setCurrentPracticeRoom(room);
@@ -389,7 +399,12 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           if (practiceRoom) {
             setCurrentPracticeRoom(practiceRoom);
           } else {
-            setErrorMsg(isFi ? 'Huonetta ei löytynyt.' : 'Room not found.');
+            const partyRoom = await FirestoreService.joinPartyRoom(cleanCode, userToJoin);
+            if (partyRoom) {
+              setCurrentPartyRoom(partyRoom);
+            } else {
+              setErrorMsg(isFi ? 'Huonetta ei löytynyt.' : 'Room not found.');
+            }
           }
         }
       }
@@ -432,7 +447,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
   // Kutsulinkki: liitytään kerran, kun käyttäjä on kirjautunut eikä ole jo jossain huoneessa.
   // Kirjautumisen jälkeen profiili voi olla hetken vielä vierasprofiili, joten odotetaan käyttäjän omaa.
   const inviteUsedRef = useRef(false);
-  const inRoom = !!(currentRoom || currentCricketRoom || currentPracticeRoom || spectating);
+  const inRoom = !!(currentRoom || currentCricketRoom || currentPracticeRoom || currentPartyRoom || spectating);
   useEffect(() => {
     if (!inviteCode || !currentUser || profile.id !== currentUser.uid || inviteUsedRef.current) return;
     inviteUsedRef.current = true;
@@ -515,6 +530,22 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
           if (message) setErrorMsg(message);
         }}
         onFinished={(state) => onFinishTraining?.(state)}
+      />
+    );
+  }
+
+  // Verkkoseurapelihuone (Killer tai Shanghai) korvaa koko näkymän.
+  if (currentUser && currentPartyRoom) {
+    return (
+      <OnlinePartyRoom
+        key={currentPartyRoom.roomCode}
+        initialRoom={currentPartyRoom}
+        userId={currentUser.uid}
+        language={language}
+        onExit={(message) => {
+          setCurrentPartyRoom(null);
+          if (message) setErrorMsg(message);
+        }}
       />
     );
   }
@@ -814,13 +845,14 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                 </label>
                 <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
                   {([501, 301, 701, 1001, 'cricket'] as const).map((m) => {
-                    const selected = practiceGame === '' && (m === 'cricket' ? isCricketMode : !isCricketMode && mode === m);
+                    const selected = practiceGame === '' && partyGame === '' && (m === 'cricket' ? isCricketMode : !isCricketMode && mode === m);
                     return (
                       <button
                         key={m}
                         type="button"
                         onClick={() => {
                           setPracticeGame('');
+                          setPartyGame('');
                           if (m === 'cricket') {
                             setIsCricketMode(true);
                           } else {
@@ -851,6 +883,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                   onChange={(e) => {
                     const value = e.target.value as '' | '101' | DuelGame;
                     setPracticeGame(value);
+                    if (value !== '') setPartyGame('');
                     if (value === '101') {
                       setIsCricketMode(false);
                       setMode(101);
@@ -878,7 +911,38 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
                 )}
               </div>
 
-              {!(isCricketMode && practiceGame === '') && !(practiceGame !== '' && isDuelGame(practiceGame)) && (
+              <div>
+                <label htmlFor="mp-party" className="text-xs font-medium text-stone-400 block mb-1">
+                  {isFi ? 'Seurapeli' : 'Party game'}
+                </label>
+                <select
+                  id="mp-party"
+                  value={partyGame}
+                  onChange={(e) => {
+                    const value = e.target.value as '' | PartyKind;
+                    setPartyGame(value);
+                    if (value !== '') {
+                      setPracticeGame('');
+                      setIsCricketMode(false);
+                      if (mode === 101) setMode(501);
+                    }
+                  }}
+                  className="w-full bg-raised border border-line-strong rounded-lg px-3 py-2.5 text-xs font-medium text-chalk focus:outline-none focus:border-stone-400 min-h-[44px]"
+                >
+                  <option value="">{isFi ? 'Ei seurapeliä (ottelu)' : 'No party game (match)'}</option>
+                  <option value="killer">Killer</option>
+                  <option value="shanghai">Shanghai</option>
+                </select>
+                {partyGame !== '' && (
+                  <p className="text-[11px] text-stone-500 mt-1">
+                    {isFi
+                      ? '2–6 pelaajaa. Seurapelejä ei tallenneta tilastoihin.'
+                      : '2–6 players. Party games are not saved to statistics.'}
+                  </p>
+                )}
+              </div>
+
+              {partyGame === '' && !(isCricketMode && practiceGame === '') && !(practiceGame !== '' && isDuelGame(practiceGame)) && (
               <div>
                 <label className="text-xs font-medium text-stone-400 block mb-1">
                   {isFi ? 'Lopetussääntö' : 'Finish Rule'}
@@ -896,7 +960,7 @@ export const MultiplayerView: React.FC<MultiplayerViewProps> = ({
               )}
 
               {/* Aloitussääntö ja ottelun pituus x01-otteluun (ei Cricket- tai harjoitushuoneisiin) */}
-              {!isCricketMode && !(practiceGame !== '' && isDuelGame(practiceGame)) && (
+              {partyGame === '' && !isCricketMode && !(practiceGame !== '' && isDuelGame(practiceGame)) && (
               <>
                 <div>
                   <label htmlFor="mp-start-rule" className="text-xs font-medium text-stone-400 block mb-1">

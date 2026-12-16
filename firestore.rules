@@ -1271,5 +1271,274 @@ service cloud.firestore {
           (n.isFinished == false || n.get('completed', false) == true);
       }
     }
+
+    // -------------------------------------------------------------------------
+    // 8. Verkkoseurapelihuoneet (onlinePartyRooms/{roomCode}): Killer ja Shanghai
+    // -------------------------------------------------------------------------
+    // Huoneessa on pelitaulu (party), joka muuttuu yhden tikan tai luovutuksen kerrallaan. Säännöt laskevat jokaisen
+    // muutoksen edellisestä taulusta, joten pisteitä, elämiä, vuoroa ja voittajaa ei voi väärentää. Sen, mihin tikka
+    // oikeasti osui (lastDart), heittäjä ilmoittaa itse kuten muissakin pelimuodoissa.
+    match /onlinePartyRooms/{roomCode} {
+      allow get: if isSignedIn();
+      allow list: if isAdmin();
+      allow create: if isSignedIn() && isValidId(roomCode) && paIsValidNewRoom();
+      allow update: if isSignedIn() && actionTimeOk() &&
+        (paIsThrowing() || paIsForfeiting() || paIsJoining() || paIsHostStarting() || paIsLeavingLobby() ||
+          paIsMarkingGone() || paIsHostRematching() || isAdmin());
+      // Kuten muissa huoneissa: käynnissä olevaa peliä isäntä ei voi poistaa. Jos isäntä lähti kesken pelin
+      // (luovutti tai pudottuaan poistui), kuka tahansa pelaaja voi siivota päättyneen huoneen.
+      allow delete: if isSignedIn() && (
+        (existing().hostUserId == request.auth.uid && existing().status != 'playing') || isAdmin() ||
+        (existing().status == 'finished' &&
+          request.auth.uid in existing().memberIds &&
+          (existing().hostUserId in existing().party.forfeitedPlayerIds ||
+            existing().hostUserId in existing().get('leftIds', []))));
+
+      function paIsValidNewRoom() {
+        let uid = request.auth.uid;
+        return incoming().keys().hasOnly(['roomCode', 'hostUserId', 'hostName', 'game', 'gameId', 'status', 'version',
+            'connectedPlayers', 'memberIds', 'createdAt', 'updatedAt']) &&
+          incoming().hostUserId == uid &&
+          incoming().roomCode == roomCode &&
+          incoming().game in ['killer', 'shanghai'] &&
+          incoming().gameId is string &&
+          incoming().status == 'waiting' &&
+          incoming().connectedPlayers.size() == 1 &&
+          incoming().connectedPlayers[0].userId == uid &&
+          incoming().memberIds == [uid];
+      }
+
+      // Uusi pelaaja liittyy odottavaan huoneeseen ja lisää vain itsensä listojen loppuun.
+      function paIsJoining() {
+        let uid = request.auth.uid;
+        let n = existing().memberIds.size();
+        return incoming().diff(existing()).affectedKeys().hasOnly(['connectedPlayers', 'memberIds', 'version', 'updatedAt']) &&
+          existing().status == 'waiting' &&
+          n < 6 &&
+          !(uid in existing().memberIds) &&
+          incoming().memberIds == existing().memberIds.concat([uid]) &&
+          incoming().connectedPlayers.size() == n + 1 &&
+          startsWith(incoming().connectedPlayers, existing().connectedPlayers) &&
+          incoming().connectedPlayers[n].userId == uid;
+      }
+
+      // Muu kuin isäntä poistuu odottavasta huoneesta.
+      function paIsLeavingLobby() {
+        return incoming().diff(existing()).affectedKeys().hasOnly(['connectedPlayers', 'memberIds', 'version', 'updatedAt']) &&
+          existing().status == 'waiting' &&
+          existing().hostUserId != request.auth.uid &&
+          (paLeaveAt(1) || paLeaveAt(2) || paLeaveAt(3) || paLeaveAt(4) || paLeaveAt(5));
+      }
+
+      function paLeaveAt(k) {
+        return existing().memberIds.size() > k &&
+          existing().memberIds[k] == request.auth.uid &&
+          removedAt(existing().memberIds, incoming().memberIds, k) &&
+          removedAt(existing().connectedPlayers, incoming().connectedPlayers, k);
+      }
+
+      // Isäntä käynnistää pelin: taulu on täsmälleen alkutilassa ja vuorojärjestys on huoneen liittymisjärjestys.
+      function paIsHostStarting() {
+        return existing().hostUserId == request.auth.uid &&
+          actionStamped() &&
+          existing().status == 'waiting' &&
+          incoming().status == 'playing' &&
+          existing().memberIds.size() >= 2 &&
+          incoming().diff(existing()).affectedKeys()
+            .hasOnly(['status', 'party', 'startedAt', 'lastActionAt', 'version', 'updatedAt']) &&
+          incoming().startedAt == request.time &&
+          paFreshParty(incoming().party, existing().game, existing().memberIds);
+      }
+
+      function paFreshParty(p, game, ids) {
+        return p.game == game &&
+          p.order == ids &&
+          p.out == [] &&
+          p.forfeitedPlayerIds == [] &&
+          p.winnerIds == [] &&
+          p.turnDarts == [] &&
+          p.activePlayerIndex == 0 &&
+          (game == 'killer'
+            ? (p.keys().hasOnly(['game', 'order', 'out', 'forfeitedPlayerIds', 'winnerIds', 'turnDarts',
+                'activePlayerIndex', 'lastDart', 'livesLeft', 'killers', 'lives']) &&
+              p.killers == [] && p.lives == 3 && p.lastDart == '' && paAllAt(p.livesLeft, ids, 3))
+            : (p.keys().hasOnly(['game', 'order', 'out', 'forfeitedPlayerIds', 'winnerIds', 'turnDarts',
+                'activePlayerIndex', 'lastDart', 'scores', 'round', 'rounds', 'shanghaiBy']) &&
+              p.round == 1 && p.rounds == 7 && p.shanghaiBy == '' && p.lastDart == 0 && paAllAt(p.scores, ids, 0)));
+      }
+
+      // Kartassa on täsmälleen pelaajat, ja jokaisen arvo on v.
+      function paAllAt(map, ids, v) {
+        return map.size() == ids.size() && map.keys().hasOnly(ids) && map.values().hasOnly([v]);
+      }
+
+      // Vuorossa oleva pelaaja lähettää yhden tikan.
+      function paIsThrowing() {
+        let e = resource.data.party;
+        let n = request.resource.data.party;
+        let uid = request.auth.uid;
+        return incoming().diff(existing()).affectedKeys().hasOnly(['party', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
+          actionStamped() &&
+          existing().status == 'playing' &&
+          e.winnerIds.size() == 0 &&
+          e.order[e.activePlayerIndex] == uid &&
+          incoming().status == (n.winnerIds.size() > 0 ? 'finished' : 'playing') &&
+          (e.game == 'killer' ? paKillerThrow(e, n, uid) : paShanghaiThrow(e, n, uid));
+      }
+
+      // Seuraava vuorossa oleva kohdasta `from` eteenpäin on `to`, ja pudonneet (out) ohitetaan (ks. nextIdxOk).
+      function paNext(order, out, from, to) {
+        let s = order.size();
+        return !(order[(from + 1) % s] in out) ? to == (from + 1) % s :
+          !(order[(from + 2) % s] in out) ? to == (from + 2) % s :
+          !(order[(from + 3) % s] in out) ? to == (from + 3) % s :
+          !(order[(from + 4) % s] in out) ? to == (from + 4) % s :
+          !(order[(from + 5) % s] in out) && to == (from + 5) % s;
+      }
+
+      // Shanghai: tikka tuo kierroksen numeron kerrottuna. Yksi, tupla ja kolmoinen samalla vuorolla voittaa heti.
+      function paShanghaiThrow(e, n, uid) {
+        let d = n.lastDart;
+        let darts = e.turnDarts.concat([d]);
+        return d is int && d >= 0 && d <= 3 &&
+          n.diff(e).affectedKeys().hasOnly(['scores', 'activePlayerIndex', 'round', 'turnDarts', 'winnerIds', 'shanghaiBy', 'lastDart']) &&
+          n.scores.diff(e.scores).affectedKeys().hasOnly([uid]) &&
+          n.scores[uid] == e.scores[uid] + d * e.round &&
+          (darts.hasAll([1, 2, 3])
+            ? (n.shanghaiBy == uid && n.winnerIds == [uid] && n.turnDarts == [] &&
+              n.activePlayerIndex == e.activePlayerIndex && n.round == e.round)
+            : (n.shanghaiBy == '' &&
+              (darts.size() < 3
+                ? (n.turnDarts == darts && n.winnerIds == [] &&
+                  n.activePlayerIndex == e.activePlayerIndex && n.round == e.round)
+                : paShanghaiNext(e, n, e.out))));
+      }
+
+      // Vuoro siirtyy. Kierros vaihtuu, kun järjestys palaa alkuun; viimeisen kierroksen jälkeen ratkaistaan voittajat.
+      function paShanghaiNext(e, n, out) {
+        return n.turnDarts == [] &&
+          paNext(e.order, out, e.activePlayerIndex, n.activePlayerIndex) &&
+          (n.activePlayerIndex > e.activePlayerIndex
+            ? (n.round == e.round && n.winnerIds == [])
+            : e.round >= e.rounds
+              ? (n.round == e.round && paWinnersOk(n))
+              : (n.round == e.round + 1 && n.winnerIds == []));
+      }
+
+      // Voittajia ovat täsmälleen eniten pisteitä saaneet niistä, jotka eivät ole luovuttaneet.
+      function paWinnersOk(n) {
+        let w = n.winnerIds;
+        return w.size() >= 1 &&
+          w.hasOnly(n.order) &&
+          !w.hasAny(n.out) &&
+          w.toSet().size() == w.size() &&
+          paWinner(n, n.scores[w[0]], 0) && paWinner(n, n.scores[w[0]], 1) && paWinner(n, n.scores[w[0]], 2) &&
+          paWinner(n, n.scores[w[0]], 3) && paWinner(n, n.scores[w[0]], 4) && paWinner(n, n.scores[w[0]], 5);
+      }
+
+      function paWinner(n, best, i) {
+        return i >= n.order.size() ||
+          n.order[i] in n.out ||
+          (n.scores[n.order[i]] <= best && (n.scores[n.order[i]] == best) == (n.order[i] in n.winnerIds));
+      }
+
+      // Killer: lastDart on sen pelaajan tunnus, jonka tuplaan osui ('' = ohi). Oma tupla tekee tappajaksi,
+      // ja tappajan osuma vie kohteelta yhden elämän; elämänsä menettänyt lisätään pudonneisiin.
+      function paKillerThrow(e, n, uid) {
+        let d = n.lastDart;
+        let hit = d != '' && uid in e.killers;
+        let out = hit && e.livesLeft[d] == 1 ? e.out.concat([d]) : e.out;
+        return d is string &&
+          (d == '' || (d in e.order && !(d in e.out))) &&
+          n.diff(e).affectedKeys().hasOnly(['livesLeft', 'killers', 'out', 'activePlayerIndex', 'turnDarts', 'winnerIds', 'lastDart']) &&
+          n.killers == (d == uid && !(uid in e.killers) ? e.killers.concat([uid]) : e.killers) &&
+          (hit
+            ? (n.livesLeft.diff(e.livesLeft).affectedKeys().hasOnly([d]) && n.livesLeft[d] == e.livesLeft[d] - 1)
+            : n.livesLeft == e.livesLeft) &&
+          n.out == out &&
+          paKillerTurn(e, n, uid, out, e.turnDarts.concat([d]));
+      }
+
+      // Peli päättyy, kun jäljellä on yksi. Muuten vuoro jatkuu, kunnes tikat loppuvat tai heittäjä putoaa.
+      function paKillerTurn(e, n, uid, out, darts) {
+        return e.order.size() - out.size() == 1
+          ? (paLastStanding(e, n, out) && n.turnDarts == [] && n.activePlayerIndex == e.activePlayerIndex)
+          : (n.winnerIds == [] &&
+            (darts.size() < 3 && !(uid in out)
+              ? (n.turnDarts == darts && n.activePlayerIndex == e.activePlayerIndex)
+              : (n.turnDarts == [] && paNext(e.order, out, e.activePlayerIndex, n.activePlayerIndex))));
+      }
+
+      function paLastStanding(e, n, out) {
+        return n.winnerIds.size() == 1 && n.winnerIds[0] in e.order && !(n.winnerIds[0] in out);
+      }
+
+      // Luovutus (ks. x01-huoneiden forfeitValid): pelaaja itse, tai 5 minuuttia heittämättä ollut vuorossa oleva
+      // toisen pelaajan merkitsemänä. Jo pudonnutta Killer-pelaajaa ei voi merkitä.
+      function paIsForfeiting() {
+        let e = resource.data.party;
+        let n = request.resource.data.party;
+        let u = request.auth.uid;
+        let f = n.forfeitedPlayerIds[n.forfeitedPlayerIds.size() - 1];
+        let active = e.order[e.activePlayerIndex];
+        let out = e.out.concat([f]);
+        return incoming().diff(existing()).affectedKeys().hasOnly(['party', 'status', 'version', 'updatedAt', 'lastActionAt']) &&
+          actionStamped() &&
+          existing().status == 'playing' &&
+          e.winnerIds.size() == 0 &&
+          n.forfeitedPlayerIds == e.forfeitedPlayerIds.concat([f]) &&
+          f in e.order && !(f in e.out) &&
+          u in e.order && !(u in e.forfeitedPlayerIds) &&
+          (f == u || (f == active && idleFiveMinutes())) &&
+          n.out == out &&
+          incoming().status == (n.winnerIds.size() > 0 ? 'finished' : 'playing') &&
+          n.diff(e).affectedKeys()
+            .hasOnly(['forfeitedPlayerIds', 'out', 'livesLeft', 'activePlayerIndex', 'turnDarts', 'winnerIds', 'round']) &&
+          (e.game == 'killer'
+            ? (n.livesLeft.diff(e.livesLeft).affectedKeys().hasOnly([f]) && n.livesLeft[f] == 0 &&
+              !n.diff(e).affectedKeys().hasAny(['round']))
+            : !n.diff(e).affectedKeys().hasAny(['livesLeft'])) &&
+          paAfterForfeit(e, n, f == active, out);
+      }
+
+      function paAfterForfeit(e, n, wasActive, out) {
+        return e.order.size() - out.size() == 1
+          ? (paLastStanding(e, n, out) && !n.diff(e).affectedKeys().hasAny(['activePlayerIndex', 'turnDarts', 'round']))
+          : !wasActive
+            ? (n.winnerIds == [] && !n.diff(e).affectedKeys().hasAny(['activePlayerIndex', 'turnDarts', 'round']))
+            : e.game == 'killer'
+              ? (n.winnerIds == [] && n.turnDarts == [] && paNext(e.order, out, e.activePlayerIndex, n.activePlayerIndex))
+              : paShanghaiNext(e, n, out);
+      }
+
+      // Pudonnut (ei luovuttanut) pelaaja sulkee näkymän: hänet vain merkitään lähteneeksi.
+      function paIsMarkingGone() {
+        let uid = request.auth.uid;
+        let gone = existing().get('leftIds', []);
+        return incoming().diff(existing()).affectedKeys().hasOnly(['leftIds', 'updatedAt']) &&
+          existing().status == 'playing' &&
+          uid in existing().party.out &&
+          !(uid in existing().party.forfeitedPlayerIds) &&
+          !(uid in gone) &&
+          incoming().leftIds == gone.concat([uid]);
+      }
+
+      // Uusinta: päättynyt huone palaa odotustilaan samalla pelillä isäntä ainoana pelaajana, ja muut liittyvät
+      // uudelleen. Luovuttanut isäntä ei voi aloittaa uusintaa.
+      function paIsHostRematching() {
+        let uid = request.auth.uid;
+        return existing().hostUserId == uid &&
+          existing().status == 'finished' &&
+          !(uid in existing().party.forfeitedPlayerIds) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'gameId', 'connectedPlayers', 'memberIds', 'party',
+            'startedAt', 'leftIds', 'version', 'updatedAt']) &&
+          !incoming().keys().hasAny(['party', 'startedAt', 'leftIds']) &&
+          incoming().status == 'waiting' &&
+          incoming().gameId is string && incoming().gameId != existing().gameId &&
+          incoming().connectedPlayers == [existing().connectedPlayers[0]] &&
+          incoming().connectedPlayers[0].userId == uid &&
+          incoming().memberIds == [uid];
+      }
+    }
   }
 }

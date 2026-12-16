@@ -15,6 +15,17 @@ import { compactMatch, restoreSnapshot, storedAfterThrow, undoSnapshot } from '.
 import { createCricket, cricketThrow, cricketEndTurn } from '../src/engine/cricket';
 import { createDuelState, duelThrowAtc, duelThrowHalveIt, duelThrowScoring, type DuelGame } from '../src/engine/practiceDuel';
 import { forfeitCricket, forfeitX01 } from '../src/engine/forfeit';
+import {
+  createOnlineParty,
+  forfeitParty,
+  onlineKillerThrow,
+  onlineShanghaiThrow,
+  type OnlineKiller,
+  type OnlinePartyState,
+  type OnlineShanghai,
+  type PartyKind
+} from '../src/engine/onlineParty';
+import type { ShanghaiHit } from '../src/engine/shanghai';
 import firebase from 'firebase/compat/app';
 import 'firebase/compat/firestore';
 const firestoreDeleteField = () => firebase.firestore.FieldValue.delete();
@@ -62,7 +73,7 @@ export async function runEmulatorRulesTests() {
     const docProto = Object.getPrototypeOf(aliceDb.collection('onlineRooms').doc('proto'));
     const originalUpdate = docProto.update;
     docProto.update = function (this: { path: string }, data: Record<string, unknown>, ...rest: unknown[]) {
-      const isRoom = /^online(Cricket|Practice)?Rooms\//.test(this.path);
+      const isRoom = /^online(Cricket|Practice|Party)?Rooms\//.test(this.path);
       const lobbyChange = data.status === 'waiting' || 'leftIds' in data ||
         ('connectedPlayers' in data && data.status !== 'playing' && data.status !== 'finished');
       if (NO_STAMP in data) {
@@ -1777,6 +1788,288 @@ export async function runEmulatorRulesTests() {
       );
       await assertSucceeds(prPut(aliceDb, 'PSTAMP', 'alice', atcDart));
       console.log('PASS 47: Game actions need the server timestamp; double joins and Cricket history rewrites are blocked.');
+    }
+
+    // PASS 48-51: verkkoseurapelit (onlinePartyRooms, Killer ja Shanghai).
+    {
+      const all = ['alice', 'bob', 'carol', 'dave', 'erin', 'frank'];
+      const dbs = Object.fromEntries(all.map((id) => [id, testEnv!.authenticatedContext(id).firestore()]));
+      const ref = (uid: string, code: string) => dbs[uid].collection('onlinePartyRooms').doc(code);
+      const now = () => firebase.firestore.FieldValue.serverTimestamp();
+      const rows = (ids: string[]) => ids.map((id) => ({ userId: id, name: id, avatarColor: '#fff', isHost: id === ids[0] }));
+      const lobby = (code: string, game: PartyKind, ids: string[] = ['alice']) => ({
+        roomCode: code, hostUserId: ids[0], hostName: ids[0], game, gameId: 'party_1', status: 'waiting', version: 1,
+        connectedPlayers: rows(ids), memberIds: ids, createdAt: Date.now(), updatedAt: Date.now()
+      });
+      const seed = (code: string, data: object) =>
+        testEnv!.withSecurityRulesDisabled(async (ctx) => {
+          await ctx.firestore().collection('onlinePartyRooms').doc(code).set(data);
+        });
+      const read = async (code: string) => {
+        let data: any;
+        await testEnv!.withSecurityRulesDisabled(async (ctx) => {
+          data = (await ctx.firestore().collection('onlinePartyRooms').doc(code).get()).data();
+        });
+        return data;
+      };
+      const join = (uid: string, code: string, before: string[]) =>
+        ref(uid, code).update({
+          connectedPlayers: rows([...before, uid]), memberIds: [...before, uid], version: before.length + 1, updatedAt: Date.now()
+        });
+      const start = (uid: string, code: string, party: object, extra: object = {}) =>
+        ref(uid, code).update({
+          status: 'playing', party, startedAt: now(), lastActionAt: now(), version: 7, updatedAt: Date.now(), ...extra
+        });
+      // Kirjoitus kuten sovelluksessa (submitPartyState / forfeitPartyPlayer).
+      const put = (uid: string, code: string, party: OnlinePartyState, extra: object = {}) =>
+        ref(uid, code).update({
+          party, status: party.winnerIds.length ? 'finished' : 'playing', version: 8, lastActionAt: now(),
+          updatedAt: Date.now(), ...extra
+        });
+      const running = (code: string, party: OnlinePartyState, msAgo = 0, extra: object = {}) =>
+        seed(code, {
+          ...lobby(code, party.game, party.order),
+          status: party.winnerIds.length ? 'finished' : 'playing',
+          party,
+          startedAt: firebase.firestore.Timestamp.fromMillis(Date.now() - msAgo),
+          lastActionAt: firebase.firestore.Timestamp.fromMillis(Date.now() - msAgo),
+          ...extra
+        });
+      const killer = (ids: string[]) => createOnlineParty('killer', ids) as OnlineKiller;
+      const shanghai = (ids: string[]) => createOnlineParty('shanghai', ids) as OnlineShanghai;
+      const K = (s: OnlineKiller, ...targets: string[]) => targets.reduce(onlineKillerThrow, s);
+      const S = (s: OnlineShanghai, ...hits: ShanghaiHit[]) => hits.reduce(onlineShanghaiThrow, s);
+
+      // PASS 48: aula. Luonti, liittyminen, poistuminen ja käynnistys puhtaalla taululla.
+      {
+        await assertFails(ref('bob', 'PA1').set(lobby('PA1', 'killer'))); // toisen nimissä
+        await assertFails(ref('alice', 'PA1').set(lobby('PA1', 'killer', ['alice', 'bob'])));
+        await assertFails(ref('alice', 'PA1').set({ ...lobby('PA1', 'killer'), status: 'playing' }));
+        await assertFails(ref('alice', 'PA1').set({ ...lobby('PA1', 'killer'), party: killer(['alice']) }));
+        await assertFails(ref('alice', 'PA1').set({ ...lobby('PA1', 'killer'), game: 'golf' }));
+        await assertSucceeds(ref('alice', 'PA1').set(lobby('PA1', 'killer')));
+        await assertFails(dbs.alice.collection('onlinePartyRooms').get());
+        await assertFails(testEnv!.unauthenticatedContext().firestore().collection('onlinePartyRooms').doc('PA1').get());
+        await assertFails(start('alice', 'PA1', killer(['alice']))); // yksin ei voi pelata
+        await assertFails(join('bob', 'PA1', [])); // isäntä syrjäytettäisiin
+        await assertSucceeds(join('bob', 'PA1', ['alice']));
+        await assertFails(join('bob', 'PA1', ['alice', 'bob'])); // tuplaliittyminen
+        await assertFails(ref('carol', 'PA1').update({
+          connectedPlayers: rows(['alice', 'bob', 'dave']), memberIds: ['alice', 'bob', 'dave'], version: 3
+        }));
+        await assertSucceeds(join('carol', 'PA1', ['alice', 'bob']));
+        const without = (id: string) => {
+          const ids = ['alice', 'bob', 'carol'].filter((x) => x !== id);
+          return { connectedPlayers: rows(ids), memberIds: ids, version: 4, updatedAt: Date.now() };
+        };
+        await assertFails(ref('carol', 'PA1').update(without('bob'))); // toisen poistaminen
+        await assertFails(ref('alice', 'PA1').update(without('alice'))); // isäntä poistaa huoneen, ei itseään
+        await assertSucceeds(ref('carol', 'PA1').update(without('carol')));
+
+        const fresh = killer(['alice', 'bob']);
+        await assertFails(start('bob', 'PA1', fresh));
+        await assertFails(start('alice', 'PA1', { ...fresh, livesLeft: { alice: 3, bob: 1 } }));
+        await assertFails(start('alice', 'PA1', { ...fresh, killers: ['alice'] }));
+        await assertFails(start('alice', 'PA1', { ...fresh, lives: 9 }));
+        await assertFails(start('alice', 'PA1', killer(['bob', 'alice']))); // vuorojärjestys
+        await assertFails(start('alice', 'PA1', shanghai(['alice', 'bob']))); // eri peli
+        await assertFails(start('alice', 'PA1', fresh, { startedAt: firebase.firestore.Timestamp.fromMillis(1) })); // numerot valittaisiin
+        await assertFails(start('alice', 'PA1', fresh, { lastActionAt: firebase.firestore.Timestamp.fromMillis(1) }));
+        await assertFails(start('alice', 'PA1', fresh, { hostName: 'x' }));
+        await assertSucceeds(start('alice', 'PA1', fresh));
+        await assertFails(join('carol', 'PA1', ['alice', 'bob'])); // peli on alkanut
+        await assertFails(ref('alice', 'PA1').delete()); // käynnissä olevaa ei voi poistaa
+
+        await assertSucceeds(ref('alice', 'PA2').set(lobby('PA2', 'shanghai')));
+        await assertSucceeds(join('bob', 'PA2', ['alice']));
+        const sh = shanghai(['alice', 'bob']);
+        await assertFails(start('alice', 'PA2', { ...sh, scores: { alice: 100, bob: 0 } }));
+        await assertFails(start('alice', 'PA2', { ...sh, round: 7 }));
+        await assertFails(start('alice', 'PA2', { ...sh, rounds: 1 }));
+        await assertSucceeds(start('alice', 'PA2', sh));
+        await seed('PA3', lobby('PA3', 'killer', ['alice', 'bob']));
+        await assertFails(ref('bob', 'PA3').delete());
+        await assertSucceeds(ref('alice', 'PA3').delete());
+        console.log('PASS 48: Party rooms: join, leave and start only with a clean table and a server timestamp.');
+      }
+
+      // PASS 49: tikat. Kokonaiset pelit menevät läpi (myös 6 pelaajaa), väärennökset hylätään.
+      {
+        let random = 11;
+        const rand = (n: number) => (random = (random * 48271) % 2147483647) % n;
+        for (const [code, ids] of [['KG2', all.slice(0, 2)], ['KG6', all]] as const) {
+          let s = killer(ids);
+          await running(code, s);
+          for (let i = 0; i < 300 && !s.winnerIds.length; i++) {
+            const alive = ids.filter((id) => !s.out.includes(id));
+            const me = s.order[s.activePlayerIndex];
+            // Painotetaan omaa ja elossa olevien tuplia, jotta peli etenee loppuun.
+            const target = !s.killers.includes(me) && rand(2) ? me : ['', ...alive][rand(alive.length + 1)];
+            s = K(s, target);
+            await assertSucceeds(put(me, code, s));
+          }
+          must(s.winnerIds.length === 1, 'Test setup: killer game should finish');
+        }
+        for (const [code, ids] of [['SG2', all.slice(0, 2)], ['SG6', all]] as const) {
+          let s = shanghai(ids);
+          await running(code, s);
+          while (!s.winnerIds.length) {
+            const me = s.order[s.activePlayerIndex];
+            s = S(s, ([0, 1, 3] as const)[rand(3)] === 3 && s.turnDarts.length === 2 ? 0 : (rand(3) as ShanghaiHit));
+            if (s.shanghaiBy) break;
+            await assertSucceeds(put(me, code, s));
+          }
+        }
+        // Tasapeli viimeisen kierroksen päätteeksi ja Shanghai-voitto.
+        const tie: OnlineShanghai = { ...shanghai(['alice', 'bob', 'carol']), round: 7, activePlayerIndex: 2, turnDarts: [0, 0], lastDart: 0, scores: { alice: 9, bob: 9, carol: 2 } };
+        await running('TIE', tie);
+        const tied = S(tie, 0);
+        must(tied.winnerIds.join() === 'alice,bob', 'Test setup: tie expected');
+        await assertFails(put('carol', 'TIE', { ...tied, winnerIds: ['alice'] })); // toinen voittaja pois
+        await assertFails(put('carol', 'TIE', { ...tied, winnerIds: ['alice', 'bob', 'carol'] }));
+        await assertFails(put('carol', 'TIE', { ...tied, winnerIds: [] })); // peli jäisi auki
+        await assertFails(put('carol', 'TIE', { ...tied, winnerIds: [], round: 8 }));
+        await assertSucceeds(put('carol', 'TIE', tied));
+        await assertFails(put('alice', 'TIE', { ...tied, winnerIds: ['alice'] })); // päättynyttä ei voi muuttaa
+
+        const two = S(shanghai(['alice', 'bob']), 1, 2);
+        await running('SHG', two);
+        const won = S(two, 3);
+        must(won.shanghaiBy === 'alice', 'Test setup: shanghai expected');
+        await assertFails(put('bob', 'SHG', won)); // ei bobin vuoro
+        await assertFails(put('alice', 'SHG', won, { status: 'playing' }));
+        await assertSucceeds(put('alice', 'SHG', won));
+
+        const s0 = shanghai(['alice', 'bob']);
+        await running('SHC', s0);
+        const s1 = S(s0, 2);
+        await assertFails(put('bob', 'SHC', s1));
+        await assertFails(put('alice', 'SHC', s1, { lastActionAt: firebase.firestore.Timestamp.fromMillis(1) }));
+        await assertFails(ref('alice', 'SHC').update({ party: s1, status: 'playing', version: 8, updatedAt: Date.now(), [NO_STAMP]: true }));
+        await assertFails(put('alice', 'SHC', { ...s1, scores: { alice: 21, bob: 0 } }));
+        await assertFails(put('alice', 'SHC', { ...s1, scores: { ...s1.scores, bob: -5 } }));
+        await assertFails(put('alice', 'SHC', { ...s1, lastDart: 4 as ShanghaiHit, turnDarts: [4 as ShanghaiHit], scores: { alice: 4, bob: 0 } }));
+        await assertFails(put('alice', 'SHC', { ...s1, round: 2 }));
+        await assertFails(put('alice', 'SHC', { ...s1, winnerIds: ['alice'] }, { status: 'finished' }));
+        await assertFails(put('alice', 'SHC', { ...s1, shanghaiBy: 'alice', winnerIds: ['alice'] }, { status: 'finished' }));
+        await assertFails(put('alice', 'SHC', { ...s1, activePlayerIndex: 1, turnDarts: [] })); // vuoro kesken
+        await assertFails(put('alice', 'SHC', S(s0, 2, 3))); // kaksi tikkaa kerralla
+        await assertFails(put('alice', 'SHC', { ...s1, out: ['bob'], forfeitedPlayerIds: ['bob'] }));
+        await assertFails(put('alice', 'SHC', s1, { startedAt: now() })); // numerot vaihtuisivat
+        await assertSucceeds(put('alice', 'SHC', s1));
+        const s3 = S(s1, 0, 0);
+        await assertSucceeds(put('alice', 'SHC', S(s1, 0)));
+        await assertFails(put('alice', 'SHC', { ...s3, activePlayerIndex: 0 })); // oma vuoro ei jatku
+        await assertSucceeds(put('alice', 'SHC', s3));
+        await assertFails(put('alice', 'SHC', S(s3, 1)));
+
+        const k0 = killer(['alice', 'bob', 'carol']);
+        await running('KC', k0);
+        const early = K(k0, 'bob');
+        await assertFails(put('alice', 'KC', { ...early, livesLeft: { ...early.livesLeft, bob: 2 } })); // ei vielä tappaja
+        await assertFails(put('alice', 'KC', { ...early, killers: ['alice'] }));
+        await assertFails(put('alice', 'KC', { ...early, lastDart: 'mallory' }));
+        await assertSucceeds(put('alice', 'KC', early));
+        const armed: OnlineKiller = { ...k0, killers: ['alice'], livesLeft: { alice: 3, bob: 1, carol: 3 } };
+        await running('KD', armed);
+        const kill = K(armed, 'bob');
+        await assertFails(put('alice', 'KD', { ...kill, out: [] })); // pudonnut jäisi vuoroon
+        await assertFails(put('alice', 'KD', { ...kill, livesLeft: { alice: 3, bob: 0, carol: 1 } }));
+        await assertFails(put('alice', 'KD', { ...kill, livesLeft: { alice: 3, bob: -1, carol: 3 } }));
+        await assertFails(put('alice', 'KD', { ...kill, winnerIds: ['alice'] }, { status: 'finished' })); // carol on vielä mukana
+        await assertSucceeds(put('alice', 'KD', kill));
+        await assertFails(put('alice', 'KD', K(kill, 'bob'))); // pudonneeseen ei voi osua
+        await assertFails(put('alice', 'KD', { ...K(kill, ''), lastDart: 'bob', turnDarts: ['bob', 'bob'] }));
+        // Raskaimmat sallitut kirjoitukset: kuusi pelaajaa viimeisellä vuorolla, kaikki tasoissa tai luovutus.
+        const six: OnlineShanghai = { ...shanghai(all), round: 7, activePlayerIndex: 5, turnDarts: [1, 1], lastDart: 1, scores: Object.fromEntries(all.map((id) => [id, id === 'frank' ? 2 : 2])) };
+        await running('SIX', six);
+        const allTied = S(six, 0);
+        must(allTied.winnerIds.length === 6, 'Test setup: six-way tie expected');
+        await assertSucceeds(put('frank', 'SIX', allTied));
+        await running('SIXF', six, 6 * 60 * 1000);
+        await assertSucceeds(put('alice', 'SIXF', forfeitParty(six, 'frank')));
+
+        console.log('PASS 49: Party darts: full games pass; forged scores, lives, turns and winners are blocked.');
+      }
+
+      // PASS 50: luovutus, aikakatkaisu ja pudonneen poistuminen.
+      {
+        const k0 = killer(['alice', 'bob', 'carol']);
+        await running('KF', k0);
+        await assertFails(put('bob', 'KF', forfeitParty(k0, 'alice'))); // ei aikakatkaisua
+        await assertFails(put('bob', 'KF', forfeitParty(k0, 'carol'))); // toisen puolesta
+        await assertFails(put('dave', 'KF', forfeitParty(k0, 'alice'))); // ulkopuolinen
+        await assertFails(put('bob', 'KF', { ...forfeitParty(k0, 'bob'), winnerIds: ['alice'] }, { status: 'finished' }));
+        const bobGone = forfeitParty(k0, 'bob') as OnlineKiller;
+        await assertFails(put('bob', 'KF', { ...bobGone, livesLeft: { alice: 1, bob: 0, carol: 3 } }));
+        await assertFails(put('bob', 'KF', { ...bobGone, activePlayerIndex: 2 }));
+        await assertSucceeds(put('bob', 'KF', bobGone));
+        await assertFails(put('bob', 'KF', forfeitParty(bobGone, 'bob'))); // kahdesti
+        const carolQuits = forfeitParty(bobGone, 'carol');
+        await assertFails(put('carol', 'KF', { ...carolQuits, winnerIds: ['bob'] })); // luovuttanut voittajaksi
+        await assertSucceeds(put('carol', 'KF', carolQuits));
+
+        await running('KT', k0, 6 * 60 * 1000);
+        await assertFails(put('bob', 'KT', forfeitParty(k0, 'carol'))); // ei vuorossa
+        await assertFails(put('dave', 'KT', forfeitParty(k0, 'alice')));
+        await assertSucceeds(put('bob', 'KT', forfeitParty(k0, 'alice')));
+
+        // Shanghai: vuorossa oleva luovuttaa viimeisen kierroksen viimeisellä vuorolla.
+        const last: OnlineShanghai = { ...shanghai(['alice', 'bob', 'carol']), round: 7, activePlayerIndex: 2, scores: { alice: 10, bob: 12, carol: 50 } };
+        await running('SF', last);
+        const ended = forfeitParty(last, 'carol');
+        await assertFails(put('carol', 'SF', { ...ended, winnerIds: ['carol'] }));
+        await assertFails(put('carol', 'SF', { ...ended, winnerIds: ['alice'] }));
+        await assertFails(put('carol', 'SF', { ...ended, winnerIds: [] }, { status: 'playing' }));
+        await assertSucceeds(put('carol', 'SF', ended));
+        const mid = shanghai(['alice', 'bob', 'carol']);
+        await running('SM', mid, 6 * 60 * 1000);
+        await assertFails(put('alice', 'SM', { ...(forfeitParty(mid, 'alice') as OnlineShanghai), scores: { alice: 99, bob: 0, carol: 0 } }));
+        await assertSucceeds(put('bob', 'SM', forfeitParty(mid, 'alice')));
+
+        // Pudonnut pelaaja: ei voi luovuttaa eikä tulla merkityksi, mutta voi merkitä itsensä lähteneeksi.
+        const dead = K({ ...k0, killers: ['alice'], livesLeft: { alice: 3, bob: 1, carol: 3 } }, 'bob');
+        await running('KE', dead);
+        await assertFails(put('bob', 'KE', { ...dead, forfeitedPlayerIds: ['bob'] }));
+        const gone = (uid: string, ids: string[]) => ref(uid, 'KE').update({ leftIds: ids, updatedAt: Date.now() });
+        await assertFails(gone('alice', ['alice'])); // elossa oleva ei voi vain lähteä
+        await assertFails(gone('carol', ['bob']));
+        await assertSucceeds(gone('bob', ['bob']));
+        console.log('PASS 50: Party forfeits: self or 5 minute timeout only; eliminated players can leave quietly.');
+      }
+
+      // PASS 51: uusinta ja huoneen poisto.
+      {
+        const done = forfeitParty(killer(['alice', 'bob']), 'bob');
+        await running('KR', done);
+        const reset = (uid: string, extra: object = {}) =>
+          ref(uid, 'KR').update({
+            status: 'waiting', gameId: 'party_2', connectedPlayers: rows(['alice']), memberIds: ['alice'],
+            party: firestoreDeleteField(), startedAt: firestoreDeleteField(), version: 9, updatedAt: Date.now(), ...extra
+          });
+        await assertFails(reset('bob'));
+        await assertFails(reset('alice', { gameId: 'party_1' }));
+        await assertFails(reset('alice', { game: 'shanghai' }));
+        await assertFails(reset('alice', { party: done }));
+        await assertFails(reset('alice', { memberIds: ['alice', 'bob'], connectedPlayers: rows(['alice', 'bob']) }));
+        await assertFails(ref('bob', 'KR').delete()); // isäntä on paikalla
+        await assertSucceeds(reset('alice'));
+        await assertSucceeds(join('bob', 'KR', ['alice']));
+        await assertSucceeds(start('alice', 'KR', killer(['alice', 'bob'])));
+        await assertFails(reset('alice')); // käynnissä
+
+        const hostQuit = forfeitParty(killer(['alice', 'bob']), 'alice');
+        await running('KH', hostQuit);
+        await assertFails(ref('alice', 'KH').update({
+          status: 'waiting', gameId: 'party_2', connectedPlayers: rows(['alice']), memberIds: ['alice'],
+          party: firestoreDeleteField(), startedAt: firestoreDeleteField(), version: 9, updatedAt: Date.now()
+        }));
+        await assertFails(ref('carol', 'KH').delete());
+        await assertSucceeds(ref('bob', 'KH').delete());
+        await running('KL', done, 0, { leftIds: ['alice'] });
+        await assertSucceeds(ref('bob', 'KL').delete());
+        console.log('PASS 51: Party rematch only by the host; rooms are cleaned up when the host has left.');
+      }
     }
 
     console.log('--- ALL FIREBASE EMULATOR TESTS PASSED ---');
