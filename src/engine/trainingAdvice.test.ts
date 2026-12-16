@@ -76,5 +76,17 @@ export function runTrainingAdviceTests(): { allPassed: boolean; results: Trainin
   const oldBad = match(100, 501, () => [miss(), miss(), miss()]);
   check('Vain viimeisimmät ottelut lasketaan', run([oldBad, ...good]).advice.length === 0);
 
+  // D16 aina ohi, D20 osuu joka neljännellä: kokonaisosuus 25 % ei ole heikko, mutta D16 on.
+  const oneBadDouble = run([
+    match(30, 32, () => [miss(), miss()]),
+    match(30, 40, () => [createDartThrow(20, 2)]),
+    match(30, 40, () => [miss()])
+  ]);
+  const targeted = oneBadDouble.advice.find((a) => a.area === 'doubles');
+  check(
+    'Yksittäinen heikko tupla nostetaan esiin, vaikka tuplaosuus on kunnossa',
+    targeted?.area === 'doubles' && targeted.reasons.length === 0 && targeted.targets.map((t) => t.double).join(',') === '16'
+  );
+
   return { allPassed: results.every((r) => r.passed), results };
 }

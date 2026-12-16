@@ -34,6 +34,8 @@ import { runShanghaiJdcTests } from '../src/engine/shanghaiJdc.test';
 import { runStorageTests } from '../src/engine/storage.test';
 import { runTrainingAdviceTests } from '../src/engine/trainingAdvice.test';
 import { runTrainingDuelTests } from '../src/engine/trainingDuel.test';
+import { runWeakDoublesTests } from '../src/engine/weakDoubles.test';
+import { runFatigueTests } from '../src/engine/fatigue.test';
 import { runTurnTotalTests } from '../src/engine/turnTotal.test';
 import { runVoiceCommandTests } from '../src/engine/voiceCommands.test';
 import { runWakeLockTests } from '../src/engine/wakeLock.test';
@@ -73,6 +75,8 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   InviteLink: runInviteLinkTests,
   TrainingTrends: runTrainingTrendsTests,
   TrainingAdvice: runTrainingAdviceTests,
+  WeakDoubles: runWeakDoublesTests,
+  Fatigue: runFatigueTests,
   Voice: runVoiceCommandTests,
   WakeLock: runWakeLockTests,
   // Viimeisenä: muokkaa globaaleja olioita testin ajaksi.

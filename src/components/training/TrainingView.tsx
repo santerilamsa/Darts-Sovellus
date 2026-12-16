@@ -132,7 +132,7 @@ export const TrainingView: React.FC<TrainingViewProps> = ({
       ? practiceScoreNum
       : null;
 
-  const advice = useMemo(() => computeTrainingAdvice(matches, playerId), [matches, playerId]);
+  const advice = useMemo(() => computeTrainingAdvice(matches, playerId, history), [matches, playerId, history]);
 
   const ownHistory = history.filter((s): s is Bobs27State => s.game === 'bobs27' && s.playerId === playerId);
   const ownHistory121 = history.filter(
