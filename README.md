@@ -16,7 +16,6 @@ Darts-pistelaskuri ja tilastosovellus selaimeen. Sovelluksessa voi pelata virall
 
 ![Valmentajan harjoitusohjelma: heikot tuplat ja kehitys ennen → nyt](docs/kuvat/valmentaja.webp)
 
-![Kehitys legeittäin ja harjoituspelien kehityskaaviot](docs/kuvat/kehityskaaviot.webp)
 
 <p align="center"><img src="docs/kuvat/uusi-ottelu.webp" alt="Uuden ottelun asetukset: pelimuoto, lopetussääntö ja suosikkituplat" width="420"></p>
 
