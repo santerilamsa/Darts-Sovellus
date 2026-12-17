@@ -20,6 +20,7 @@ import { runHeadToHeadTests } from '../src/engine/headToHead.test';
 import { runInviteLinkTests } from '../src/engine/inviteLink.test';
 import { runTrainingTrendsTests } from '../src/engine/trainingTrends.test';
 import { runLeaderboardTests } from '../src/engine/leaderboard.test';
+import { runLegHistoryTests } from '../src/engine/legHistory.test';
 import { runLegTrendsTests } from '../src/engine/legTrends.test';
 import { runMatchCompactTests } from '../src/engine/matchCompact.test';
 import { runLeaveOnCloseTests } from '../src/firebase/leaveOnClose.test';
@@ -50,6 +51,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   Rules: runSecurityRulesSimulationTests,
   Settings: runSettingsTests,
   SettingsSync: runSettingsSyncTests,
+  LegHistory: runLegHistoryTests,
   LegTrends: runLegTrendsTests,
   Checkout: runCheckoutTests,
   Doubles: runDoubleStatsTests,

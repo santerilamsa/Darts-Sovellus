@@ -5,6 +5,7 @@ import { MatchState } from '../../types/darts';
 import { finishRuleLabel, startRuleLabel } from '../../engine/scoring';
 import { computePlayerStats } from '../../engine/playerStats';
 import { bestLegDarts, bestOfText, matchInfo } from '../../engine/matchStats';
+import { LegHistoryPanel } from './LegHistoryPanel';
 import { History, Calendar, Trophy, ChevronDown, ChevronUp, Target } from 'lucide-react';
 
 interface MatchHistoryViewProps {
@@ -183,31 +184,7 @@ export const MatchHistoryView: React.FC<MatchHistoryViewProps> = ({
                       })}
                     </div>
 
-                    {/* Leg details */}
-                    <div className="space-y-1.5">
-                      <h4 className="eyebrow">
-                        {isFi ? 'Legikohtaiset tulokset' : 'Legs Breakdown'}
-                      </h4>
-                      {match.completedLegs.map((leg) => {
-                        const legWinner = match.players.find((p) => p.id === leg.winnerPlayerId);
-                        return (
-                          <div
-                            key={leg.legIndex}
-                            className="flex items-center justify-between text-xs bg-panel/80 px-3.5 py-2.5 rounded-lg border border-line"
-                          >
-                            <span className="font-medium text-stone-300">
-                              Leg #{leg.legIndex}
-                            </span>
-                            <span className="text-accent font-medium">
-                              {legWinner ? `${legWinner.name} ${isFi ? 'voitti' : 'won'}` : '-'}
-                            </span>
-                            <span className="text-stone-500 font-mono">
-                              {leg.turns.length} {isFi ? 'vuoroa' : 'turns'}
-                            </span>
-                          </div>
-                        );
-                      })}
-                    </div>
+                    <LegHistoryPanel match={match} isFi={isFi} />
                   </div>
                 )}
               </div>
