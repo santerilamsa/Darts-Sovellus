@@ -17,6 +17,7 @@ import {
 } from 'firebase/auth';
 import { doc, deleteDoc, collection, query, where, getDocs, writeBatch } from 'firebase/firestore';
 import { auth, db } from './config';
+import { deleteAllTrainingSessions } from './trainingData';
 import { UserProfile } from '../types/darts';
 
 export interface RegistrationInput {
@@ -150,6 +151,9 @@ export async function deleteUserAccount(password?: string): Promise<void> {
     ownMatches.docs.slice(i, i + 450).forEach((d) => batch.delete(d.ref));
     await batch.commit();
   }
+
+  // Omat harjoituspelit (alikokoelma users/{uid}/trainingSessions): alikokoelma ei poistu profiilin mukana.
+  await deleteAllTrainingSessions(uid);
 
   // [AI] 3. Profiilit. Virhe keskeyttää poiston, jottei tiliä poisteta tietojen jäädessä tietokantaan.
   await deleteDoc(doc(db, 'users', uid));

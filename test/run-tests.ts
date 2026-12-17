@@ -18,6 +18,7 @@ import { runGuestMatchTests } from '../src/engine/guestMatches.test';
 import { runHalveItTests } from '../src/engine/halveit.test';
 import { runHeadToHeadTests } from '../src/engine/headToHead.test';
 import { runInviteLinkTests } from '../src/engine/inviteLink.test';
+import { runTrainingSyncTests } from '../src/engine/trainingSync.test';
 import { runTrainingTrendsTests } from '../src/engine/trainingTrends.test';
 import { runLeaderboardTests } from '../src/engine/leaderboard.test';
 import { runLegHistoryTests } from '../src/engine/legHistory.test';
@@ -77,6 +78,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   Bot: runBotTests,
   TurnTotal: runTurnTotalTests,
   InviteLink: runInviteLinkTests,
+  TrainingSync: runTrainingSyncTests,
   TrainingTrends: runTrainingTrendsTests,
   TrainingAdvice: runTrainingAdviceTests,
   WeakDoubles: runWeakDoublesTests,

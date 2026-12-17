@@ -50,6 +50,7 @@ import {
   queueMatchUpload,
   queueMissingLongMatches
 } from './engine/cloudSync';
+import { flushPendingTraining, mergeTraining, queueMissingTraining, queueTrainingUpload } from './engine/trainingSync';
 
 // Harvemmin avattavat näkymät ladataan vasta, kun käyttäjä avaa ne. Etusivu ja pelinäkymä ovat
 // pääpaketissa, jotta sovellus käynnistyy ja peli alkaa ilman lisälatausta.
@@ -120,6 +121,17 @@ export default function App() {
     setHistorySyncedFor(userId);
   };
 
+  // Yhdistää pilven harjoitukset paikalliseen historiaan. Keskeneräiseksi avattu peli jää pois, ettei sen vanha
+  // päättynyt kopio palaa historiaan; se tallentuu uudelleen, kun peli päättyy.
+  const applyCloudTraining = (userId: string, cloud: TrainingSession[]) => {
+    const activeId = StorageService.getActiveTraining()?.id;
+    const merged = mergeTraining(StorageService.getTrainingHistory(), cloud.filter((s) => s.id !== activeId));
+    StorageService.saveTrainingHistory(merged);
+    setTrainingHistory(merged);
+    queueMissingTraining(userId, cloud);
+    void flushPendingTraining(userId, FirestoreService.uploadTraining);
+  };
+
   const { leaderboardEntries, leaderboardStatus, leaderboardReload, setLeaderboardReload, resetLeaderboard } = useLeaderboard({
     currentPage,
     currentUser,
@@ -182,7 +194,8 @@ export default function App() {
     settingsSync,
     applyCloudSettings,
     resetAccountSettings,
-    applyCloudMatches
+    applyCloudMatches,
+    applyCloudTraining
   });
 
   // Aloittaa pelaamisen ilman kirjautumista. Vierailijalle tehdään paikallinen profiili.
@@ -520,6 +533,9 @@ export default function App() {
       FirestoreService.deleteAllMatches(currentUser.uid).catch((err) =>
         console.warn('Cloud history delete warning:', err)
       );
+      FirestoreService.deleteAllTraining(currentUser.uid).catch((err) =>
+        console.warn('Cloud training delete warning:', err)
+      );
     }
   };
 
@@ -532,14 +548,24 @@ export default function App() {
   // [AI] Päättynyt verkkoharjoituspeli (Halve-It, Around the Clock) tallennetaan harjoitushistoriaan koskematta käynnissä olevaan yksinpeliin.
   const handleSaveOnlineTraining = (session: TrainingSession) => {
     // Merkintä vasta historiaan: huoneen tilaan sitä ei lisätä, koska Firestore-säännöt rajaavat sen kentät.
-    StorageService.saveCompletedTraining({ ...session, online: true } as TrainingSession);
+    const saved = { ...session, online: true } as TrainingSession;
+    StorageService.saveCompletedTraining(saved);
     setTrainingHistory(StorageService.getTrainingHistory());
+    uploadTraining(saved);
+  };
+
+  // Päättynyt harjoitus lähetysjonoon ja pilveen (vain kirjautuneelle; vierastila pysyy paikallisena).
+  const uploadTraining = (session: TrainingSession) => {
+    if (!currentUser || StorageService.isGuest()) return;
+    queueTrainingUpload(currentUser.uid, session);
+    void flushPendingTraining(currentUser.uid, FirestoreService.uploadTraining);
   };
 
   const handleFinishTraining = (session: TrainingSession) => {
     StorageService.saveCompletedTraining(session);
     setActiveTraining(null);
     setTrainingHistory(StorageService.getTrainingHistory());
+    uploadTraining(session);
   };
 
   const handleReopenTraining = (finished: TrainingSession, reopened: TrainingSession) => {
@@ -547,6 +573,13 @@ export default function App() {
     StorageService.saveTrainingHistory(remaining);
     setTrainingHistory(remaining);
     handleUpdateTraining(reopened);
+    // Pilven päättynyt kopio poistetaan; peli tallentuu uudelleen, kun se päättyy.
+    if (currentUser && !StorageService.isGuest()) {
+      StorageService.removePendingTraining(currentUser.uid, finished.id);
+      FirestoreService.deleteTraining(currentUser.uid, finished.id).catch((err) =>
+        console.warn('Cloud training delete warning:', err)
+      );
+    }
   };
 
   /** Routes menu actions to a page or the new-game dialog.  @remarks Code provenance requires author verification. */

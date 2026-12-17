@@ -774,6 +774,67 @@ export async function runEmulatorRulesTests() {
     console.log('PASS 24: Pushing a match into another users history blocked.');
 
     // -----------------------------------------------------------------------
+    // Harjoitushistoria (users/{uid}/trainingSessions): vain omistaja, rakenne ja koot tarkistetaan
+    // -----------------------------------------------------------------------
+    {
+      const tr = (uid: 'alice' | 'bob', id: string) => (uid === 'alice' ? aliceDb : bobDb).collection('users').doc(uid).collection('trainingSessions').doc(id);
+      const base = { id: 't1', game: 'atc', playerId: 'alice', playerName: 'Alice', isFinished: true, createdAt: 1, updatedAt: 2, includeBull: false, darts: [true, false] };
+      await assertSucceeds(tr('alice', 't1').set(base));
+      // Kaikki pelityypit ja niiden kentät
+      const games: [string, Record<string, unknown>][] = [
+        ['bobs27', { game: 'bobs27', includeBull: true, score: 27, currentDarts: [], rounds: [{ target: 1, darts: [true], hits: 1, delta: 2, scoreAfter: 29 }], completedAllDoubles: false, darts: undefined }],
+        ['checkout121', { game: 'checkout121', target: 122, attempts: [{ target: 121, success: true, darts: 3 }], darts: undefined, includeBull: undefined }],
+        ['catch40', { game: 'catch40', attempts: [{ target: 61, success: false, darts: 3 }], darts: undefined, includeBull: undefined }],
+        ['halveit', { game: 'halveit', score: 40, rounds: [], currentDarts: [], completed: true, online: true, darts: undefined, includeBull: undefined }],
+        ['shanghai_practice', { game: 'shanghai_practice', darts: [1, 0, 3], score: 4, completed: false, includeBull: undefined }],
+        ['jdc', { game: 'jdc', darts: [0, 0, 1], includeBull: undefined }],
+        ['doubles', { game: 'doubles', targets: [16, 8], darts: [true, false], completed: true, includeBull: undefined }]
+      ];
+      for (const [name, extra] of games) {
+        const doc = Object.fromEntries(Object.entries({ ...base, id: `g_${name}`, ...extra }).filter(([, v]) => v !== undefined));
+        await assertSucceeds(tr('alice', `g_${name}`).set(doc));
+      }
+      await assertSucceeds(tr('alice', 't1').get());
+      await assertSucceeds(aliceDb.collection('users').doc('alice').collection('trainingSessions').get());
+      console.log('PASS 24a: Owner can write all 8 training game types, read and list them.');
+
+      await assertFails(bobDb.collection('users').doc('alice').collection('trainingSessions').doc('t1').get());
+      await assertFails(bobDb.collection('users').doc('alice').collection('trainingSessions').get());
+      await assertFails(unauthedDb.collection('users').doc('alice').collection('trainingSessions').doc('t1').get());
+      await assertFails(bobDb.collection('users').doc('alice').collection('trainingSessions').doc('t2').set({ ...base, id: 't2' }));
+      await assertFails(bobDb.collection('users').doc('alice').collection('trainingSessions').doc('t1').delete());
+      await assertFails(bobDb.collection('users').doc('alice').collection('trainingSessions').doc('t1').update({ updatedAt: 9 }));
+      await assertFails(unauthedDb.collection('users').doc('alice').collection('trainingSessions').doc('t3').set({ ...base, id: 't3' }));
+      await assertFails(testEnv.authenticatedContext('admin_testaaja').firestore().collection('users').doc('alice').collection('trainingSessions').doc('t1').get());
+      console.log('PASS 24b: Others, guests and admins cannot read, list, write or delete another users training history.');
+
+      const bad = (id: string, doc: Record<string, unknown>) => assertFails(tr('alice', id).set({ ...base, id, ...doc }));
+      await bad('b1', { playerId: 'bob' });
+      await assertFails(tr('alice', 'b2').set({ ...base, id: 'other_id' }));
+      await bad('b3', { isFinished: false });
+      await bad('b4', { game: 'darts501' });
+      await bad('b5', { extra: 'x' });
+      await bad('b6', { createdAt: '1' });
+      await bad('b7', { darts: Array.from({ length: 3001 }, () => true) });
+      await bad('b8', { rounds: Array.from({ length: 201 }, () => ({})) });
+      await bad('b9', { attempts: Array.from({ length: 501 }, () => ({})) });
+      await bad('b10', { playerName: 'x'.repeat(101) });
+      await bad('b11', { online: 'yes' });
+      await bad('b12', { darts: 'abc' });
+      const noName: Record<string, unknown> = { ...base, id: 'b13' };
+      delete noName.playerName;
+      await assertFails(tr('alice', 'b13').set(noName));
+      console.log('PASS 24c: Wrong owner, id, unfinished, unknown game, extra/mistyped fields and oversize lists are blocked.');
+
+      await assertSucceeds(tr('alice', 't1').set({ ...base, darts: Array.from({ length: 3000 }, () => true) }));
+      await assertSucceeds(tr('alice', 't1').update({ updatedAt: 5 }));
+      await assertFails(tr('alice', 't1').update({ playerId: 'bob' }));
+      await assertSucceeds(tr('alice', 't1').delete());
+      await assertSucceeds(tr('alice', 'g_jdc').delete());
+      console.log('PASS 24d: Longest game at the limit accepted; owner can update and delete own sessions.');
+    }
+
+    // -----------------------------------------------------------------------
     // [AI] Verkko-Cricket-huoneet (onlineCricketRooms): luonti, liittyminen, käynnistys, tikat ja väärennökset
     // -----------------------------------------------------------------------
     const carolDb = testEnv.authenticatedContext('carol', { email: 'carol@example.com' }).firestore();
