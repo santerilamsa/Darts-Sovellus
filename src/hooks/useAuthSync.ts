@@ -12,6 +12,7 @@ import { fetchIsAdmin } from '../firebase/roles';
 import type { SettingsSync } from '../engine/settingsSync';
 import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch, selectGuestMatches, withoutDemo } from '../engine/guestMatches';
 import { flushPendingUploads, mergeMatches, queueMatchUpload } from '../engine/cloudSync';
+import { flushPendingTraining, queueTrainingUpload } from '../engine/trainingSync';
 
 /** Sovelluksen tila, jota kirjautuminen päivittää. */
 export interface AuthSyncActions {
@@ -33,6 +34,7 @@ export interface AuthSyncActions {
   applyCloudSettings: (settings: AppSettings) => void;
   resetAccountSettings: () => void;
   applyCloudMatches: (userId: string, cloudMatches: MatchState[], first?: MatchState[]) => void;
+  applyCloudTraining: (userId: string, cloudTraining: TrainingSession[]) => void;
 }
 
 /** Kuuntelee kirjautumista kerran sovelluksen käynnistyessä (sama toiminta kuin aiemmin App.tsx:ssä). */
@@ -55,7 +57,8 @@ export function useAuthSync(actions: AuthSyncActions): void {
     settingsSync,
     applyCloudSettings,
     resetAccountSettings,
-    applyCloudMatches
+    applyCloudMatches,
+    applyCloudTraining
   } = actions;
 
   // Listen to Firebase Auth state
@@ -153,6 +156,10 @@ export function useAuthSync(actions: AuthSyncActions): void {
             t.playerId === GUEST_PLAYER_ID ? { ...t, playerId: user.uid } : t
           );
           StorageService.saveTrainingHistory(adoptedTraining);
+          // Siirretyt harjoitukset jonoon heti, jotta ne eivät jää pelkästään laitteelle, vaikka haku epäonnistuisi.
+          adoptedTraining
+            .filter((t) => t.playerId === user.uid)
+            .forEach((t) => queueTrainingUpload(user.uid, t));
           // [AI] Myös vierastilassa pelatut Cricket-pelit siirretään, muuten ne putoavat tilastoista.
           StorageService.saveCricketHistory(
             StorageService.getCricketHistory().map((g) =>
@@ -209,6 +216,15 @@ export function useAuthSync(actions: AuthSyncActions): void {
         // Yhdistetään ID:n perusteella. Vierasottelut ensin, jotta niissä on pilviprofiilin oikea nimi
         // (paikallisesti ne siirrettiin aiemmin väliaikaisella nimellä).
         applyCloudMatches(user.uid, cloudMatches, adoptedMatches);
+
+        // Harjoitukset haetaan omassa try-lohkossaan: haun virhe ei korvaa paikallista dataa eikä kaada otteluiden synkronointia.
+        try {
+          const cloudTraining = await FirestoreService.getTrainingSessions(user.uid);
+          if (isStale()) return;
+          applyCloudTraining(user.uid, cloudTraining);
+        } catch (trainingErr) {
+          console.warn('Training sync warning:', trainingErr);
+        }
       } catch (err) {
         console.warn('Firebase profile/match sync warning:', err);
         if (isStale()) return;
@@ -224,7 +240,10 @@ export function useAuthSync(actions: AuthSyncActions): void {
       } finally {
         // [AI] Lähetetään odottavat ottelut (vierasottelut ja aiemmin ilman verkkoa pelatut). Tehdään vasta
         // synkronoinnin jälkeen, jotta vierasotteluissa on jo pilviprofiilin nimi. Ei odoteta valmistumista.
-        if (!isStale()) void flushPendingUploads(user.uid, FirestoreService.uploadMatch);
+        if (!isStale()) {
+          void flushPendingUploads(user.uid, FirestoreService.uploadMatch);
+          void flushPendingTraining(user.uid, FirestoreService.uploadTraining);
+        }
         setAuthReady(true);
       }
     });

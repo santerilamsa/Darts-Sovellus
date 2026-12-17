@@ -110,6 +110,39 @@ service cloud.firestore {
       allow create: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
       allow update: if isOwner(userId) && incoming().id == userId && !incoming().keys().hasAny(['role', 'isAdmin']);
       allow delete: if isOwner(userId) || isAdmin();
+
+      // Harjoituspelien historia (users/{userId}/trainingSessions/{sessionId}). Vain omistaja lukee ja kirjoittaa;
+      // tuloksia ei näytetä muille. Yksi dokumentti on yksi päättynyt peli, jonka tunnus on sama kuin sovelluksen
+      // peli-id. Säännöt tarkistavat vain rakenteen ja koot (heittoja ei toisteta), eikä niissä ole apufunktioita,
+      // jotta lausekemäärä pysyy pienenä.
+      match /trainingSessions/{sessionId} {
+        function isValidTraining() {
+          let d = incoming();
+          return d.keys().hasOnly(['id', 'game', 'playerId', 'playerName', 'isFinished', 'createdAt', 'updatedAt',
+              'finishedAt', 'online', 'completed', 'completedAllDoubles', 'includeBull', 'score', 'hits', 'target',
+              'targets', 'darts', 'currentDarts', 'rounds', 'attempts']) &&
+            d.keys().hasAll(['id', 'game', 'playerId', 'playerName', 'isFinished', 'createdAt', 'updatedAt']) &&
+            isValidId(sessionId) && d.id == sessionId &&
+            d.game in ['bobs27', 'checkout121', 'atc', 'catch40', 'halveit', 'shanghai_practice', 'jdc', 'doubles'] &&
+            d.playerId == userId &&
+            d.playerName is string && d.playerName.size() <= 100 &&
+            d.isFinished == true &&
+            d.createdAt is number && d.updatedAt is number &&
+            d.get('finishedAt', 0) is number &&
+            d.get('online', false) is bool && d.get('completed', false) is bool &&
+            d.get('completedAllDoubles', false) is bool && d.get('includeBull', false) is bool &&
+            d.get('score', 0) is number && d.get('hits', 0) is number && d.get('target', 0) is number &&
+            d.get('targets', []) is list && d.get('targets', []).size() <= 25 &&
+            d.get('darts', []) is list && d.get('darts', []).size() <= 3000 &&
+            d.get('currentDarts', []) is list && d.get('currentDarts', []).size() <= 10 &&
+            d.get('rounds', []) is list && d.get('rounds', []).size() <= 200 &&
+            d.get('attempts', []) is list && d.get('attempts', []).size() <= 500;
+        }
+
+        allow get, list: if isOwner(userId);
+        allow create, update: if isOwner(userId) && isValidTraining();
+        allow delete: if isOwner(userId);
+      }
     }
 
     // -------------------------------------------------------------------------

@@ -37,6 +37,10 @@ const LONG_BACKFILL_KEY = 'darts_pro_long_backfill_v1';
 // [AI] Harjoituspelit (esim. Bob's 27) omissa avaimissaan, erillään otteluhistoriasta.
 const TRAINING_HISTORY_KEY = 'darts_pro_training_history_v1';
 const ACTIVE_TRAINING_KEY = 'darts_pro_active_training_v1';
+// Harjoituspelit, joiden pilvitallennusta ei ole vielä vahvistettu (käyttäjä + peli), ja käyttäjät, joiden
+// laitteella jo olleet harjoitukset on lisätty jonoon kerran.
+const PENDING_TRAINING_KEY = 'darts_pro_pending_training_v1';
+const TRAINING_BACKFILL_KEY = 'darts_pro_training_backfill_v1';
 // Keskeneräinen harjoitus kaverin kanssa samalla laitteella.
 const ACTIVE_TRAINING_DUEL_KEY = 'darts_pro_active_training_duel_v1';
 // [AI] Cricket-pelit omissa avaimissaan: eivät sekoitu x01-otteluhistoriaan eikä niitä synkronoida pilveen.
@@ -278,11 +282,61 @@ export class StorageService {
    */
   private static removePlayerHistory(userId: string): void {
     this.saveTrainingHistory(this.getTrainingHistory().filter((s) => s.playerId !== userId));
+    // Poistetut harjoitukset eivät saa palata jonosta pilveen.
+    this.clearPendingTraining(userId);
     this.saveCricketHistory(
       this.getCricketHistory().filter(
         (g) => !g.players.some((p) => p.id === userId) && g.players.some((p) => !isLocalToDevice(p.id))
       )
     );
+  }
+
+  // Harjoitusten pilvilähetysjono: vain tunnukset, itse peli luetaan harjoitushistoriasta lähetettäessä.
+  private static readPendingTraining(): { userId: string; id: string }[] {
+    try {
+      const parsed = JSON.parse(safeGetItem(PENDING_TRAINING_KEY) || '[]');
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+
+  /** Käyttäjän pilveen lähettämistä odottavien harjoitusten tunnukset. */
+  static getPendingTraining(userId: string): string[] {
+    return this.readPendingTraining().filter((p) => p.userId === userId).map((p) => p.id);
+  }
+
+  /** Lisää harjoituksen lähetysjonoon (kerran). */
+  static addPendingTraining(userId: string, id: string): void {
+    if (this.getPendingTraining(userId).includes(id)) return;
+    safeSetItem(PENDING_TRAINING_KEY, JSON.stringify([...this.readPendingTraining(), { userId, id }]));
+  }
+
+  /** Poistaa harjoituksen lähetysjonosta. */
+  static removePendingTraining(userId: string, id: string): void {
+    safeSetItem(
+      PENDING_TRAINING_KEY,
+      JSON.stringify(this.readPendingTraining().filter((p) => p.userId !== userId || p.id !== id))
+    );
+  }
+
+  /** Tyhjentää käyttäjän (ilman tunnusta kaikkien) harjoitusten lähetysjonon. */
+  static clearPendingTraining(userId?: string): void {
+    if (!userId) {
+      safeRemoveItem(PENDING_TRAINING_KEY);
+      return;
+    }
+    safeSetItem(PENDING_TRAINING_KEY, JSON.stringify(this.readPendingTraining().filter((p) => p.userId !== userId)));
+  }
+
+  /** Onko käyttäjän tällä laitteella jo olleet harjoitukset lisätty lähetysjonoon. */
+  static isTrainingBackfillDone(userId: string): boolean {
+    return (safeGetItem(TRAINING_BACKFILL_KEY) || '').split(',').includes(userId);
+  }
+
+  static markTrainingBackfillDone(userId: string): void {
+    if (this.isTrainingBackfillDone(userId)) return;
+    safeSetItem(TRAINING_BACKFILL_KEY, [safeGetItem(TRAINING_BACKFILL_KEY), userId].filter(Boolean).join(','));
   }
 
   /** Onko käyttäjän vanhat 701/1001-ottelut jo lisätty lähetysjonoon tällä laitteella. */
@@ -306,6 +360,7 @@ export class StorageService {
       this.removePlayerHistory(userId);
     } else {
       safeRemoveItem(TRAINING_HISTORY_KEY);
+      this.clearPendingTraining();
       safeRemoveItem(CRICKET_HISTORY_KEY);
     }
   }
@@ -475,8 +530,8 @@ export class StorageService {
     safeSetItem(PENDING_UPLOADS_KEY, JSON.stringify(stashed));
     safeRemoveItem(ACTIVE_MATCH_KEY);
     safeRemoveItem(GUEST_KEY);
-    // [AI] Harjoitushistoriaa ei tyhjennetä: sitä ei vielä synkronoida pilveen, ja näkymä näyttää
-    // vain kirjautuneen pelaajan omat tulokset (playerId). Keskeneräinen harjoitus poistetaan.
+    // [AI] Harjoitushistoriaa ei tyhjennetä: näkymä näyttää vain kirjautuneen pelaajan omat tulokset (playerId),
+    // ja pilveen lähettämättömät harjoitukset (lähetysjono) luetaan siitä. Keskeneräinen harjoitus poistetaan.
     safeRemoveItem(ACTIVE_TRAINING_KEY);
     safeRemoveItem(ACTIVE_TRAINING_DUEL_KEY);
     safeRemoveItem(ACTIVE_CRICKET_KEY);
