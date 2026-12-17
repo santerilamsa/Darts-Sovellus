@@ -19,6 +19,8 @@ interface AuthViewProps {
   onLanguageChange: (lang: 'fi' | 'en') => void;
   // Kutsutaan, kun käyttäjä valitsee pelaamisen ilman kirjautumista.
   onContinueAsGuest: () => void;
+  // Vierastila valmiilla esimerkkidatalla.
+  onTryDemo: () => void;
 }
 
 type Mode = 'login' | 'register' | 'forgot_password';
@@ -75,7 +77,7 @@ function firebaseMessage(error: unknown, isFi: boolean): string {
 }
 
 /** Provides sign-in, registration, password recovery and guest access.  @remarks Code provenance requires author verification. */
-export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, onContinueAsGuest }) => {
+export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, onContinueAsGuest, onTryDemo }) => {
   const isFi = language === 'fi';
   const [mode, setMode] = useState<Mode>('login');
   const [firstName, setFirstName] = useState('');
@@ -418,6 +420,13 @@ export const AuthView: React.FC<AuthViewProps> = ({ language, onLanguageChange, 
             className="w-full border border-line hover:bg-raised text-stone-200 font-medium rounded-lg py-3 text-sm transition-colors"
           >
             {isFi ? 'Pelaa vieraana' : 'Play as guest'}
+          </button>
+          <button
+            type="button"
+            onClick={onTryDemo}
+            className="w-full mt-2 text-accent hover:underline font-medium py-2 text-sm"
+          >
+            {isFi ? 'Kokeile esimerkkidatalla' : 'Try with sample data'}
           </button>
           <p className="text-xs text-stone-500 mt-2">
             {isFi

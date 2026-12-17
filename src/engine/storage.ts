@@ -5,7 +5,7 @@ import { compactMatch, hydrateMatch } from './matchCompact';
 import type { ShanghaiState } from './shanghai';
 import type { KillerState } from './killer';
 import type { TrainingDuelState } from './trainingDuel';
-import { GUEST_PLAYER_ID, isLocalPlayerId } from './guestMatches';
+import { GUEST_PLAYER_ID, isLocalPlayerId, withoutDemo } from './guestMatches';
 
 /** Lähetysjonon rivi. match on mukana, kun ottelu on otettu talteen käyttäjän tietoja tyhjennettäessä. */
 interface PendingUpload {
@@ -481,5 +481,8 @@ export class StorageService {
     safeRemoveItem(ACTIVE_TRAINING_DUEL_KEY);
     safeRemoveItem(ACTIVE_CRICKET_KEY);
     safeRemoveItem(ACTIVE_PARTY_KEY);
+    // Esimerkkidata (demo-tila) kuuluu vain vierastilaan: se ei jää seuraavalle käyttäjälle.
+    this.saveTrainingHistory(withoutDemo(this.getTrainingHistory()));
+    this.saveCricketHistory(withoutDemo(this.getCricketHistory()));
   }
 }

@@ -28,6 +28,8 @@ interface DashboardViewProps {
   onResumeGame: () => void;
   onNavigate: (page: string) => void;
   language?: 'fi' | 'en';
+  // Annettu vain vierastilassa tyhjällä historialla: lataa keksityn esimerkkidatan.
+  onLoadDemo?: () => void;
 }
 
 /** Displays the player overview and shortcuts to recent or active games.  @remarks Code provenance requires author verification. */
@@ -39,7 +41,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onStartNewGame,
   onResumeGame,
   onNavigate,
-  language = 'fi'
+  language = 'fi',
+  onLoadDemo
 }) => {
   const isFi = language === 'fi';
   const skill = getSkillLevel(stats.threeDartAvg);
@@ -271,6 +274,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   >
                     {isFi ? 'Aloita peli nyt' : 'Start game now'}
                   </button>
+                  {onLoadDemo && (
+                    <button
+                      type="button"
+                      onClick={onLoadDemo}
+                      className="ml-2 px-5 py-2.5 rounded-lg text-xs font-semibold border border-line text-stone-200 hover:bg-raised transition-colors"
+                    >
+                      {isFi ? 'Kokeile esimerkkidatalla' : 'Try with sample data'}
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (

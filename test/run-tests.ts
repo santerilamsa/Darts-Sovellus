@@ -12,6 +12,7 @@ import { runCheckout121Tests } from '../src/engine/checkout121.test';
 import { runCheckoutTests } from '../src/engine/checkouts.test';
 import { runCloudSyncTests } from '../src/engine/cloudSync.test';
 import { runCricketTests } from '../src/engine/cricket.test';
+import { runDemoDataTests } from '../src/engine/demoData.test';
 import { runDoubleStatsTests } from '../src/engine/doubleStats.test';
 import { runGuestMatchTests } from '../src/engine/guestMatches.test';
 import { runHalveItTests } from '../src/engine/halveit.test';
@@ -81,6 +82,7 @@ const SUITES: Record<string, () => { allPassed: boolean } | Promise<{ allPassed:
   Fatigue: runFatigueTests,
   Voice: runVoiceCommandTests,
   WakeLock: runWakeLockTests,
+  DemoData: runDemoDataTests,
   // Viimeisenä: muokkaa globaaleja olioita testin ajaksi.
   CloudSync: runCloudSyncTests
 };
