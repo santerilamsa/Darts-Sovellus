@@ -2,13 +2,15 @@
 // on vahvistanut tallennuksen. Näin ilman verkkoa pelattu ottelu ei häviä, vaikka sovellus suljetaan.
 import { MatchState } from '../types/darts';
 import { StorageService } from './storage';
+import { isDemoId } from './guestMatches';
 
 /** Käynnissä olevat lähetykset, ettei samaa ottelua lähetetä yhtä aikaa kahdesti. */
 const inFlight = new Set<string>();
 
 /** Pilveen tallennetaan vain pelimuodot, jotka Firestore-säännöt sallivat; harjoitusottelut jäävät laitteelle. */
 export function isCloudMatch(match: MatchState): boolean {
-  return !match.practice && [101, 301, 501, 701, 1001].includes(match.mode);
+  // Esimerkkidata ei koskaan lähde pilveen.
+  return !isDemoId(match.id) && !match.practice && [101, 301, 501, 701, 1001].includes(match.mode);
 }
 
 /** Yhdistää ottelulistat tunnuksen perusteella (aiempi lista voittaa) ja järjestää uusimmasta vanhimpaan. */

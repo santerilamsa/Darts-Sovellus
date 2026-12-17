@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { User } from 'firebase/auth';
 import { FirestoreService } from '../firebase/service';
 import { LeaderboardEntry, buildLeaderboardEntry } from '../engine/leaderboard';
+import { withoutDemo } from '../engine/guestMatches';
 import type { MatchState, UserProfile } from '../types/darts';
 
 interface LeaderboardSource {
@@ -32,7 +33,7 @@ export function useLeaderboard({ currentPage, currentUser, profile, authReady, m
     // Ennen nimimerkin valintaa profiilin nimenä on sähköpostin alkuosa, joka ei saa näkyä julkisesti.
     if (profile.needsNickname) return;
     const entry = buildLeaderboardEntry(
-      matchHistory,
+      withoutDemo(matchHistory), // esimerkkidata ei kuulu julkiseen tulostauluun
       currentUser.uid,
       profile.nickname || profile.firstName,
       profile.avatarColor

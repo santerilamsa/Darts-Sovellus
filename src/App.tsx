@@ -40,7 +40,9 @@ import { fetchUserSettings, saveUserSettings } from './firebase/userSettings'; /
 import { SettingsSync } from './engine/settingsSync';
 
 import { deviceSettings } from './engine/settings';
-import { GUEST_PLAYER_ID } from './engine/guestMatches';
+import { GUEST_PLAYER_ID, withoutDemo } from './engine/guestMatches';
+import { generateDemoData, hasDemoData, hasRealData } from './engine/demoData';
+import { DemoBanner } from './components/dashboard/DemoBanner';
 import { clearPendingInvite, takeInviteFromLocation } from './engine/inviteLink';
 import {
   flushPendingUploads,
@@ -212,6 +214,46 @@ export default function App() {
     setGuestMode(true);
     setProfile(guestProfile);
     setPlayers(nextPlayers);
+    return guestProfile;
+  };
+
+  // Vierailijan omat pelit (ei esimerkkidataa): esimerkkidatan tarjoaminen vaatii tyhjän historian, ettei se
+  // ylikirjoita mitään. Muiden tilien pelit samassa selaimessa eivät ole vierailijan.
+  const guestHasRealGames = hasRealData({
+    matches: matchHistory,
+    cricket: cricketHistory.filter((g) => g.players.some((p) => p.id === GUEST_PLAYER_ID)),
+    training: trainingHistory.filter((t) => t.playerId === GUEST_PLAYER_ID)
+  });
+  const demoLoaded = guestMode && !currentUser && hasDemoData({ matches: matchHistory, cricket: cricketHistory, training: trainingHistory });
+  const canLoadDemo = guestMode && !currentUser && !guestHasRealGames && !demoLoaded;
+
+  // Lataa keksityn pelihistorian vierailijalle. Data tallentuu vain tähän selaimeen ja tunnistetaan demo_-tunnuksesta.
+  const loadDemoData = (guest: UserProfile) => {
+    const demo = generateDemoData({ playerId: guest.id, playerName: guest.nickname || guest.firstName });
+    const matches = mergeMatches(demo.matches, StorageService.getMatchHistory());
+    StorageService.saveMatchHistory(matches);
+    StorageService.saveTrainingHistory([...demo.training, ...StorageService.getTrainingHistory()]);
+    StorageService.saveCricketHistory([...demo.cricket, ...StorageService.getCricketHistory()]);
+    setMatchHistory(matches);
+    setTrainingHistory(StorageService.getTrainingHistory());
+    setCricketHistory(StorageService.getCricketHistory());
+  };
+
+  // Kirjautumisnäkymän "Kokeile esimerkkidatalla": vierastila päälle ja esimerkkidata, jos historia on tyhjä.
+  const handleTryDemo = () => {
+    const guest = handleContinueAsGuest();
+    if (!guestHasRealGames) loadDemoData(guest);
+  };
+
+  // Poistaa vain esimerkkidatan; oikeat pelit säilyvät.
+  const handleRemoveDemo = () => {
+    const matches = withoutDemo(StorageService.getMatchHistory());
+    StorageService.saveMatchHistory(matches);
+    StorageService.saveTrainingHistory(withoutDemo(StorageService.getTrainingHistory()));
+    StorageService.saveCricketHistory(withoutDemo(StorageService.getCricketHistory()));
+    setMatchHistory(matches);
+    setTrainingHistory(StorageService.getTrainingHistory());
+    setCricketHistory(StorageService.getCricketHistory());
   };
 
   // Vierailija haluaa kirjautua: palataan kirjautumisnäkymään.
@@ -256,6 +298,7 @@ export default function App() {
     return (
       <AuthView
         onContinueAsGuest={handleContinueAsGuest}
+        onTryDemo={handleTryDemo}
         language={settings.language}
         onLanguageChange={(lang) => {
           const next = { ...settings, language: lang };
@@ -536,6 +579,9 @@ export default function App() {
       <main key={currentPage} className={`animate-page-in flex-1 min-h-screen flex flex-col overflow-y-auto max-w-7xl mx-auto w-full ${
         (currentPage === 'active_game' && activeMatch) || (currentPage === 'multiplayer' && isInOnlineMatch) ? 'px-2 py-2 md:px-4' : 'px-4 md:px-8 py-6'
       }`}>
+        {demoLoaded && ['dashboard', 'stats', 'heatmap', 'history', 'training', 'leaderboard'].includes(currentPage) && (
+          <DemoBanner language={settings.language} onRemove={handleRemoveDemo} />
+        )}
         <Suspense fallback={<p className="py-12 text-center text-stone-400">{settings.language === 'en' ? 'Loading…' : 'Ladataan…'}</p>}>
         {currentPage === 'dashboard' && (
           <DashboardView
@@ -547,6 +593,7 @@ export default function App() {
             onResumeGame={() => setCurrentPage('active_game')}
             onNavigate={handleNavigate}
             language={settings.language}
+            onLoadDemo={canLoadDemo ? () => loadDemoData(profile) : undefined}
           />
         )}
 

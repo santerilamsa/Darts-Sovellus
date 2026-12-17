@@ -10,7 +10,7 @@ import { FirestoreService } from '../firebase/service';
 import { consumeRegistrationHint } from '../firebase/auth';
 import { fetchIsAdmin } from '../firebase/roles';
 import type { SettingsSync } from '../engine/settingsSync';
-import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch, selectGuestMatches } from '../engine/guestMatches';
+import { GUEST_PLAYER_ID, adoptGuestCricket, adoptGuestMatch, selectGuestMatches, withoutDemo } from '../engine/guestMatches';
 import { flushPendingUploads, mergeMatches, queueMatchUpload } from '../engine/cloudSync';
 
 /** Sovelluksen tila, jota kirjautuminen päivittää. */
@@ -143,6 +143,10 @@ export function useAuthSync(actions: AuthSyncActions): void {
         // Vierastilassa pelatut valmiit ottelut otetaan talteen ennen tyhjennystä ja siirretään tilille.
         const guestMatches =
           stored?.id === GUEST_PLAYER_ID ? selectGuestMatches(StorageService.getMatchHistory()) : [];
+        // Esimerkkidata (demo-tila) ei siirry tilille: se poistetaan, ennen kuin vierailijan omat pelit siirretään.
+        // Ottelut rajataan pois selectGuestMatchesissa ja tyhjennyksessä.
+        StorageService.saveTrainingHistory(withoutDemo(StorageService.getTrainingHistory()));
+        StorageService.saveCricketHistory(withoutDemo(StorageService.getCricketHistory()));
         // [AI] Vierastilassa pelatut harjoitukset siirretään samalla tavalla käyttäjän nimiin.
         if (stored?.id === GUEST_PLAYER_ID) {
           const adoptedTraining = StorageService.getTrainingHistory().map((t) =>
